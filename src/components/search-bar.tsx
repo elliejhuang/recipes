@@ -8,11 +8,16 @@ export function SearchBar({
   initial,
   basePath = "/",
   placeholder = "Search recipes and ingredients…",
+  keep,
+  autoFocus = false,
 }: {
   initial: string;
   /** Where the "?q=" param lives — each list-y page searches its own route. */
   basePath?: string;
   placeholder?: string;
+  /** Other params (like a filter) that a search shouldn't wipe. */
+  keep?: Record<string, string>;
+  autoFocus?: boolean;
 }) {
   const router = useRouter();
   const [value, setValue] = useState(initial);
@@ -22,7 +27,7 @@ export function SearchBar({
     if (value === initial) return;
 
     const timer = setTimeout(() => {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams(keep);
       if (value.trim()) params.set("q", value.trim());
       router.replace(params.toString() ? `${basePath}?${params}` : basePath, {
         scroll: false,
@@ -30,7 +35,7 @@ export function SearchBar({
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [value, initial, basePath, router]);
+  }, [value, initial, basePath, router, keep]);
 
   return (
     <div className="flex gap-2">
@@ -41,6 +46,7 @@ export function SearchBar({
         />
         <input
           type="search"
+          autoFocus={autoFocus}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={placeholder}

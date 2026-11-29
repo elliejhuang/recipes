@@ -29,6 +29,9 @@ export const recipes = pgTable(
     method: text("method"),
     notes: text("notes"),
     isFavorite: boolean("is_favorite").default(false).notNull(),
+    // "breakfast" | "main" | "snack" — which part of the day Today deals it
+    // in. Lunch and dinner share one pool. Null means not sorted yet.
+    mealPeriod: text("meal_period"),
 
     // Set when this recipe was forked from another one in the box. The
     // original stays untouched, so "my version" and "what the site said" can
@@ -73,6 +76,11 @@ export const ingredients = pgTable(
     note: text("note"),
     // Section header like "For the sauce" groups the lines under it.
     section: text("section"),
+    // Which slot of the formula this line fills ("Base", "Protein"). Lines
+    // sharing a slot are alternatives; exactly one of them is `selected`, and
+    // only selected lines count toward nutrition and groceries.
+    slot: text("slot"),
+    selected: boolean("selected").default(true).notNull(),
     // Hand-entered nutrition for this line (the full recipe's worth of it,
     // not per serving — the same basis the food-lookup path totals before
     // dividing by servings), set when the nutrition table has no match.
@@ -195,6 +203,19 @@ export const groceryItems = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("grocery_list_idx").on(t.listId)],
+);
+
+/** One row per time you actually made something — the "22× made" count. */
+export const cooks = pgTable(
+  "cooks",
+  {
+    id: serial("id").primaryKey(),
+    recipeId: integer("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    cookedAt: timestamp("cooked_at").defaultNow().notNull(),
+  },
+  (t) => [index("cooks_recipe_idx").on(t.recipeId)],
 );
 
 export const recipesRelations = relations(recipes, ({ many }) => ({

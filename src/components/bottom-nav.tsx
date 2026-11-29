@@ -2,42 +2,39 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChefHat, ListChecks, ShoppingCart } from "lucide-react";
 import { clsx } from "clsx";
 
 const NAV = [
-  { href: "/", label: "Recipes", icon: ChefHat },
-  { href: "/lists", label: "Lists", icon: ListChecks },
-  { href: "/groceries", label: "Groceries", icon: ShoppingCart },
+  { href: "/", label: "Today" },
+  { href: "/library", label: "Library" },
 ] as const;
 
-/** "/" only matches the recipe grid itself, not every route under it. */
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
-}
-
+/**
+ * A small floating Today | Library toggle. It only shows on those two screens:
+ * a recipe has its own back button, and adding one lives in the top-right +.
+ */
 export function BottomNav() {
   const pathname = usePathname();
+  if (pathname !== "/" && !pathname.startsWith("/library")) return null;
 
   return (
     <nav
-      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-paper/85 backdrop-blur"
       aria-label="Primary"
+      className="no-print fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-none"
     >
-      <div className="mx-auto flex max-w-5xl items-stretch justify-around pb-[env(safe-area-inset-bottom)]">
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = isActive(pathname, href);
+      <div className="pointer-events-auto flex w-[190px] rounded-full border-[1.5px] border-rule bg-white/95 p-[5px] shadow-[0_8px_24px_rgba(28,27,25,0.10)] backdrop-blur-xl">
+        {NAV.map(({ href, label }) => {
+          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className={clsx(
-                "flex flex-1 flex-col items-center gap-1 py-2 text-xs",
-                active ? "text-accent" : "text-muted hover:text-ink",
-              )}
               aria-current={active ? "page" : undefined}
+              className={clsx(
+                "flex-1 rounded-full py-2.5 text-center text-sm leading-[18px] transition-colors",
+                active ? "bg-ink font-bold text-white" : "font-semibold text-muted hover:text-ink",
+              )}
             >
-              <Icon size={20} strokeWidth={active ? 2.25 : 1.75} />
               {label}
             </Link>
           );

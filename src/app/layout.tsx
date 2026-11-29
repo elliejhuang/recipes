@@ -1,7 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
 import { BottomNav } from "@/components/bottom-nav";
 import { DevStudioMount } from "@/components/dev-studio/mount";
 import "./globals.css";
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
+});
 
 export const metadata: Metadata = {
   title: "Recipe Box",
@@ -19,10 +25,7 @@ export const viewport: Viewport = {
   // Let the page paint under the notch and home indicator; padding below puts
   // the content back where it belongs.
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fcfcfd" },
-    { media: "(prefers-color-scheme: dark)", color: "#1c1c1f" },
-  ],
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -31,9 +34,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className={bricolage.variable}>
       <body className="min-h-dvh">
-        <main className="mx-auto max-w-5xl px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-24 sm:pt-10">
+        <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 sm:pt-8">
           {children}
         </main>
 

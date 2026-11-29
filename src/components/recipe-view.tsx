@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -16,7 +16,19 @@ import {
   X,
 } from "lucide-react";
 import { clsx } from "clsx";
-import { deleteRecipe, saveRecipe, setIngredientNutrition } from "@/lib/actions";
+import {
+  addOption,
+  deleteRecipe,
+  logCook,
+  selectOption,
+  saveRecipe,
+  setIngredientNutrition,
+  setMealPeriod,
+  undoLastCook,
+} from "@/lib/actions";
+import { MEAL_PERIODS, mealLabel, sinceLabel } from "@/lib/meal-periods";
+import { groupSlots, selectedLines, type DraftSlot } from "@/lib/slots";
+import type { Ingredient } from "@/db/schema";
 import {
   estimateIngredientMacros,
   estimateMacros,
@@ -73,7 +85,24 @@ export function RecipeView({
   const [title, setTitle] = useState(recipe.title);
   const [servings, setServings] = useState(recipe.servings);
   const [method, setMethod] = useState(recipe.method ?? "");
-  const [lines, setLines] = useState(() => recipe.ingredients.map((i) => i.raw));
+  const [draftSlots, setDraftSlots] = useState(() => toDraft(recipe.ingredients));
+
+  // Picking a different option shows instantly; the server catches up.
+  const [ingredientsNow, pickOptimistic] = useOptimistic(
+    recipe.ingredients,
+    (rows: Ingredient[], picked: Ingredient) =>
+      rows.map((row) =>
+        row.slot === picked.slot ? { ...row, selected: row.id === picked.id } : row,
+      ),
+  );
+  const [, startPick] = useTransition();
+  const pick = (option: Ingredient) =>
+    startPick(async () => {
+      pickOptimistic(option);
+      await selectOption(option.id, recipe.id);
+    });
+  // The amounts list and the nutrition follow only what's chosen.
+  const chosen = useMemo(() => ingredientsNow.filter((i) => i.selected), [ingredientsNow]);
 
   // Reading, not cooking a different batch: the serving stepper scales the
   // display only, and resets whenever the underlying recipe changes.
@@ -94,10 +123,13 @@ export function RecipeView({
   // correspond to the same row any more.
   const parsed = useMemo(
     () =>
-      lines.map((line, index) => {
-        const p = parseIngredientLine(line);
-        if (editing) return p;
-        const ing = recipe.ingredients[index];
+      editing
+        ? selectedLines(draftSlots).map((line) => ({
+            ...parseIngredientLine(line),
+            override: null as MacroOverride | null,
+          }))
+        : chosen.map((ing) => {
+        const p = parseIngredientLine(ing.raw);
         const override: MacroOverride | null =
           ing?.caloriesOverride != null
             ? {
@@ -111,7 +143,7 @@ export function RecipeView({
             : null;
         return { ...p, override };
       }),
-    [lines, editing, recipe.ingredients],
+    [draftSlots, editing, chosen],
   );
 
   const toggleExpanded = (id: number) =>
@@ -175,12 +207,22 @@ export function RecipeView({
   const cover = recipe.photos.find((p) => p.isCover) ?? recipe.photos[0];
   const heroUrl = cover?.url ?? recipe.imageUrl;
 
+  // Seed the draft from what's on screen now — options picked or added since
+  // the page loaded included — not from whenever this component mounted.
+  const beginEdit = () => {
+    setTitle(recipe.title);
+    setServings(recipe.servings);
+    setMethod(recipe.method ?? "");
+    setDraftSlots(toDraft(ingredientsNow));
+    setEditing(true);
+  };
+
   const cancel = () => {
     router.replace(`/recipes/${recipe.id}`, { scroll: false });
     setTitle(recipe.title);
     setServings(recipe.servings);
     setMethod(recipe.method ?? "");
-    setLines(recipe.ingredients.map((i) => i.raw));
+    setDraftSlots(toDraft(recipe.ingredients));
     setEditing(false);
   };
 
@@ -207,7 +249,8 @@ export function RecipeView({
         tags: recipe.tags,
         method,
         notes: recipe.notes,
-        ingredientLines: lines,
+        ingredientLines: selectedLines(draftSlots),
+        slots: draftSlots,
         // Anything the source published stays; an estimate is recomputed from
         // whatever the ingredients now say.
         nutrition: recipe.nutritionSource === "imported" ? storedMacros : null,
@@ -229,26 +272,23 @@ export function RecipeView({
           back up the page. Its own safe-area padding matters here — unlike
           the header underneath, this bar does sit flush against a notch once
           it's actually stuck. */}
-      <div className="no-print sticky top-0 z-20 -mx-4 mb-6 flex items-center gap-2 border-b border-rule bg-paper/90 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur">
-        <button
-          onClick={goBack}
-          aria-label="Back to recipes"
-          className="shrink-0 rounded-lg p-2 text-ink hover:bg-card"
-        >
-          <ArrowLeft size={16} />
+      <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] mb-4 flex items-center gap-2 bg-white/90 px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 backdrop-blur sm:-mt-8">
+        <button onClick={goBack} aria-label="Back" className="icon-btn">
+          <ArrowLeft size={18} strokeWidth={2.4} />
         </button>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
-          {editing ? title : recipe.title}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-muted">
+          {editing ? "Editing" : ""}
         </span>
         {editing ? (
-          <button
-            onClick={save}
-            disabled={pending}
-            aria-label="Save changes"
-            className="btn btn-primary shrink-0 !px-2.5"
-          >
-            {pending ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
-          </button>
+          <>
+            <button onClick={cancel} className="btn !border-0 !bg-stone">
+              Cancel
+            </button>
+            <button onClick={save} disabled={pending} className="btn btn-primary">
+              {pending ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
+              Save
+            </button>
+          </>
         ) : (
           <>
             <AddToListButton
@@ -256,61 +296,69 @@ export function RecipeView({
               lists={lists}
               listIds={recipe.listIds}
             />
-            <button
-              onClick={() => setEditing(true)}
-              aria-label="Edit recipe"
-              className="shrink-0 rounded-lg p-2 text-ink hover:bg-card"
-            >
-              <Pencil size={16} />
+            <button onClick={() => beginEdit()} className="btn !border-0 !bg-stone">
+              <Pencil size={14} />
+              Edit
             </button>
           </>
         )}
       </div>
 
-      <header className="mb-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            {editing ? (
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                aria-label="Title"
-                className="w-full border-b border-rule bg-transparent pb-1 font-serif text-3xl leading-tight font-semibold outline-none focus:border-accent sm:text-4xl"
-              />
-            ) : (
-              <h1 className="font-serif text-3xl leading-tight font-semibold text-balance sm:text-4xl">
-                {recipe.title}
-              </h1>
-            )}
+      <header className="mb-6">
+        {heroUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={heroUrl}
+            alt=""
+            className="mb-5 h-[200px] w-full rounded-3xl bg-placeholder object-cover sm:h-[320px]"
+          />
+        )}
 
-            {recipe.sourceUrl && (
-              <a
-                href={recipe.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
-              >
-                <ExternalLink size={13} />
-                {recipe.sourceName ?? "Source"}
-              </a>
-            )}
-          </div>
+        {editing ? (
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            aria-label="Title"
+            className="w-full border-b-[1.5px] border-rule bg-transparent pb-1 text-[34px] leading-10 font-bold tracking-[-0.03em] outline-none focus:border-ink"
+          />
+        ) : (
+          <h1 className="text-[34px] leading-10 font-bold tracking-[-0.03em] text-balance">
+            {recipe.title}
+          </h1>
+        )}
 
-          {heroUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={heroUrl}
-              alt=""
-              className="h-32 w-32 shrink-0 rounded-xl object-cover sm:h-44 sm:w-44"
-            />
+        <p className="mt-1 text-sm font-semibold text-[#555]">
+          {[
+            mealLabel(recipe.mealPeriod),
+            recipe.cookCount > 0 ? `made ${recipe.cookCount}×` : null,
+            sinceLabel(recipe.lastCookedAt) ? `last ${sinceLabel(recipe.lastCookedAt)}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "Not made yet"}
+          {recipe.sourceUrl && (
+            <a
+              href={recipe.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 inline-flex items-center gap-1 text-muted underline-offset-2 hover:text-ink hover:underline"
+            >
+              <ExternalLink size={12} />
+              {recipe.sourceName ?? "Source"}
+            </a>
           )}
-        </div>
+        </p>
+
+        <MealPicker recipeId={recipe.id} value={recipe.mealPeriod} />
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-[20rem_1fr] lg:items-start">
-        <aside className="space-y-5 lg:sticky lg:top-20">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-sm text-muted">Serves</span>
+      <div className="space-y-6">
+        {!editing && (
+          <FormulaSlots recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
+        )}
+
+        <section className="rounded-[18px] bg-card p-3.5">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <h2 className="eyebrow">Ingredients</h2>
             <div className="flex items-center gap-1">
               <button
                 onClick={() =>
@@ -319,36 +367,35 @@ export function RecipeView({
                     : setViewServings((s) => Math.max(1, s - 1))
                 }
                 aria-label="Fewer servings"
-                className="btn !p-2"
+                className="btn !p-1.5"
                 disabled={(editing ? servings : viewServings) <= 1}
               >
-                <Minus size={13} />
+                <Minus size={12} />
               </button>
-              <span className="w-9 text-center font-serif text-lg font-semibold tabular-nums">
+              <span className="w-14 text-center text-sm font-bold tabular-nums">
+                <span className="sr-only">Serves </span>
                 {editing ? servings : viewServings}
+                <span className="font-medium text-muted"> serv</span>
               </span>
               <button
                 onClick={() =>
                   editing ? setServings((s) => s + 1) : setViewServings((s) => s + 1)
                 }
                 aria-label="More servings"
-                className="btn !p-2"
+                className="btn !p-1.5"
               >
-                <Plus size={13} />
+                <Plus size={12} />
               </button>
             </div>
           </div>
 
           <div>
-            <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">
-              Ingredients
-            </h2>
 
             {editing ? (
-              <IngredientEditor lines={lines} onChange={setLines} />
+              <SlotEditor slots={draftSlots} onChange={setDraftSlots} />
             ) : (
               <ul className="space-y-0.5">
-                {recipe.ingredients.map((ingredient, index) => {
+                {chosen.map((ingredient, index) => {
                   const isTicked = ticked.has(ingredient.id);
                   const isExpanded = expandedIds.has(ingredient.id);
                   const input = parsed[index] ?? ingredient;
@@ -362,7 +409,7 @@ export function RecipeView({
 
                   return (
                     <li key={ingredient.id}>
-                      <div className="flex w-full items-start gap-1.5 rounded-lg px-1.5 py-2 hover:bg-card">
+                      <div className="flex w-full items-start gap-1.5 rounded-xl px-1.5 py-2 hover:bg-white">
                         <button
                           onClick={() =>
                             setTicked((current) => {
@@ -376,10 +423,10 @@ export function RecipeView({
                         >
                           <span
                             className={clsx(
-                              "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border",
+                              "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px]",
                               isTicked
-                                ? "border-accent bg-accent text-white"
-                                : "border-faint",
+                                ? "border-ink bg-ink text-white"
+                                : "border-[#d3ccbf] bg-white",
                             )}
                           >
                             {isTicked && <Check size={12} strokeWidth={3} />}
@@ -420,7 +467,7 @@ export function RecipeView({
                       </div>
 
                       {isExpanded && (
-                        <div className="mb-1.5 ml-7 rounded-lg bg-card px-3 py-2.5">
+                        <div className="mb-1.5 ml-7 rounded-xl bg-white px-3 py-2.5">
                           {isEditingNutrition ? (
                             <form
                               onSubmit={(e) => {
@@ -502,17 +549,26 @@ export function RecipeView({
               </ul>
             )}
           </div>
-        </aside>
+        </section>
 
         <MethodBlock
           value={method}
           editing={editing}
           onChange={setMethod}
-          onStartEditing={() => setEditing(true)}
+          onStartEditing={() => beginEdit()}
         />
       </div>
 
-      <div className="mt-8 max-w-sm">
+      {!editing && (
+        <MadeItBar
+          recipeId={recipe.id}
+          calories={macros.calories}
+          proteinG={macros.proteinG}
+          madeToday={sinceLabel(recipe.lastCookedAt) === "today"}
+        />
+      )}
+
+      <div className="mt-8">
         <NutritionPanel macros={macros} isEstimated={isEstimated} />
       </div>
 
@@ -530,7 +586,7 @@ export function RecipeView({
             }
           }}
           disabled={pending}
-          className="btn mt-8 w-full justify-center !py-3 text-muted hover:!border-accent hover:text-accent"
+          className="btn mt-8 w-full justify-center !py-3 text-muted hover:!border-ink hover:text-ink"
         >
           <Trash2 size={15} />
           Delete recipe
@@ -540,59 +596,253 @@ export function RecipeView({
   );
 }
 
+function toDraft(rows: Ingredient[]): DraftSlot[] {
+  return groupSlots(rows).map((slot) => ({
+    name: slot.name,
+    options: slot.options.map((o) => ({ line: o.raw, selected: o.selected })),
+  }));
+}
+
 /**
- * One input per ingredient, in the same place the line was. Editing the raw
- * text keeps the parser in charge of amounts, which is what makes scaling and
- * the grocery list work.
+ * The formula, read-only but live: each slot's options as pills, the chosen
+ * one filled. Tap another to switch (the amounts and calories follow), or the
+ * dashed + to add an alternative right there.
  */
-function IngredientEditor({
-  lines,
-  onChange,
+function FormulaSlots({
+  recipeId,
+  ingredients,
+  onPick,
 }: {
-  lines: string[];
-  onChange: (next: string[]) => void;
+  recipeId: number;
+  ingredients: Ingredient[];
+  onPick: (option: Ingredient) => void;
 }) {
-  const update = (index: number, value: string) =>
-    onChange(lines.map((line, i) => (i === index ? value : line)));
+  const slots = groupSlots(ingredients);
+  if (!slots.length) return null;
 
   return (
-    <div>
-      <ul className="space-y-0.5">
-        {lines.map((line, index) => (
-          <li key={index} className="group flex items-center gap-1.5">
+    <section aria-label="Formula" className="space-y-2">
+      {slots.map((slot) => (
+        <div key={slot.name} className="rounded-[18px] bg-card p-3.5">
+          <h2 className="eyebrow mb-2.5">{slot.name}</h2>
+          <div className="flex flex-wrap gap-2">
+            {slot.options.map((option) => (
+              <button
+                key={option.id}
+                onClick={() => !option.selected && onPick(option)}
+                aria-pressed={option.selected}
+                className={clsx(
+                  "max-w-full truncate rounded-full px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
+                  option.selected
+                    ? "bg-ink font-bold text-white"
+                    : "border-[1.5px] border-[#e4e0d8] bg-white font-medium hover:border-faint",
+                )}
+              >
+                {option.name ?? option.raw}
+              </button>
+            ))}
+            <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const submit = () => {
+    const line = value.trim();
+    if (!line) return setOpen(false);
+    startTransition(async () => {
+      await addOption(recipeId, slot, line);
+      setValue("");
+      setOpen(false);
+    });
+  };
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        aria-label={`Add an option to ${slot}`}
+        className="flex h-[38px] w-[38px] items-center justify-center rounded-full border-[1.5px] border-dashed border-[#c9c3b8] text-[#a8a39a] hover:border-muted hover:text-muted"
+      >
+        <Plus size={15} strokeWidth={2.4} />
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+      className="flex items-center gap-1.5"
+    >
+      <input
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={submit}
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+        placeholder="120 g salmon"
+        disabled={pending}
+        className="w-40 rounded-full border-[1.5px] border-ink bg-white px-3.5 py-[7px] text-[15px] leading-[18px] outline-none"
+      />
+      {pending && <Loader2 size={15} className="animate-spin text-muted" />}
+    </form>
+  );
+}
+
+/**
+ * The formula, editable: rename a slot, add or remove its options, choose
+ * which one you make, move an option into another slot (how a recipe that
+ * arrived as one-ingredient-per-slot gets regrouped), add a slot.
+ */
+function SlotEditor({
+  slots,
+  onChange,
+}: {
+  slots: DraftSlot[];
+  onChange: (next: DraftSlot[]) => void;
+}) {
+  const updateSlot = (index: number, next: DraftSlot | null) =>
+    onChange(
+      next === null
+        ? slots.filter((_, i) => i !== index)
+        : slots.map((slot, i) => (i === index ? next : slot)),
+    );
+
+  const moveOption = (from: number, optionIndex: number, to: number) => {
+    const option = slots[from].options[optionIndex];
+    const next = slots.map((slot, i) => {
+      if (i === from) return { ...slot, options: slot.options.filter((_, j) => j !== optionIndex) };
+      if (i === to)
+        return {
+          ...slot,
+          // Joining a slot as an alternative, not as a second chosen option.
+          options: [...slot.options, { ...option, selected: false }],
+        };
+      return slot;
+    });
+    onChange(next.filter((slot) => slot.options.length));
+  };
+
+  return (
+    <div className="space-y-2">
+      {slots.map((slot, si) => (
+        <div key={si} className="rounded-[18px] border-[1.5px] border-rule bg-white p-3">
+          <div className="mb-2 flex items-center gap-2">
             <input
-              value={line}
-              onChange={(e) => update(index, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  onChange([
-                    ...lines.slice(0, index + 1),
-                    "",
-                    ...lines.slice(index + 1),
-                  ]);
-                }
-              }}
-              aria-label={`Ingredient ${index + 1}`}
-              className="min-w-0 flex-1 rounded-lg border border-transparent px-1.5 py-2 text-[15px] outline-none hover:border-rule focus:border-accent focus:bg-card"
+              value={slot.name}
+              onChange={(e) => updateSlot(si, { ...slot, name: e.target.value })}
+              placeholder="Slot name"
+              aria-label="Slot name"
+              className="eyebrow min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 outline-none focus:bg-stone"
             />
             <button
-              onClick={() => onChange(lines.filter((_, i) => i !== index))}
-              aria-label={`Remove ingredient ${index + 1}`}
-              className="shrink-0 p-1.5 text-faint hover:text-accent"
+              onClick={() => updateSlot(si, null)}
+              aria-label={`Remove ${slot.name || "slot"}`}
+              className="shrink-0 p-1.5 text-faint hover:text-ink"
             >
-              <X size={13} />
+              <Trash2 size={14} />
             </button>
-          </li>
-        ))}
-      </ul>
+          </div>
+
+          <ul className="space-y-1">
+            {slot.options.map((option, oi) => (
+              <li key={oi} className="flex items-center gap-1.5">
+                <button
+                  onClick={() =>
+                    updateSlot(si, {
+                      ...slot,
+                      options: slot.options.map((o, j) => ({ ...o, selected: j === oi })),
+                    })
+                  }
+                  aria-label="Make this the chosen option"
+                  aria-pressed={option.selected}
+                  className={clsx(
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px]",
+                    option.selected ? "border-ink bg-ink text-white" : "border-[#d3ccbf]",
+                  )}
+                >
+                  {option.selected && <Check size={11} strokeWidth={3.5} />}
+                </button>
+                <input
+                  value={option.line}
+                  onChange={(e) =>
+                    updateSlot(si, {
+                      ...slot,
+                      options: slot.options.map((o, j) =>
+                        j === oi ? { ...o, line: e.target.value } : o,
+                      ),
+                    })
+                  }
+                  placeholder="1 cup rice"
+                  aria-label={`${slot.name} option ${oi + 1}`}
+                  className="min-w-0 flex-1 rounded-lg border border-transparent px-1.5 py-1.5 text-[15px] outline-none hover:border-rule focus:border-ink"
+                />
+                {slots.length > 1 && (
+                  <select
+                    value=""
+                    onChange={(e) => moveOption(si, oi, Number(e.target.value))}
+                    aria-label="Move to another slot"
+                    className="w-7 shrink-0 cursor-pointer appearance-none bg-transparent text-center text-faint hover:text-ink"
+                  >
+                    <option value="" disabled>
+                      ⇄
+                    </option>
+                    {slots.map((target, ti) =>
+                      ti === si ? null : (
+                        <option key={ti} value={ti}>
+                          Move to {target.name || `slot ${ti + 1}`}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                )}
+                <button
+                  onClick={() => {
+                    const options = slot.options.filter((_, j) => j !== oi);
+                    if (!options.length) return updateSlot(si, null);
+                    if (option.selected) options[0] = { ...options[0], selected: true };
+                    updateSlot(si, { ...slot, options });
+                  }}
+                  aria-label={`Remove option ${oi + 1}`}
+                  className="shrink-0 p-1.5 text-faint hover:text-ink"
+                >
+                  <X size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <button
+            onClick={() =>
+              updateSlot(si, {
+                ...slot,
+                options: [...slot.options, { line: "", selected: slot.options.length === 0 }],
+              })
+            }
+            className="mt-1 flex items-center gap-1.5 px-1 py-1.5 text-sm font-semibold text-muted hover:text-ink"
+          >
+            <Plus size={13} />
+            Option
+          </button>
+        </div>
+      ))}
 
       <button
-        onClick={() => onChange([...lines, ""])}
-        className="mt-1 flex items-center gap-1.5 px-1.5 py-2 text-sm text-muted hover:text-accent"
+        onClick={() => onChange([...slots, { name: "", options: [{ line: "", selected: true }] }])}
+        className="flex items-center gap-1.5 px-1 py-2 text-[15px] font-bold"
       >
-        <Plus size={14} />
-        Add ingredient
+        <Plus size={15} strokeWidth={2.6} />
+        Add slot
       </button>
     </div>
   );
@@ -609,10 +859,8 @@ function NutritionPanel({
   if (macros.calories === null && macros.proteinG === null) return null;
 
   return (
-    <div className="rounded-xl border border-rule bg-card p-3.5">
-      <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">
-        Per serving
-      </h2>
+    <div className="rounded-[18px] bg-card p-4">
+      <h2 className="eyebrow mb-2">Per serving</h2>
       <dl className="space-y-1">
         {NUTRIENTS.map(({ key, label, suffix }) => {
           const value = macros[key];
@@ -627,7 +875,7 @@ function NutritionPanel({
         })}
       </dl>
       {isEstimated && (
-        <p className="mt-2.5 border-t border-rule pt-2 text-[11px] text-faint">
+        <p className="mt-2.5 border-t border-rule pt-2 text-xs text-muted">
           Added up from the ingredients
         </p>
       )}
@@ -657,9 +905,7 @@ function MethodBlock({
 
   return (
     <div>
-      <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">
-        Notes
-      </h2>
+      <h2 className="eyebrow mb-2 px-1">How &amp; notes</h2>
 
       {editing ? (
         <textarea
@@ -672,7 +918,7 @@ function MethodBlock({
       ) : (
         <button
           onClick={onStartEditing}
-          className="w-full rounded-xl border border-transparent px-3 py-2 text-left hover:border-rule hover:bg-card"
+          className="w-full rounded-[18px] border-[1.5px] border-transparent px-1 py-1 text-left hover:border-rule"
         >
           {steps.length === 0 ? (
             <span className="text-faint">Tap to write how you make it.</span>
@@ -680,16 +926,89 @@ function MethodBlock({
             <ol className="space-y-3">
               {steps.map((step, index) => (
                 <li key={index} className="flex gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-rule text-xs font-medium tabular-nums text-muted">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone text-xs font-bold tabular-nums text-muted">
                     {index + 1}
                   </span>
-                  <span className="text-[15px] leading-relaxed">{step}</span>
+                  <span className="text-base leading-[23px] font-medium">{step}</span>
                 </li>
               ))}
             </ol>
           )}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Which part of the day this belongs to — sets where Today deals it. */
+function MealPicker({ recipeId, value }: { recipeId: number; value: string | null }) {
+  const [current, setCurrent] = useState(value);
+  const [, startTransition] = useTransition();
+
+  const choose = (key: string) => {
+    const next = current === key ? null : key;
+    setCurrent(next);
+    startTransition(() => setMealPeriod(recipeId, next));
+  };
+
+  return (
+    <div className="no-print -mx-5 mt-4 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Meal">
+      {MEAL_PERIODS.map(({ key, label }) => (
+        <button
+          key={key}
+          onClick={() => choose(key)}
+          aria-pressed={current === key}
+          className={clsx("chip", current === key && "chip-on")}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Calories on the left, Made it on the right — the end of the recipe. */
+function MadeItBar({
+  recipeId,
+  calories,
+  proteinG,
+  madeToday,
+}: {
+  recipeId: number;
+  calories: number | null;
+  proteinG: number | null;
+  madeToday: boolean;
+}) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <div className="no-print mt-8 flex items-center justify-between gap-4">
+      <div>
+        {calories != null && (
+          <>
+            <p className="text-[26px] leading-7 font-bold tabular-nums">{Math.round(calories)}</p>
+            <p className="text-xs font-semibold text-[#555]">
+              kcal{proteinG != null && ` · ${Math.round(proteinG)} g protein`}
+            </p>
+          </>
+        )}
+      </div>
+      <button
+        onClick={() =>
+          startTransition(() => (madeToday ? undoLastCook(recipeId) : logCook(recipeId)))
+        }
+        disabled={pending}
+        className={clsx(
+          "flex items-center gap-2 rounded-full px-6 py-3.5 text-[17px] leading-5 font-bold transition-colors",
+          madeToday
+            ? "border-[1.5px] border-rule bg-white text-ink"
+            : "bg-ink text-white shadow-[0_6px_18px_rgba(28,27,25,0.18)]",
+          pending && "opacity-60",
+        )}
+      >
+        {pending ? <Loader2 size={16} className="animate-spin" /> : <Check size={17} strokeWidth={3} />}
+        {madeToday ? "Made today" : "Made it"}
+      </button>
     </div>
   );
 }

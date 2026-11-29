@@ -6,46 +6,44 @@ import { useRouter } from "next/navigation";
 import { ClipboardPaste, Link2, Loader2, PencilLine, Plus, X } from "lucide-react";
 
 /**
- * Leads the recipe grid. Three ways in — paste a link, paste the recipe as
- * text, or write it yourself — and one tile that offers all three beats a
- * permanent button in the header competing with the nav.
+ * The round + in the top-right corner of Today and Library. Three ways in —
+ * paste a link, paste the recipe as text, or write it yourself.
  */
-export function AddRecipeTile() {
+export function AddRecipeButton() {
   const [open, setOpen] = useState(false);
   const [modal, setModal] = useState<"link" | "text" | null>(null);
   const router = useRouter();
 
+  const item =
+    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium hover:bg-stone";
+
   return (
     <div className="relative">
-      <div className="flex aspect-square items-center justify-center rounded-xl border border-dashed border-rule">
-        <button
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted hover:text-accent"
-        >
-          <Plus size={22} />
-          <span className="text-xs">Add recipe</span>
-        </button>
-      </div>
-      {/* Keeps this tile's height in step with the titled ones beside it. */}
-      <div className="mt-1.5 px-0.5 text-[15px] font-semibold text-transparent">.</div>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Add a recipe"
+        className="icon-btn icon-btn-dark"
+      >
+        <Plus size={20} strokeWidth={2.6} />
+      </button>
 
       {open && (
         <>
           <button
-            className="fixed inset-0 z-10 cursor-default"
+            className="fixed inset-0 z-30 cursor-default"
             aria-label="Close"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute top-1/2 left-1/2 z-20 w-44 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-rule bg-card p-1 shadow-lg">
+          <div className="absolute top-full right-0 z-40 mt-2 w-52 rounded-2xl border-[1.5px] border-rule bg-white p-1.5 shadow-[0_12px_32px_rgba(28,27,25,0.12)]">
             <button
               onClick={() => {
                 setOpen(false);
                 setModal("link");
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm hover:bg-paper"
+              className={item}
             >
-              <Link2 size={15} className="shrink-0 text-muted" />
+              <Link2 size={16} className="shrink-0 text-muted" />
               Paste a link
             </button>
             <button
@@ -53,16 +51,13 @@ export function AddRecipeTile() {
                 setOpen(false);
                 setModal("text");
               }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm hover:bg-paper"
+              className={item}
             >
-              <ClipboardPaste size={15} className="shrink-0 text-muted" />
+              <ClipboardPaste size={16} className="shrink-0 text-muted" />
               Paste recipe
             </button>
-            <Link
-              href="/recipes/new"
-              className="flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-sm hover:bg-paper"
-            >
-              <PencilLine size={15} className="shrink-0 text-muted" />
+            <Link href="/recipes/new" className={item}>
+              <PencilLine size={16} className="shrink-0 text-muted" />
               Write from scratch
             </Link>
           </div>
@@ -109,15 +104,15 @@ function PasteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm rounded-xl bg-card p-4"
+        className="w-full max-w-sm rounded-3xl bg-white p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-serif text-lg font-semibold">
+          <h2 className="text-xl font-bold tracking-tight">
             {mode === "link" ? "Paste link" : "Paste recipe"}
           </h2>
           <button

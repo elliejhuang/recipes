@@ -1,0 +1,48 @@
+/**
+ * The parts of the day Today deals cards for. Lunch and dinner share one pool
+ * of recipes; they're still told apart by the clock so the heading reads right.
+ * Snacks never take over the top of Today — they're always one tap down in the
+ * rotation.
+ */
+export const MEAL_PERIODS = [
+  { key: "breakfast", label: "Breakfast" },
+  { key: "main", label: "Lunch & dinner" },
+  { key: "snack", label: "Snacks" },
+] as const;
+
+export type MealPeriod = (typeof MEAL_PERIODS)[number]["key"];
+
+export function isMealPeriod(value: unknown): value is MealPeriod {
+  return MEAL_PERIODS.some((p) => p.key === value);
+}
+
+export function mealLabel(period: string | null | undefined) {
+  return MEAL_PERIODS.find((p) => p.key === period)?.label ?? null;
+}
+
+/**
+ * What the clock says you're eating next, in the viewer's own time zone:
+ * breakfast until 11:30, lunch until 4, dinner after.
+ */
+export function periodNow(date = new Date()): {
+  period: MealPeriod;
+  heading: string;
+} {
+  const minutes = date.getHours() * 60 + date.getMinutes();
+  if (minutes < 11 * 60 + 30) return { period: "breakfast", heading: "Breakfast" };
+  if (minutes < 16 * 60) return { period: "main", heading: "Lunch" };
+  return { period: "main", heading: "Dinner" };
+}
+
+/** "today", "yesterday", "5 days ago", "3 weeks ago". */
+export function sinceLabel(date: Date | string | null, now = new Date()) {
+  if (!date) return null;
+  const then = new Date(date);
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(then)) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}

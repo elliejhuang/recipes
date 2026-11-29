@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  cooks,
   groceryItems,
   groceryLists,
   ingredients,
@@ -29,15 +30,57 @@ import {
 } from "@/db/schema";
 import type { LearnedFoods } from "@/lib/nutrition";
 
+/**
+ * `npm run dev:offline` sets this so the UI renders with no database at all:
+ * every read comes back empty, and the two always-present lists ("To Make"
+ * for recipes and groceries) are stood in for. Writes still need a database.
+ */
+const OFFLINE = process.env.OFFLINE_DB === "1";
+
+const OFFLINE_DEFAULT_LIST: RecipeList = {
+  id: 0,
+  name: "To Make",
+  isDefault: true,
+  position: -1,
+  createdAt: new Date(0),
+};
+
+const OFFLINE_AUTO_LIST: GroceryList = {
+  id: 0,
+  name: "To Make",
+  isAuto: true,
+  position: 0,
+  createdAt: new Date(0),
+};
+
 export type FullRecipe = Recipe & {
   ingredients: Ingredient[];
   photos: Photo[];
   /** Which lists this recipe is on. */
   listIds: number[];
+  cookCount: number;
+  lastCookedAt: Date | null;
 };
 
-/** A recipe plus whichever photo should represent it in a grid. */
-export type RecipeWithCover = Recipe & { coverPhotoUrl: string | null };
+/** A recipe plus whichever photo should represent it in a grid, and how
+ *  often (and how recently) it's actually been made. */
+export type RecipeWithCover = Recipe & {
+  coverPhotoUrl: string | null;
+  cookCount: number;
+  lastCookedAt: Date | null;
+};
+
+function cookStatsQuery() {
+  return db
+    .select({
+      recipeId: cooks.recipeId,
+      count: sql<number>`count(*)::int`.as("cook_count"),
+      last: sql<Date>`max(${cooks.cookedAt})`.as("last_cooked_at"),
+    })
+    .from(cooks)
+    .groupBy(cooks.recipeId)
+    .as("cook_stats");
+}
 
 /**
  * One photo per recipe — the cover if you picked one, otherwise the first.
@@ -61,7 +104,9 @@ function coverPhotoQuery() {
 export async function listRecipes(options?: {
   search?: string;
   listId?: number;
+  meal?: string;
 }): Promise<RecipeWithCover[]> {
+  if (OFFLINE) return [];
   const filters = [];
 
   if (options?.search?.trim()) {
@@ -98,21 +143,63 @@ export async function listRecipes(options?: {
     );
   }
 
-  const cover = coverPhotoQuery();
+  if (options?.meal) filters.push(eq(recipes.mealPeriod, options.meal));
 
-  return db
-    .select({ ...getTableColumns(recipes), coverPhotoUrl: cover.url })
+  const cover = coverPhotoQuery();
+  const stats = cookStatsQuery();
+
+  const rows = await db
+    .select({
+      ...getTableColumns(recipes),
+      coverPhotoUrl: cover.url,
+      cookCount: stats.count,
+      lastCookedAt: stats.last,
+    })
     .from(recipes)
     .leftJoin(cover, eq(cover.recipeId, recipes.id))
+    .leftJoin(stats, eq(stats.recipeId, recipes.id))
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(desc(recipes.createdAt));
+
+  return rows.map((row) => ({
+    ...row,
+    cookCount: row.cookCount ?? 0,
+    // Aggregates come back as strings through the pooler.
+    lastCookedAt: row.lastCookedAt ? new Date(row.lastCookedAt) : null,
+  }));
+}
+
+/** The first few ingredient names per recipe — the pills on a Today card. */
+export async function getIngredientNames(
+  recipeIds: number[],
+  perRecipe = 3,
+): Promise<Record<number, string[]>> {
+  if (OFFLINE || !recipeIds.length) return {};
+  const rows = await db
+    .select({
+      recipeId: ingredients.recipeId,
+      name: ingredients.name,
+      raw: ingredients.raw,
+    })
+    .from(ingredients)
+    // The pills show the formula as you make it now — chosen options only.
+    .where(and(inArray(ingredients.recipeId, recipeIds), eq(ingredients.selected, true)))
+    .orderBy(asc(ingredients.recipeId), asc(ingredients.position));
+
+  const out: Record<number, string[]> = {};
+  for (const row of rows) {
+    const list = (out[row.recipeId] ??= []);
+    if (list.length < perRecipe) list.push(row.name ?? row.raw);
+  }
+  return out;
 }
 
 export async function getRecipe(id: number): Promise<FullRecipe | null> {
+  if (OFFLINE) return null;
   const [recipe] = await db.select().from(recipes).where(eq(recipes.id, id));
   if (!recipe) return null;
 
-  const [recipeIngredients, recipePhotos, assigned] = await Promise.all([
+  const [recipeIngredients, recipePhotos, assigned, [stats]] = await Promise.all([
     db
       .select()
       .from(ingredients)
@@ -127,6 +214,13 @@ export async function getRecipe(id: number): Promise<FullRecipe | null> {
       .select({ listId: listMembers.listId })
       .from(listMembers)
       .where(eq(listMembers.recipeId, id)),
+    db
+      .select({
+        count: sql<number>`count(*)::int`,
+        last: sql<string | null>`max(${cooks.cookedAt})`,
+      })
+      .from(cooks)
+      .where(eq(cooks.recipeId, id)),
   ]);
 
   return {
@@ -134,11 +228,14 @@ export async function getRecipe(id: number): Promise<FullRecipe | null> {
     ingredients: recipeIngredients,
     photos: recipePhotos,
     listIds: assigned.map((row) => row.listId),
+    cookCount: stats?.count ?? 0,
+    lastCookedAt: stats?.last ? new Date(stats.last) : null,
   };
 }
 
 /** Every ingredient taught so far, keyed for `estimateMacros`/`estimateIngredientMacros`. */
 export async function getLearnedFoods(): Promise<LearnedFoods> {
+  if (OFFLINE) return {};
   const rows = await db.select().from(learnedIngredients);
   const map: LearnedFoods = {};
   for (const row of rows) {
@@ -163,6 +260,7 @@ export async function getLearnedFoods(): Promise<LearnedFoods> {
 export type ListWithCount = RecipeList & { count: number };
 
 export async function listLists(): Promise<ListWithCount[]> {
+  if (OFFLINE) return [{ ...OFFLINE_DEFAULT_LIST, count: 0 }];
   return db
     .select({
       ...getTableColumns(lists),
@@ -178,6 +276,7 @@ export async function listLists(): Promise<ListWithCount[]> {
 export async function listAlbums(options?: {
   search?: string;
 }): Promise<(ListWithCount & { covers: string[] })[]> {
+  if (OFFLINE) return [{ ...OFFLINE_DEFAULT_LIST, count: 0, covers: [] }];
   const cover = coverPhotoQuery();
 
   const [allLists, members] = await Promise.all([
@@ -217,6 +316,7 @@ export async function getList(id: number): Promise<ListWithCount | null> {
  * grocery list is built from.
  */
 export async function ensureDefaultList(): Promise<RecipeList> {
+  if (OFFLINE) return OFFLINE_DEFAULT_LIST;
   const [existing] = await db
     .select()
     .from(lists)
@@ -233,6 +333,7 @@ export async function ensureDefaultList(): Promise<RecipeList> {
 
 /** Every ingredient the default list calls for, one batch of each recipe. */
 export async function getPlanIngredients() {
+  if (OFFLINE) return [];
   const defaultList = await ensureDefaultList();
 
   const planned = await db
@@ -252,9 +353,13 @@ export async function getPlanIngredients() {
     })
     .from(ingredients)
     .where(
-      inArray(
-        ingredients.recipeId,
-        planned.map((p) => p.recipeId),
+      and(
+        inArray(
+          ingredients.recipeId,
+          planned.map((p) => p.recipeId),
+        ),
+        // Shop for the option you've picked, not every alternative.
+        eq(ingredients.selected, true),
       ),
     );
 
@@ -273,6 +378,7 @@ export async function getPlanIngredients() {
 export type GroceryListWithItems = GroceryList & { items: GroceryItem[] };
 
 export async function getGroceryLists(): Promise<GroceryListWithItems[]> {
+  if (OFFLINE) return [{ ...OFFLINE_AUTO_LIST, items: [] }];
   const [rows, items] = await Promise.all([
     db
       .select()
@@ -296,6 +402,7 @@ export async function getGroceryLists(): Promise<GroceryListWithItems[]> {
 
 /** The auto grocery list, created on first use. */
 export async function ensureAutoList(): Promise<GroceryList> {
+  if (OFFLINE) return OFFLINE_AUTO_LIST;
   const [existing] = await db
     .select()
     .from(groceryLists)

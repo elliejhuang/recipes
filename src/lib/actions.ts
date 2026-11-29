@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import {
+  cooks,
   groceryItems,
   groceryLists,
   ingredients,
@@ -21,7 +22,14 @@ import {
   toLearnedEntry,
   type MacroOverride,
 } from "./nutrition";
+import { isMealPeriod } from "./meal-periods";
 import { parseIngredientLine } from "./parse-ingredient";
+import {
+  normalizeSlots,
+  selectedLines,
+  slotsFromLines,
+  type DraftSlot,
+} from "./slots";
 import { ensureAutoList, getLearnedFoods, getPlanIngredients } from "./queries";
 
 export type RecipeInput = {
@@ -36,7 +44,11 @@ export type RecipeInput = {
   tags?: string[];
   method?: string | null;
   notes?: string | null;
+  /** Plain lines — each becomes its own one-option slot. Ignored when
+   *  `slots` is given. */
   ingredientLines: string[];
+  /** The formula itself, from the slot editor. */
+  slots?: DraftSlot[];
   nutrition?: {
     calories: number | null;
     proteinG: number | null;
@@ -63,7 +75,16 @@ const OVERRIDE_COLUMNS = [
   "sugarOverride",
 ] as const;
 
-async function writeIngredients(recipeId: number, lines: string[]) {
+/** A slot named after what's in it, for lines that arrive without one. */
+function defaultSlotName(line: string) {
+  return parseIngredientLine(line).name || line;
+}
+
+function toSlots(input: Pick<RecipeInput, "slots" | "ingredientLines">): DraftSlot[] {
+  return normalizeSlots(input.slots ?? slotsFromLines(input.ingredientLines, defaultSlotName));
+}
+
+async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
   // A hand-entered nutrition override lives on the ingredient row, but every
   // save deletes and reinserts every row for the recipe. Carry overrides
   // forward by matching on the raw line text — exact rewordings lose the
@@ -88,10 +109,9 @@ async function writeIngredients(recipeId: number, lines: string[]) {
 
   await db.delete(ingredients).where(eq(ingredients.recipeId, recipeId));
 
-  const rows = lines
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
+  const rows = slots
+    .flatMap((slot) => slot.options.map((option) => ({ slot: slot.name, ...option })))
+    .map(({ slot, line, selected }, index) => {
       const parsed = parseIngredientLine(line);
       const carried = overrideByRaw.get(parsed.raw);
       return {
@@ -103,6 +123,8 @@ async function writeIngredients(recipeId: number, lines: string[]) {
         name: parsed.name,
         note: parsed.note,
         section: null,
+        slot: slot || parsed.name || parsed.raw,
+        selected,
         caloriesOverride: carried?.caloriesOverride ?? null,
         proteinOverride: carried?.proteinOverride ?? null,
         carbsOverride: carried?.carbsOverride ?? null,
@@ -119,6 +141,7 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   // When a recipe arrives with no nutrition at all, fall back to an estimate
   // from the ingredients, so a recipe never shows nothing while its ingredient
   // list says plenty.
+  const slots = toSlots(input);
   let nutrition = input.nutrition ?? null;
   let nutritionSource = input.nutritionSource ?? null;
 
@@ -131,7 +154,8 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   if (!hasNutrition || nutritionSource === "estimated") {
     const learned = await getLearnedFoods();
     const estimate = estimateMacros(
-      input.ingredientLines.map(parseIngredientLine),
+      // Only the chosen option in each slot is what you're actually eating.
+      selectedLines(slots).map(parseIngredientLine),
       input.servings,
       learned,
     );
@@ -173,7 +197,7 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
     recipeId = row.id;
   }
 
-  await writeIngredients(recipeId, input.ingredientLines);
+  await writeIngredients(recipeId, slots);
   await rebuildAutoList();
 
   revalidatePath("/");
@@ -484,5 +508,129 @@ export async function updatePhotoCaption(
     .update(photos)
     .set({ caption: caption.trim() || null })
     .where(eq(photos.id, photoId));
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/* ------------------------------------------------------------- made it --- */
+
+/** Log that you made it — now. Feeds the "22× made" count and "last time". */
+export async function logCook(recipeId: number) {
+  await db.insert(cooks).values({ recipeId });
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/**
+ * Take back the most recent "made it" — for the tap you didn't mean. Only
+ * ever removes one row, so the history before it stays intact.
+ */
+export async function undoLastCook(recipeId: number) {
+  await db.execute(sql`
+    DELETE FROM ${cooks} WHERE ${cooks.id} = (
+      SELECT ${cooks.id} FROM ${cooks}
+      WHERE ${cooks.recipeId} = ${recipeId}
+      ORDER BY ${cooks.cookedAt} DESC LIMIT 1
+    )`);
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/** Which part of the day this recipe belongs to; null takes it off Today. */
+export async function setMealPeriod(recipeId: number, period: string | null) {
+  const value = isMealPeriod(period) ? period : null;
+  await db.update(recipes).set({ mealPeriod: value }).where(eq(recipes.id, recipeId));
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/* ----------------------------------------------------------------- slots --- */
+
+/**
+ * An estimated total follows the selected options, so switching salmon for
+ * tofu moves the calories. Imported or hand-typed totals are left alone.
+ */
+async function refreshEstimate(recipeId: number) {
+  const [recipe] = await db
+    .select({ servings: recipes.servings, source: recipes.nutritionSource })
+    .from(recipes)
+    .where(eq(recipes.id, recipeId));
+  if (!recipe || (recipe.source && recipe.source !== "estimated")) return;
+
+  const rows = await db
+    .select()
+    .from(ingredients)
+    .where(and(eq(ingredients.recipeId, recipeId), eq(ingredients.selected, true)));
+  const learned = await getLearnedFoods();
+  const estimate = estimateMacros(
+    rows.map((row) => ({
+      ...parseIngredientLine(row.raw),
+      override:
+        row.caloriesOverride != null
+          ? {
+              calories: row.caloriesOverride,
+              proteinG: row.proteinOverride,
+              carbsG: row.carbsOverride,
+              fatG: row.fatOverride,
+              fiberG: row.fiberOverride,
+              sugarG: row.sugarOverride,
+            }
+          : null,
+    })),
+    recipe.servings,
+    learned,
+  );
+  if (!estimate.matched) return;
+  await db
+    .update(recipes)
+    .set({ ...estimate.perServing, nutritionSource: "estimated" })
+    .where(eq(recipes.id, recipeId));
+}
+
+/** Pick this option for its slot — the others in the slot step aside. */
+export async function selectOption(ingredientId: number, recipeId: number) {
+  const [row] = await db
+    .select({ slot: ingredients.slot })
+    .from(ingredients)
+    .where(eq(ingredients.id, ingredientId));
+  if (!row) return;
+  await db
+    .update(ingredients)
+    .set({ selected: sql`${ingredients.id} = ${ingredientId}` })
+    .where(and(eq(ingredients.recipeId, recipeId), eq(ingredients.slot, row.slot ?? "")));
+  await refreshEstimate(recipeId);
+  await rebuildAutoList();
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/** A new alternative for a slot, straight from the dashed + pill. */
+export async function addOption(recipeId: number, slot: string, line: string) {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  const parsed = parseIngredientLine(trimmed);
+  const [{ max, inSlot }] = await db
+    .select({
+      max: sql<number>`coalesce(max(${ingredients.position}), -1)::int`,
+      inSlot: sql<number>`count(*) filter (where ${ingredients.slot} = ${slot})::int`,
+    })
+    .from(ingredients)
+    .where(eq(ingredients.recipeId, recipeId));
+  await db.insert(ingredients).values({
+    recipeId,
+    position: max + 1,
+    raw: parsed.raw,
+    quantity: parsed.quantity,
+    unit: parsed.unit,
+    name: parsed.name,
+    note: parsed.note,
+    slot,
+    // The first option in a brand-new slot is the chosen one by definition.
+    selected: inSlot === 0,
+  });
+  if (inSlot === 0) await refreshEstimate(recipeId);
   revalidatePath(`/recipes/${recipeId}`);
 }

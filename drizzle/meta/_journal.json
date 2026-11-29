@@ -50,6 +50,20 @@
       "when": 1789200000000,
       "tag": "0006_learned_ingredients",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789300000000,
+      "tag": "0007_meal_period_and_cooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789400000000,
+      "tag": "0008_formula_slots",
+      "breakpoints": true
     }
   ]
 }
