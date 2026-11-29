@@ -1,3 +1,4 @@
+import { getLearnedFoods } from "@/lib/queries";
 import { photosEnabled } from "@/lib/supabase";
 import { ImportClient } from "./import-client";
 
@@ -18,6 +19,7 @@ export default async function ImportPage({
       initialUrl={params.url ?? ""}
       initialText={params.text ?? ""}
       uploadsEnabled={photosEnabled()}
+      learnedFoods={await getLearnedFoods()}
     />
   );
 }

@@ -20,7 +20,8 @@ export function RecipeCard({
   // A photo you took beats the one the source published.
   const imageUrl = recipe.coverPhotoUrl ?? recipe.imageUrl;
   const meta = [
-    mealLabel(recipe.mealPeriod),
+    // One recipe is "a snack" — the plural is for the tab that holds them.
+    recipe.mealPeriod === "snack" ? "Snack" : mealLabel(recipe.mealPeriod),
     recipe.calories != null ? `${Math.round(recipe.calories)} kcal` : null,
   ].filter(Boolean);
 
@@ -45,7 +46,7 @@ export function RecipeCard({
           </div>
         )}
         {recipe.cookCount > 0 && (
-          <span className="absolute top-2.5 left-2.5 rounded-full bg-ink/80 px-[9px] py-1 text-xs leading-[14px] font-bold text-white">
+          <span className="absolute top-2.5 left-2.5 rounded-full bg-ink/82 px-[9px] py-1 text-xs leading-[14px] font-bold text-white">
             {recipe.cookCount}×
           </span>
         )}

@@ -1,26 +1,32 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Link2, Loader2, Wand2 } from "lucide-react";
-import { RecipeForm, type FormValues } from "@/components/recipe-form";
+import { useRouter } from "next/navigation";
+import { Link2, Loader2 } from "lucide-react";
+import { RecipeEditor, type EditorDraft } from "@/components/recipe-editor";
 import type { ImportedRecipe } from "@/lib/import-recipe";
-import { simplifyMethod } from "@/lib/simplify-method";
+import type { LearnedFoods } from "@/lib/nutrition";
+import { slotsFromLines } from "@/lib/slots";
+import { parseIngredientLine } from "@/lib/parse-ingredient";
 
 export function ImportClient({
   initialUrl,
   initialText,
   uploadsEnabled,
+  learnedFoods,
 }: {
   initialUrl: string;
   initialText: string;
   uploadsEnabled: boolean;
+  learnedFoods: LearnedFoods;
 }) {
+  const router = useRouter();
   const [url, setUrl] = useState(initialUrl);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsCaption, setNeedsCaption] = useState(false);
-  const [draft, setDraft] = useState<FormValues | null>(null);
+  const [draft, setDraft] = useState<EditorDraft | null>(null);
   // Which kind of input the most recent attempt used, so a failure offers the
   // right box back rather than guessing.
   const [lastAttempt, setLastAttempt] = useState<"url" | "text" | null>(null);
@@ -47,7 +53,7 @@ export function ImportClient({
         }
 
         setNeedsCaption(false);
-        setDraft(toFormValues(data.recipe as ImportedRecipe));
+        setDraft(toDraft(data.recipe as ImportedRecipe));
       } catch {
         setError("Network error — check the link and try again.");
       } finally {
@@ -76,45 +82,17 @@ export function ImportClient({
 
   if (draft) {
     return (
-      <div>
-        <button
-          onClick={() => {
-            setDraft(null);
-            setText("");
-          }}
-          className="mb-4 flex items-center gap-1.5 text-sm text-muted hover:text-ink"
-        >
-          <ArrowLeft size={14} />
-          Import something else
-        </button>
-
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="font-serif text-2xl font-semibold">
-              Here&rsquo;s what came back
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Read it before saving — sites and captions format things in some
-              creative ways.
-            </p>
-          </div>
-
-          {draft.method && (
-            <button
-              onClick={() =>
-                setDraft({ ...draft, method: simplifyMethod(draft.method ?? "") })
-              }
-              className="btn !py-1.5 !text-sm"
-              title="Cut each step down to the verb, the temperature and the time"
-            >
-              <Wand2 size={14} />
-              Simplify steps
-            </button>
-          )}
-        </div>
-
-        <RecipeForm initial={draft} submitLabel="Save recipe" uploadsEnabled={uploadsEnabled} />
-      </div>
+      <RecipeEditor
+        mode="import"
+        initial={draft}
+        uploadsEnabled={uploadsEnabled}
+        learnedFoods={learnedFoods}
+        onClose={() => {
+          setDraft(null);
+          setText("");
+        }}
+        onSaved={(id) => router.push(`/recipes/${id}`)}
+      />
     );
   }
 
@@ -214,20 +192,22 @@ export function ImportClient({
   );
 }
 
-function toFormValues(recipe: ImportedRecipe): FormValues {
+function toDraft(recipe: ImportedRecipe): EditorDraft {
   return {
     title: recipe.title,
-    imageUrl: recipe.imageUrl ?? "",
+    imageUrl: recipe.imageUrl ?? null,
     sourceUrl: recipe.sourceUrl,
-    sourceName: recipe.sourceName ?? "",
+    sourceName: recipe.sourceName ?? null,
     servings: recipe.servings,
     prepMinutes: recipe.prepMinutes,
     cookMinutes: recipe.cookMinutes,
     tags: recipe.tags,
     notes: "",
-    ingredientText: recipe.ingredientLines.join("\n"),
     method: recipe.stepLines.join("\n"),
     nutrition: recipe.nutrition,
     nutritionSource: recipe.nutrition ? "imported" : null,
+    mealPeriod: null,
+    // One slot per line, named for what's in it — regroup them in the editor.
+    slots: slotsFromLines(recipe.ingredientLines, (line) => parseIngredientLine(line).name || line),
   };
 }

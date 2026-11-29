@@ -42,7 +42,7 @@ export function TodayView({ recipes, ingredientNames }: Props) {
 
   return (
     <div className="mx-auto max-w-md">
-      <header className="mb-5 flex items-center justify-between">
+      <header className="mb-6 flex items-center justify-between">
         <h1 className="text-[34px] leading-10 font-bold tracking-[-0.03em]">
           {heading ?? " "}
         </h1>
@@ -83,7 +83,7 @@ export function TodayView({ recipes, ingredientNames }: Props) {
  */
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 const PEEK_X = 10; // px each card behind sits to the right
-const PEEK_SCALE = 0.035; // how much smaller each card behind is
+const PEEK_SCALE_Y = 0.0715; // how much shorter each card behind is (311, 287 of ~335)
 const PEEK_OPACITY = [1, 0.55, 0.3, 0];
 const DISTANCE_TO_COMMIT = 90; // px
 const FLICK_VELOCITY = 0.11; // px/ms
@@ -96,7 +96,7 @@ function depthStyle(depth: number) {
   const hi = Math.min(lo + 1, 3);
   const opacity = PEEK_OPACITY[lo] + (PEEK_OPACITY[hi] - PEEK_OPACITY[lo]) * (d - lo);
   return {
-    transform: `translateX(${PEEK_X * d}px) scale(${1 - PEEK_SCALE * d})`,
+    transform: `translateX(${PEEK_X * d}px) scaleY(${1 - PEEK_SCALE_Y * d})`,
     opacity,
   };
 }
@@ -239,27 +239,45 @@ function Deck({
 
   return (
     <section aria-label={`${heading} ideas`}>
-      <div className="relative pr-5">
+      <div className="relative pr-4">
         {/* The next two cards, peeking out to the right, real cards so the
             one that comes forward is already itself. Furthest first. */}
         {cards
           .slice(1, 3)
           .map((card, i) => ({ card, depth: i + 1 }))
           .reverse()
-          .map(({ card, depth }) => (
-            <div
-              key={card.id}
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 right-5 left-0 overflow-hidden rounded-[26px] border-[1.5px] border-rule bg-white"
-              style={{
-                ...depthStyle(depth - progress),
-                transformOrigin: "100% 50%",
-                transition: following ? "none" : `transform 260ms ${EASE_OUT}, opacity 260ms ${EASE_OUT}`,
-              }}
-            >
-              <CardFace recipe={card} pills={ingredientNames[card.id] ?? []} />
-            </div>
-          ))}
+          .map(({ card, depth }) => {
+            // At rest a card behind is just its photo, edge to edge, as in the
+            // design. It becomes the real card as it comes forward, so the one
+            // that arrives is already itself.
+            const behind = Math.min(1, Math.max(0, depth - progress));
+            const transition = following
+              ? "none"
+              : `transform 260ms ${EASE_OUT}, opacity 260ms ${EASE_OUT}, border-color 260ms ${EASE_OUT}`;
+            const image = card.coverPhotoUrl ?? card.imageUrl;
+            return (
+              <div
+                key={card.id}
+                aria-hidden
+                className="pointer-events-none absolute inset-y-0 right-4 left-0 overflow-hidden rounded-[26px] border-[1.5px] bg-white"
+                style={{
+                  ...depthStyle(depth - progress),
+                  borderColor: `rgba(233, 228, 218, ${1 - behind})`,
+                  transition,
+                }}
+              >
+                <CardFace recipe={card} pills={ingredientNames[card.id] ?? []} />
+                <div
+                  className="absolute inset-0 bg-placeholder bg-cover bg-center"
+                  style={{
+                    backgroundImage: image ? `url(${JSON.stringify(image)})` : undefined,
+                    opacity: behind,
+                    transition: following ? "none" : `opacity 260ms ${EASE_OUT}`,
+                  }}
+                />
+              </div>
+            );
+          })}
 
         <div
           key={top.id}
@@ -321,7 +339,7 @@ function Deck({
       </div>
 
       {cards.length > 1 && (
-        <div className="mt-4 flex justify-center gap-1.5" aria-hidden>
+        <div className="mt-2.5 flex justify-center gap-1.5" aria-hidden>
           {cards.length <= 8 ? (
             cards.map((card, i) => (
               <span
@@ -359,7 +377,7 @@ function CardFace({ recipe, pills }: { recipe: RecipeWithCover; pills: string[] 
           <img src={image} alt="" draggable={false} className="h-full w-full object-cover" />
         )}
         {recipe.cookCount > 0 && (
-          <span className="absolute top-3.5 left-3.5 rounded-full bg-ink/80 px-[11px] py-1.5 text-[13px] leading-4 font-bold text-white">
+          <span className="absolute top-3.5 left-3.5 rounded-full bg-ink/82 px-[11px] py-1.5 text-[13px] leading-4 font-bold text-white">
             {recipe.cookCount}× made
           </span>
         )}
@@ -379,7 +397,7 @@ function CardFace({ recipe, pills }: { recipe: RecipeWithCover; pills: string[] 
           </div>
         )}
         {meta.length > 0 && (
-          <p className="text-sm leading-[18px] font-medium text-muted">{meta.join(" · ")}</p>
+          <p className="text-sm leading-[18px] font-medium text-[#555]">{meta.join(" · ")}</p>
         )}
       </div>
     </>
@@ -390,15 +408,21 @@ function CardFace({ recipe, pills }: { recipe: RecipeWithCover; pills: string[] 
 
 /** The other meals' formulas, a tab away — snacks always among them. */
 function Rotation({ recipes, current }: { recipes: RecipeWithCover[]; current: MealPeriod }) {
-  const [tab, setTab] = useState<MealPeriod>(current === "breakfast" ? "main" : "snack");
+  const first: MealPeriod = current === "breakfast" ? "main" : "snack";
+  const [tab, setTab] = useState<MealPeriod>(first);
+  // The tab that opens selected comes first, then the rest in their usual order.
+  const tabs = [
+    ...MEAL_PERIODS.filter((p) => p.key === first),
+    ...MEAL_PERIODS.filter((p) => p.key !== first),
+  ];
   const rows = recipes
     .filter((r) => r.mealPeriod === tab)
     .sort((a, b) => b.cookCount - a.cookCount);
 
   return (
-    <section aria-label="Your rotation" className="mt-8">
-      <div role="tablist" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-3">
-        {MEAL_PERIODS.map(({ key, label }) => (
+    <section aria-label="Your rotation" className="mt-[30px]">
+      <div role="tablist" className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5">
+        {tabs.map(({ key, label }) => (
           <button
             key={key}
             role="tab"

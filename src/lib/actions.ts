@@ -59,6 +59,8 @@ export type RecipeInput = {
     sodiumMg: number | null;
   } | null;
   nutritionSource?: string | null;
+  /** Where Today deals it. Left as it is when not given. */
+  mealPeriod?: string | null;
 };
 
 /**
@@ -184,6 +186,9 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
     sugarG: nutrition?.sugarG ?? null,
     sodiumMg: nutrition?.sodiumMg ?? null,
     nutritionSource,
+    ...(input.mealPeriod !== undefined
+      ? { mealPeriod: isMealPeriod(input.mealPeriod) ? input.mealPeriod : null }
+      : {}),
     updatedAt: new Date(),
   };
 
@@ -201,6 +206,7 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   await rebuildAutoList();
 
   revalidatePath("/");
+  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
   return recipeId;
 }

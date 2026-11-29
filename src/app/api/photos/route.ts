@@ -48,6 +48,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That recipe doesn't exist." }, { status: 404 });
   }
 
+  // "Change" on the editor's photo: the new upload replaces the cover.
+  const makeCover = form.get("cover") === "1";
+
   const files = form.getAll("files").filter((f): f is File => f instanceof File);
   if (!files.length) {
     return NextResponse.json({ error: "No photos in that upload." }, { status: 400 });
@@ -109,7 +112,7 @@ export async function POST(request: Request) {
         storagePath: path,
         url: storage.getPublicUrl(path).data.publicUrl,
         position: nextPosition + index,
-        isCover: count === 0 && index === 0,
+        isCover: (count === 0 || makeCover) && index === 0,
       });
     }
   } catch (error) {
@@ -124,6 +127,12 @@ export async function POST(request: Request) {
     );
   }
 
+  if (makeCover && count > 0) {
+    await db
+      .update(photos)
+      .set({ isCover: false })
+      .where(and(eq(photos.recipeId, recipeId), eq(photos.isCover, true)));
+  }
   const saved = await db.insert(photos).values(rows).returning();
   return NextResponse.json({ photos: saved });
 }

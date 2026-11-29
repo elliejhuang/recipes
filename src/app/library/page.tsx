@@ -27,7 +27,7 @@ export default async function LibraryPage({
 
   return (
     <div>
-      <header className="mb-4 flex items-center justify-between gap-3">
+      <header className="mb-[18px] flex items-center justify-between gap-3">
         <h1 className="text-[34px] leading-10 font-bold tracking-[-0.03em]">Library</h1>
         <div className="flex gap-2">
           <LibrarySearch initial={search} meal={meal} />
@@ -35,7 +35,7 @@ export default async function LibraryPage({
         </div>
       </header>
 
-      <nav aria-label="Filter" className="-mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      <nav aria-label="Filter" className="-mx-5 mb-[18px] flex gap-2 overflow-x-auto px-5">
         <Link href={href()} className={clsx("chip", !meal && "chip-on")}>
           All
         </Link>
@@ -44,9 +44,6 @@ export default async function LibraryPage({
             {label}
           </Link>
         ))}
-        <Link href="/lists" className="chip text-muted">
-          Lists
-        </Link>
       </nav>
 
       {recipes.length === 0 ? (

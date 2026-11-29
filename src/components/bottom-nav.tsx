@@ -20,9 +20,9 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Primary"
-      className="no-print fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[calc(1.5rem+env(safe-area-inset-bottom))] pointer-events-none"
+      className="no-print fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[calc(1.75rem+env(safe-area-inset-bottom))] pointer-events-none"
     >
-      <div className="pointer-events-auto flex w-[190px] rounded-full border-[1.5px] border-rule bg-white/95 p-[5px] shadow-[0_8px_24px_rgba(28,27,25,0.10)] backdrop-blur-xl">
+      <div className="pointer-events-auto flex w-[180px] rounded-full border-[1.5px] border-rule bg-white/94 p-[5px] shadow-[0_8px_24px_rgba(28,27,25,0.10)] backdrop-blur-[16px]">
         {NAV.map(({ href, label }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (

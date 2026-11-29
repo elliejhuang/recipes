@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { RecipeView } from "@/components/recipe-view";
-import { getLearnedFoods, getRecipe, listLists } from "@/lib/queries";
+import { getLearnedFoods, getRecipe } from "@/lib/queries";
 import { photosEnabled } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -13,17 +13,12 @@ export default async function RecipePage({
   searchParams: Promise<{ edit?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [recipe, lists, learnedFoods] = await Promise.all([
-    getRecipe(Number(id)),
-    listLists(),
-    getLearnedFoods(),
-  ]);
+  const [recipe, learnedFoods] = await Promise.all([getRecipe(Number(id)), getLearnedFoods()]);
   if (!recipe) notFound();
 
   return (
     <RecipeView
       recipe={recipe}
-      lists={lists}
       uploadsEnabled={photosEnabled()}
       startEditing={query.edit === "1"}
       learnedFoods={learnedFoods}
