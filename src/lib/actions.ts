@@ -203,6 +203,9 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   }
 
   await writeIngredients(recipeId, slots);
+  // The estimate above can't see hand-entered numbers carried onto the new
+  // rows, so settle it again now that they're written.
+  await refreshEstimate(recipeId);
   await rebuildAutoList();
 
   revalidatePath("/");
@@ -293,6 +296,39 @@ export async function setIngredientNutrition(
     }
   }
 
+  await refreshEstimate(recipeId);
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/**
+ * Stops trusting the recipe site's calorie total and adds up the ingredients
+ * instead, so the numbers you've set per ingredient count.
+ */
+export async function switchToIngredientNutrition(recipeId: number) {
+  await db
+    .update(recipes)
+    .set({ nutritionSource: "estimated" })
+    .where(eq(recipes.id, recipeId));
+  await refreshEstimate(recipeId);
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+/**
+ * Your own per-serving calorie total, which wins over both the recipe site's
+ * and the ingredients' — until you switch back to adding up the ingredients.
+ */
+export async function setRecipeCalories(recipeId: number, calories: number) {
+  if (!Number.isFinite(calories) || calories < 0) return;
+  await db
+    .update(recipes)
+    .set({ calories: Math.round(calories), nutritionSource: "manual", updatedAt: new Date() })
+    .where(eq(recipes.id, recipeId));
+  revalidatePath("/");
+  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 

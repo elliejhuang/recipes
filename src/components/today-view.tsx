@@ -14,6 +14,7 @@ import {
 } from "@/lib/meal-periods";
 import type { RecipeWithCover } from "@/lib/queries";
 import { AddRecipeButton } from "./add-recipe-button";
+import { RecipeImage } from "./recipe-image";
 
 type Props = {
   recipes: RecipeWithCover[];
@@ -268,13 +269,14 @@ function Deck({
               >
                 <CardFace recipe={card} pills={ingredientNames[card.id] ?? []} />
                 <div
-                  className="absolute inset-0 bg-placeholder bg-cover bg-center"
+                  className="absolute inset-0 bg-placeholder"
                   style={{
-                    backgroundImage: image ? `url(${JSON.stringify(image)})` : undefined,
                     opacity: behind,
                     transition: following ? "none" : `opacity 260ms ${EASE_OUT}`,
                   }}
-                />
+                >
+                  {image && <RecipeImage src={image} sizes="(max-width: 640px) 100vw, 480px" />}
+                </div>
               </div>
             );
           })}
@@ -373,8 +375,7 @@ function CardFace({ recipe, pills }: { recipe: RecipeWithCover; pills: string[] 
     <>
       <div className="relative h-[200px] bg-placeholder">
         {image && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" draggable={false} className="h-full w-full object-cover" />
+          <RecipeImage src={image} sizes="(max-width: 640px) 100vw, 480px" eager draggable={false} />
         )}
         {recipe.cookCount > 0 && (
           <span className="absolute top-3.5 left-3.5 rounded-full bg-ink/82 px-[11px] py-1.5 text-[13px] leading-4 font-bold text-white">
@@ -462,10 +463,9 @@ function RotationRow({ recipe }: { recipe: RecipeWithCover }) {
   return (
     <li className="flex items-center gap-3 rounded-[18px] bg-card p-2.5">
       <Link href={`/recipes/${recipe.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-placeholder">
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-placeholder">
           {image && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <RecipeImage src={image} sizes="48px" />
           )}
         </div>
         <div className="min-w-0">

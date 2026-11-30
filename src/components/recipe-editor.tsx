@@ -8,6 +8,8 @@ import { deleteRecipe, saveRecipe, type RecipeInput } from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
+import { RecipeImage } from "./recipe-image";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 /** Everything the editor carries, so nothing an import brought in is lost on save. */
 export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots"> & {
@@ -85,9 +87,11 @@ export function RecipeEditor({
       draft.slots.map((s, i) => (i === index ? next : s)),
     );
 
-  // An imported total stays authoritative; anything else is added up live.
+  // A total from the recipe site, or one you typed in, stays authoritative;
+  // anything else is added up live.
+  const fixedTotal = draft.nutritionSource === "imported" || draft.nutritionSource === "manual";
   const kcal = useMemo(() => {
-    if (draft.nutritionSource === "imported" && draft.nutrition?.calories != null) {
+    if (fixedTotal && draft.nutrition?.calories != null) {
       return draft.nutrition.calories;
     }
     const estimate = estimateMacros(
@@ -96,7 +100,7 @@ export function RecipeEditor({
       learnedFoods,
     );
     return estimate.matched > 0 ? estimate.perServing.calories : null;
-  }, [draft.slots, draft.servings, draft.nutrition, draft.nutritionSource, learnedFoods]);
+  }, [draft.slots, draft.servings, draft.nutrition, fixedTotal, learnedFoods]);
 
   const dirty =
     photo !== null || JSON.stringify(draft) !== JSON.stringify(initial);
@@ -109,7 +113,6 @@ export function RecipeEditor({
   const save = () =>
     startTransition(async () => {
       setError(null);
-      const imported = draft.nutritionSource === "imported";
       const id = await saveRecipe({
         ...draft,
         id: recipeId,
@@ -117,15 +120,15 @@ export function RecipeEditor({
         slots: draft.slots,
         // Anything the source published stays; an estimate is recomputed from
         // whatever the slots now say.
-        nutrition: imported ? draft.nutrition : null,
-        nutritionSource: imported ? "imported" : null,
+        nutrition: fixedTotal ? draft.nutrition : null,
+        nutritionSource: fixedTotal ? draft.nutritionSource : null,
       });
 
       if (photo) {
         const form = new FormData();
         form.set("recipeId", String(id));
         form.set("cover", "1");
-        form.append("files", photo);
+        form.append("files", await shrinkPhoto(photo));
         try {
           const response = await fetch("/api/photos", { method: "POST", body: form });
           if (!response.ok) {
@@ -162,8 +165,7 @@ export function RecipeEditor({
       {(shownPhoto || uploadsEnabled) && (
         <div className="relative h-[190px] overflow-hidden rounded-3xl bg-placeholder sm:h-[300px]">
           {shownPhoto && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={shownPhoto} alt="" className="h-full w-full object-cover" />
+            <RecipeImage src={shownPhoto} sizes="(max-width: 640px) 100vw, 640px" eager />
           )}
           {uploadsEnabled && (
             <button

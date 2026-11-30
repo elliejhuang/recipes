@@ -18,6 +18,8 @@ import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nut
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import type { FullRecipe } from "@/lib/queries";
 import { RecipeEditor } from "./recipe-editor";
+import { RecipeImage } from "./recipe-image";
+import { CaloriesSheet } from "./calories-sheet";
 
 /**
  * The recipe: photo, name, the formula as slots of pills (tap one to switch),
@@ -37,6 +39,7 @@ export function RecipeView({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(startEditing);
+  const [showCalories, setShowCalories] = useState(false);
 
   // Picking a different option shows instantly; the server catches up.
   const [ingredientsNow, pickOptimistic] = useOptimistic(
@@ -157,12 +160,9 @@ export function RecipeView({
       </div>
 
       {heroUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={heroUrl}
-          alt=""
-          className="h-[200px] w-full rounded-3xl bg-placeholder object-cover sm:h-[320px]"
-        />
+        <div className="relative h-[200px] w-full overflow-hidden rounded-3xl bg-placeholder sm:h-[320px]">
+          <RecipeImage src={heroUrl} sizes="(max-width: 640px) 100vw, 640px" eager />
+        </div>
       )}
 
       <header className="flex flex-col gap-1 pt-[22px] pb-1">
@@ -181,7 +181,22 @@ export function RecipeView({
         calories={calories}
         proteinG={proteinG}
         madeToday={sinceLabel(recipe.lastCookedAt) === "today"}
+        onOpenCalories={() => setShowCalories(true)}
       />
+
+      {showCalories && (
+        <CaloriesSheet
+          recipeId={recipe.id}
+          ingredients={recipe.ingredients}
+          servings={recipe.servings}
+          learnedFoods={learnedFoods}
+          total={calories}
+          source={
+            isEstimated ? "ingredients" : recipe.nutritionSource === "manual" ? "manual" : "site"
+          }
+          onClose={() => setShowCalories(false)}
+        />
+      )}
     </article>
   );
 }
@@ -333,26 +348,31 @@ function MadeItBar({
   calories,
   proteinG,
   madeToday,
+  onOpenCalories,
 }: {
   recipeId: number;
   calories: number | null;
   proteinG: number | null;
   madeToday: boolean;
+  onOpenCalories: () => void;
 }) {
   const [pending, startTransition] = useTransition();
 
   return (
     <div className="no-print flex items-center justify-between gap-4 pt-[26px] pb-10">
-      <div>
-        {calories != null && (
+      {/* Tap the number to see, and fix, what it's made of. */}
+      <button onClick={onOpenCalories} className="text-left" aria-label="Calories by ingredient">
+        {calories != null ? (
           <>
             <p className="text-[26px] leading-7 font-bold tabular-nums">{Math.round(calories)}</p>
             <p className="text-xs leading-[14px] font-semibold text-[#555]">
               kcal{proteinG != null && ` · ${Math.round(proteinG)} g protein`}
             </p>
           </>
+        ) : (
+          <p className="text-sm leading-[18px] font-semibold text-faint">Add calories</p>
         )}
-      </div>
+      </button>
       <button
         onClick={() =>
           startTransition(() => (madeToday ? undoLastCook(recipeId) : logCook(recipeId)))

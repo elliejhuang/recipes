@@ -2,6 +2,7 @@ import Link from "next/link";
 import { mealLabel } from "@/lib/meal-periods";
 import type { RecipeWithCover } from "@/lib/queries";
 import { RecipeCardActions } from "./recipe-card-actions";
+import { RecipeImage } from "./recipe-image";
 
 /**
  * Photo above, name below. Always this shape — the horizontal row that used to
@@ -29,14 +30,10 @@ export function RecipeCard({
     <Link href={`/recipes/${recipe.id}`} className="group relative block">
       <div className="relative aspect-square overflow-hidden rounded-[20px] bg-placeholder">
         {imageUrl ? (
-          // Recipe images come from arbitrary hosts, so next/image's remote
-          // allowlist would need editing for every new site.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <RecipeImage
             src={imageUrl}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            sizes="(max-width: 640px) 50vw, 240px"
+            className="transition-transform duration-300 group-hover:scale-[1.02]"
           />
         ) : (
           <div className="flex h-full items-center justify-center">
