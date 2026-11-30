@@ -218,3 +218,34 @@ export function canonicalName(name: string): string {
 
   return n.trim();
 }
+
+const NUMBER = String.raw`(?:\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞])`;
+const AMOUNT_RE = new RegExp(
+  String.raw`^\s*(${NUMBER}(?:\s+${NUMBER})?(?:\s*(?:-|–|to)\s*${NUMBER})?)\s*([a-zA-Z]+\.?)?\s*`,
+);
+
+/**
+ * Splits a line into the amount as written ("1 1/2 cups", "100 g", "2") and
+ * the rest ("rice (dry)"), so the amount can be edited on its own and put
+ * back without touching the wording of the food.
+ */
+export function splitAmount(line: string): { amount: string; rest: string } {
+  const m = line.match(AMOUNT_RE);
+  if (!m) return { amount: "", rest: line.trim() };
+  let amount = m[1];
+  let restStart = m[1].length + (line.length - line.trimStart().length);
+  const word = m[2];
+  if (word && KNOWN_UNITS.has(word.toLowerCase().replace(/\.$/, ""))) {
+    amount = `${m[1]} ${word}`;
+    restStart = m[0].length;
+  } else if (word && !/\s/.test(line.slice(restStart, restStart + 1))) {
+    // A number run into a word that isn't a unit ("7up") is part of the name.
+    return { amount: "", rest: line.trim() };
+  }
+  return { amount: amount.trim(), rest: line.slice(restStart).trim() };
+}
+
+/** The other way: an amount and a food back into one line. */
+export function joinAmount(amount: string, rest: string): string {
+  return [amount.trim(), rest.trim()].filter(Boolean).join(" ");
+}

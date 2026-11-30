@@ -6,7 +6,7 @@ import { Camera, Loader2, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
 import { deleteRecipe, saveRecipe, type RecipeInput } from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
-import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
 import { RecipeImage } from "./recipe-image";
 import { shrinkPhoto } from "@/lib/shrink-photo";
@@ -284,8 +284,97 @@ export function RecipeEditor({
 }
 
 /** What a pill says: the ingredient, not the amount. */
-function pillLabel(line: string) {
-  return parseIngredientLine(line).name || line;
+/**
+ * One option: its amount as a small chip at the front ("¾ cup"), tapped to
+ * type a new one, then the food, tapped to choose it (or, once chosen, to
+ * retype the whole line).
+ */
+function OptionPill({
+  line,
+  selected,
+  editingAmount,
+  onEditAmount,
+  onAmountDone,
+  onTap,
+}: {
+  line: string;
+  selected: boolean;
+  editingAmount: boolean;
+  onEditAmount: () => void;
+  onAmountDone: (amount: string) => void;
+  onTap: () => void;
+}) {
+  const { amount, rest } = splitAmount(line);
+  const food = rest || parseIngredientLine(line).name || line;
+  const chip = "rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold";
+
+  return (
+    <div
+      className={clsx(
+        "flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] py-[4px] pr-3.5 pl-[4px] text-[15px] leading-[18px]",
+        selected ? "border-ink bg-ink text-white" : "border-[#e4e0d8] bg-white",
+      )}
+    >
+      {editingAmount ? (
+        <AmountChipInput initial={amount} food={food} onDone={onAmountDone} />
+      ) : (
+        <button
+          onClick={onEditAmount}
+          aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
+          className={clsx(
+            chip,
+            "shrink-0",
+            amount
+              ? selected
+                ? "bg-white/16 text-white"
+                : "bg-stone text-[#555]"
+              : clsx(
+                  "border-[1.5px] border-dashed px-2 py-[1.5px]",
+                  selected ? "border-white/40 text-white/70" : "border-[#c9c3b8] text-[#8c867b]",
+                ),
+          )}
+        >
+          {amount || "+ amount"}
+        </button>
+      )}
+      <button
+        onClick={onTap}
+        title={line}
+        aria-pressed={selected}
+        className={clsx("min-w-0 truncate", selected ? "font-bold" : "font-medium")}
+      >
+        {food}
+      </button>
+    </div>
+  );
+}
+
+function AmountChipInput({
+  initial,
+  food,
+  onDone,
+}: {
+  initial: string;
+  food: string;
+  onDone: (value: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <input
+      autoFocus
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => onDone(value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") onDone(initial);
+      }}
+      aria-label={`Amount of ${food}`}
+      placeholder="100 g"
+      size={Math.max(5, value.length + 1)}
+      className="shrink-0 rounded-full bg-white px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-faint"
+    />
+  );
 }
 
 function SlotCard({
@@ -300,6 +389,22 @@ function SlotCard({
   // Which pill is being typed into: an existing option's index, "new", or none.
   const [typing, setTyping] = useState<number | "new" | null>(null);
   const empty = slot.options.length === 0;
+  // Which option's amount chip is being typed into.
+  const [amountFor, setAmountFor] = useState<number | null>(null);
+
+  const setAmount = (index: number, amount: string) => {
+    setAmountFor(null);
+    const option = slot.options[index];
+    if (!option) return;
+    const { amount: before, rest } = splitAmount(option.line);
+    if (amount.trim() === before) return;
+    onChange({
+      ...slot,
+      options: slot.options.map((o, i) =>
+        i === index ? { ...o, line: joinAmount(amount, rest) } : o,
+      ),
+    });
+  };
 
   const commit = (value: string) => {
     const line = value.trim();
@@ -344,9 +449,14 @@ function SlotCard({
           typing === i ? (
             <PillInput key={i} initial={option.line} onDone={commit} />
           ) : (
-            <button
+            <OptionPill
               key={i}
-              onClick={() =>
+              line={option.line}
+              selected={option.selected}
+              editingAmount={amountFor === i}
+              onEditAmount={() => setAmountFor(i)}
+              onAmountDone={(amount) => setAmount(i, amount)}
+              onTap={() =>
                 option.selected
                   ? setTyping(i)
                   : onChange({
@@ -354,18 +464,7 @@ function SlotCard({
                       options: slot.options.map((o, j) => ({ ...o, selected: j === i })),
                     })
               }
-              title={option.line}
-              aria-pressed={option.selected}
-              className={clsx(
-                PILL,
-                "max-w-full truncate",
-                option.selected
-                  ? "border-ink bg-ink font-bold text-white"
-                  : "border-[#e4e0d8] bg-white font-medium",
-              )}
-            >
-              {pillLabel(option.line)}
-            </button>
+            />
           ),
         )}
         {typing === "new" ? (

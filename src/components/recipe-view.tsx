@@ -15,7 +15,7 @@ import { mealLabel, sinceLabel } from "@/lib/meal-periods";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
-import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import type { FullRecipe } from "@/lib/queries";
 import { RecipeEditor } from "./recipe-editor";
 import { RecipeImage } from "./recipe-image";
@@ -243,7 +243,7 @@ function FormulaSlots({
                     : "border-[#e4e0d8] font-medium hover:border-faint",
                 )}
               >
-                {option.name ?? option.raw}
+                <OptionLabel raw={option.raw} name={option.name} />
               </button>
             ))}
             <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
@@ -251,6 +251,17 @@ function FormulaSlots({
         </div>
       ))}
     </section>
+  );
+}
+
+/** The amount, faded, then the food — "½ cup  quinoa" — or just the food. */
+function OptionLabel({ raw, name }: { raw: string; name: string | null }) {
+  const { amount, rest } = splitAmount(raw);
+  return (
+    <>
+      {amount && <span className="mr-1 font-medium opacity-60">{amount}</span>}
+      {amount ? rest : (name ?? raw)}
+    </>
   );
 }
 
