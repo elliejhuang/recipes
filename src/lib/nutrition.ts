@@ -1,4 +1,4 @@
-import { lookupFood } from "./food-data";
+import { lookupFood, portionGrams } from "./food-data";
 import { toBase, unitFamily, type UnitFamily } from "./units";
 
 export type Macros = {
@@ -27,6 +27,8 @@ export type EstimateInput = {
   quantity: number | null;
   unit: string | null;
   name: string | null;
+  /** The line as written, to spot "(optional)". */
+  raw?: string | null;
   /**
    * Hand-entered nutrition for this line, used whenever there's no food
    * match. Always the whole entry at once — a line's numbers are either
@@ -65,6 +67,32 @@ export function normalizeIngredientName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/**
+ * The food a line is actually about, for lookups: "Optional: ground beef" is
+ * ground beef, "Any vegetable: spinach, arugula" is spinach, "Arugula or
+ * lettuce" is arugula.
+ */
+export function foodName(name: string): string {
+  let n = name.toLowerCase().replace(/\(optional\)/g, " ");
+  const colon = n.lastIndexOf(":");
+  if (colon !== -1 && colon < n.length - 1) n = n.slice(colon + 1);
+  n = n.split(/,|\bor\b|\//)[0];
+  n = n.replace(/\b(optional|some sort of|any|frozen|fresh|a few|some)\b/g, " ");
+  return n.replace(/\s+/g, " ").trim();
+}
+
+/** "Optional: …" or "… (optional)" — not counted unless it has an amount. */
+export function isOptional(input: Pick<EstimateInput, "name" | "raw">): boolean {
+  return /\boptional\b/i.test(input.raw ?? input.name ?? "");
+}
+
+function findLearned(name: string, learned: LearnedFoods): LearnedFood | undefined {
+  return learned[normalizeIngredientName(name)] ?? learned[normalizeIngredientName(foodName(name))];
+}
+
+/** A lesson taught on a line with no amount: what one portion comes to. */
+export const PORTION_UNIT = "portion";
+
 function divideMacros(macros: MacroOverride, by: number): MacroOverride {
   return {
     calories: macros.calories !== null ? macros.calories / by : null,
@@ -82,10 +110,11 @@ function divideMacros(macros: MacroOverride, by: number): MacroOverride {
  * volume unit the app doesn't know how to convert).
  */
 export function toLearnedEntry(
-  quantity: number,
+  quantity: number | null,
   unit: string | null,
   macros: MacroOverride,
 ): LearnedFood | null {
+  if (quantity === null) return { unitFamily: "count", unitLabel: PORTION_UNIT, perBase: macros };
   const family = unitFamily(unit);
 
   if (family === "count") {
@@ -104,12 +133,15 @@ export function toLearnedEntry(
  * at the exact unit it was taught in.
  */
 function estimateFromLearned(input: EstimateInput, learned: LearnedFoods): Macros | null {
-  if (!input.name || input.quantity === null) return null;
-  const entry = learned[normalizeIngredientName(input.name)];
+  if (!input.name) return null;
+  const entry = findLearned(input.name, learned);
   if (!entry) return null;
 
   let amount: number | null;
-  if (entry.unitFamily === "count") {
+  if (input.quantity === null) {
+    if (entry.unitLabel !== PORTION_UNIT) return null;
+    amount = 1;
+  } else if (entry.unitFamily === "count") {
     if ((input.unit ?? "piece") !== (entry.unitLabel ?? "piece")) return null;
     amount = input.quantity;
   } else {
@@ -136,7 +168,7 @@ function estimateFromLearned(input: EstimateInput, learned: LearnedFoods): Macro
  * has no amount, and an unknown food has no density to convert a cup with.
  */
 export function toGrams(input: EstimateInput): number | null {
-  const food = input.name ? lookupFood(input.name) : null;
+  const food = input.name ? lookupFood(foodName(input.name)) : null;
   if (!food || input.quantity === null) return null;
 
   const family = unitFamily(input.unit);
@@ -165,34 +197,58 @@ export function toGrams(input: EstimateInput): number | null {
 
 const round = (n: number, places = 0) => Math.round(n * 10 ** places) / 10 ** places;
 
+export type IngredientEstimate = {
+  macros: Macros | null;
+  /** True for a line with no amount: its numbers are one portion, for one serving. */
+  perServing: boolean;
+  status: "yours" | "learned" | "estimated" | "optional" | "unknown";
+};
+
 /**
- * One ingredient's nutrition, as used in the recipe (the full line's
- * quantity, not scaled to a serving) — null when there's no food match and
- * no hand-entered override, which is the UI's cue to offer filling it in.
+ * One ingredient's nutrition, and where it came from. A line with an amount
+ * is the whole amount the recipe uses; a line without one ("Parmesan") is
+ * taken as one ordinary portion per serving, so a recipe written as a list of
+ * foods still adds up to something.
  */
+export function estimateIngredient(
+  input: EstimateInput,
+  learned?: LearnedFoods | null,
+): IngredientEstimate {
+  const perServing = input.quantity === null;
+  if (input.override) {
+    return { macros: { ...EMPTY_MACROS, ...input.override }, perServing, status: "yours" };
+  }
+  if (perServing && isOptional(input)) return { macros: null, perServing, status: "optional" };
+
+  const taught = learned ? estimateFromLearned(input, learned) : null;
+  if (taught) return { macros: taught, perServing, status: "learned" };
+
+  const food = input.name ? lookupFood(foodName(input.name)) : null;
+  const grams = perServing ? (food ? portionGrams(food) : null) : toGrams(input);
+  if (grams === null || !food) return { macros: null, perServing, status: "unknown" };
+
+  const factor = grams / 100;
+  return {
+    macros: {
+      calories: round(food.kcal * factor),
+      proteinG: round(food.protein * factor, 1),
+      carbsG: round(food.carbs * factor, 1),
+      fatG: round(food.fat * factor, 1),
+      fiberG: round((food.fiber ?? 0) * factor, 1),
+      sugarG: round((food.sugar ?? 0) * factor, 1),
+      sodiumMg: round((food.sodium ?? 0) * factor),
+    },
+    perServing,
+    status: "estimated",
+  };
+}
+
+/** Just the numbers — null when there's nothing to go on. */
 export function estimateIngredientMacros(
   input: EstimateInput,
   learned?: LearnedFoods | null,
 ): Macros | null {
-  if (input.override) return { ...EMPTY_MACROS, ...input.override };
-
-  const taught = learned ? estimateFromLearned(input, learned) : null;
-  if (taught) return taught;
-
-  const grams = toGrams(input);
-  const food = input.name ? lookupFood(input.name) : null;
-  if (grams === null || !food) return null;
-
-  const factor = grams / 100;
-  return {
-    calories: round(food.kcal * factor),
-    proteinG: round(food.protein * factor, 1),
-    carbsG: round(food.carbs * factor, 1),
-    fatG: round(food.fat * factor, 1),
-    fiberG: round((food.fiber ?? 0) * factor, 1),
-    sugarG: round((food.sugar ?? 0) * factor, 1),
-    sodiumMg: round((food.sodium ?? 0) * factor),
-  };
+  return estimateIngredient(input, learned).macros;
 }
 
 /**
@@ -207,35 +263,39 @@ export function estimateMacros(
   servings: number,
   learned?: LearnedFoods | null,
 ): Estimate {
-  const totals = {
+  const zero = () => ({
     calories: 0, proteinG: 0, carbsG: 0,
     fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0,
-  };
+  });
+  // Measured lines are the whole batch, split across servings; lines with no
+  // amount are already one serving's portion.
+  const totals = zero();
+  const perPortion = zero();
   let matched = 0;
   const unmatched: string[] = [];
-  // Lines with no amount at all ("salt and pepper to taste") aren't failures
-  // to look up — they're genuinely unmeasurable, so they don't count against
-  // coverage either way.
   let countable = 0;
 
   for (const ing of ingredients) {
     if (!ing.name) continue;
-    if (ing.quantity === null) continue;
+    const result = estimateIngredient(ing, learned);
+    // Optional extras with no amount aren't part of the dish by default.
+    if (result.status === "optional") continue;
     countable++;
 
-    const line = estimateIngredientMacros(ing, learned);
+    const line = result.macros;
     if (!line) {
       unmatched.push(ing.name);
       continue;
     }
 
-    totals.calories += line.calories ?? 0;
-    totals.proteinG += line.proteinG ?? 0;
-    totals.carbsG += line.carbsG ?? 0;
-    totals.fatG += line.fatG ?? 0;
-    totals.fiberG += line.fiberG ?? 0;
-    totals.sugarG += line.sugarG ?? 0;
-    totals.sodiumMg += line.sodiumMg ?? 0;
+    const bucket = result.perServing ? perPortion : totals;
+    bucket.calories += line.calories ?? 0;
+    bucket.proteinG += line.proteinG ?? 0;
+    bucket.carbsG += line.carbsG ?? 0;
+    bucket.fatG += line.fatG ?? 0;
+    bucket.fiberG += line.fiberG ?? 0;
+    bucket.sugarG += line.sugarG ?? 0;
+    bucket.sodiumMg += line.sodiumMg ?? 0;
     matched++;
   }
 
@@ -246,13 +306,13 @@ export function estimateMacros(
       matched === 0
         ? EMPTY_MACROS
         : {
-            calories: round(totals.calories / per),
-            proteinG: round(totals.proteinG / per, 1),
-            carbsG: round(totals.carbsG / per, 1),
-            fatG: round(totals.fatG / per, 1),
-            fiberG: round(totals.fiberG / per, 1),
-            sugarG: round(totals.sugarG / per, 1),
-            sodiumMg: round(totals.sodiumMg / per),
+            calories: round(totals.calories / per + perPortion.calories),
+            proteinG: round(totals.proteinG / per + perPortion.proteinG, 1),
+            carbsG: round(totals.carbsG / per + perPortion.carbsG, 1),
+            fatG: round(totals.fatG / per + perPortion.fatG, 1),
+            fiberG: round(totals.fiberG / per + perPortion.fiberG, 1),
+            sugarG: round(totals.sugarG / per + perPortion.sugarG, 1),
+            sodiumMg: round(totals.sodiumMg / per + perPortion.sodiumMg),
           },
     matched,
     total: countable,

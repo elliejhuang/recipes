@@ -174,7 +174,7 @@ export function RecipeView({
 
       <FormulaSlots recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
 
-      <MethodBlock recipeId={recipe.id} value={recipe.method ?? ""} />
+      <MethodBlock key={recipe.method ?? ""} recipeId={recipe.id} value={recipe.method ?? ""} />
 
       <MadeItBar
         recipeId={recipe.id}

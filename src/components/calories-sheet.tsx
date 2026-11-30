@@ -10,9 +10,8 @@ import {
 } from "@/lib/actions";
 import type { Ingredient } from "@/db/schema";
 import {
-  estimateIngredientMacros,
+  estimateIngredient,
   type LearnedFoods,
-  type Macros,
   type MacroOverride,
 } from "@/lib/nutrition";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
@@ -79,9 +78,10 @@ export function CaloriesSheet({
           <div>
             <h2 className="text-[22px] leading-7 font-bold">Calories</h2>
             <p className="text-[13px] leading-[18px] font-medium text-[#555]">
-              Ingredient numbers are for the whole amount on the line
-              {servings > 1 ? `, split across ${servings} servings` : ""}. A fix sticks for
-              that ingredient in every recipe.
+              Each number is for the whole amount on the line
+              {servings > 1 ? `, split across ${servings} servings` : ""} — or one portion per
+              serving when there&apos;s no amount. A fix sticks for that ingredient in every
+              recipe.
             </p>
           </div>
           <button
@@ -131,17 +131,13 @@ function CalorieRow({
 }) {
   const override = overrideOf(ingredient);
   const parsed = parseIngredientLine(ingredient.raw);
-  // What the line comes to without your number: a lesson from another recipe
-  // or the built-in food table.
-  const estimate: Macros | null = estimateIngredientMacros(parsed, learnedFoods);
-  const current = override ?? estimate;
+  const result = estimateIngredient({ ...parsed, override }, learnedFoods);
+  const current = result.macros;
 
   const shown = (n: number | null | undefined) => (n == null ? "" : String(Math.round(n)));
   const [kcal, setKcal] = useState(shown(current?.calories));
   const [protein, setProtein] = useState(shown(current?.proteinG));
   const [pending, startTransition] = useTransition();
-
-  const unmeasured = parsed.quantity === null;
 
   const save = () => {
     const calories = kcal.trim() === "" ? null : Number(kcal);
@@ -171,7 +167,7 @@ function CalorieRow({
     );
   };
 
-  const source = override ? "yours" : estimate ? "estimate" : unmeasured ? "no amount" : "unknown";
+  const { status, perServing } = result;
 
   return (
     <li className="flex items-center gap-3 border-b border-[#efebe4] py-3 last:border-0">
@@ -180,13 +176,15 @@ function CalorieRow({
         <p
           className={clsx(
             "text-xs leading-4 font-semibold",
-            source === "unknown" ? "text-[#b4572e]" : "text-faint",
+            status === "unknown" ? "text-[#b4572e]" : "text-faint",
           )}
         >
-          {source === "yours" && "Your number"}
-          {source === "estimate" && "Estimated"}
-          {source === "unknown" && "Not in the food table — add it"}
-          {source === "no amount" && "No amount, so it isn't counted"}
+          {status === "yours" && "Your number"}
+          {status === "learned" && "From a number you set before"}
+          {status === "estimated" && "Estimated"}
+          {status === "unknown" && "Not in the food table — add it"}
+          {status === "optional" && "Optional, so not counted — add a number to count it"}
+          {perServing && status !== "optional" && " · one portion"}
           {override && (
             <>
               {" · "}
@@ -203,12 +201,8 @@ function CalorieRow({
         </p>
       </div>
       {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
-      {!unmeasured && (
-        <>
-          <NumberField label="kcal" value={kcal} onChange={setKcal} onDone={save} />
-          <NumberField label="g protein" short="g P" value={protein} onChange={setProtein} onDone={save} />
-        </>
-      )}
+      <NumberField label="kcal" value={kcal} onChange={setKcal} onDone={save} />
+      <NumberField label="g protein" short="g P" value={protein} onChange={setProtein} onDone={save} />
     </li>
   );
 }

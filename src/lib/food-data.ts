@@ -47,6 +47,11 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["quinoa"], kcal: 368, protein: 14.1, carbs: 64, fat: 6.1, fiber: 7, gramsPerCup: 170 },
   { keywords: ["couscous"], kcal: 376, protein: 12.8, carbs: 77, fat: 0.6, fiber: 5, gramsPerCup: 173 },
   { keywords: ["farro", "barley", "bulgur"], kcal: 352, protein: 12, carbs: 72, fat: 2.2, fiber: 10, gramsPerCup: 180 },
+  // Fresh filled pasta, as bought (not dry).
+  { keywords: ["ravioli", "tortellini", "agnolotti", "gnocchi"], kcal: 250, protein: 10, carbs: 36, fat: 7.5, fiber: 2, sodium: 380 },
+  // Boxed mac and cheese, dry with its powder.
+  { keywords: ["mac and cheese", "mac & cheese", "macaroni and cheese", "goodles"], kcal: 370, protein: 15, carbs: 66, fat: 5, fiber: 3, sodium: 900 },
+  { keywords: ["english muffin"], kcal: 227, protein: 8.9, carbs: 44, fat: 1.7, fiber: 3.5, sodium: 425, gramsPerUnit: { piece: 57 } },
   { keywords: ["pasta", "spaghetti", "penne", "macaroni", "linguine", "fettuccine", "rigatoni", "orzo", "noodle"], kcal: 371, protein: 13, carbs: 75, fat: 1.5, fiber: 3.2, gramsPerCup: 105 },
   { keywords: ["bread", "sourdough", "baguette"], kcal: 265, protein: 9, carbs: 49, fat: 3.2, fiber: 2.7, sodium: 491, gramsPerUnit: { slice: 30, piece: 30 } },
   { keywords: ["tortilla"], kcal: 306, protein: 8, carbs: 51, fat: 7.7, fiber: 3, sodium: 630, gramsPerUnit: { piece: 45 } },
@@ -66,9 +71,13 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["buttermilk"], kcal: 40, protein: 3.3, carbs: 4.8, fat: 0.9, sodium: 105, gramsPerCup: 245 },
   { keywords: ["sour cream", "creme fraiche", "crème fraîche"], kcal: 198, protein: 2.4, carbs: 4.6, fat: 19.4, sodium: 41, gramsPerCup: 230 },
   { keywords: ["greek yogurt"], kcal: 59, protein: 10, carbs: 3.6, fat: 0.4, sugar: 3.2, sodium: 36, gramsPerCup: 245 },
+  { keywords: ["kefir"], kcal: 60, protein: 3.6, carbs: 4.5, fat: 3.2, sugar: 4.5, sodium: 40, gramsPerCup: 243 },
+  { keywords: ["skyr"], kcal: 63, protein: 11, carbs: 4, fat: 0.2, sugar: 4, sodium: 45, gramsPerCup: 245 },
+  // High-protein cups (Oikos Pro and the like).
+  { keywords: ["oikos", "protein yogurt", "high protein yogurt"], kcal: 93, protein: 13.3, carbs: 4.7, fat: 2, sugar: 3, sodium: 50, gramsPerUnit: { piece: 150, cup: 150 } },
   { keywords: ["yogurt", "yoghurt"], kcal: 61, protein: 3.5, carbs: 4.7, fat: 3.3, sugar: 4.7, sodium: 46, gramsPerCup: 245 },
   { keywords: ["coconut milk"], kcal: 230, protein: 2.3, carbs: 5.5, fat: 24, gramsPerCup: 240 },
-  { keywords: ["parmesan", "parmigiano", "pecorino"], kcal: 431, protein: 38, carbs: 4.1, fat: 29, sodium: 1529, gramsPerCup: 100 },
+  { keywords: ["parmesan", "parmigiano", "pecorino", "parm"], kcal: 431, protein: 38, carbs: 4.1, fat: 29, sodium: 1529, gramsPerCup: 100 },
   { keywords: ["cheddar"], kcal: 403, protein: 25, carbs: 1.3, fat: 33, sodium: 621, gramsPerCup: 113 },
   { keywords: ["mozzarella"], kcal: 300, protein: 22, carbs: 2.2, fat: 22, sodium: 627, gramsPerCup: 112 },
   { keywords: ["cream cheese"], kcal: 342, protein: 6, carbs: 4.1, fat: 34, sodium: 321, gramsPerCup: 232 },
@@ -84,8 +93,9 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["chicken breast"], kcal: 165, protein: 31, carbs: 0, fat: 3.6, sodium: 74, gramsPerUnit: { piece: 174, breast: 174 } },
   { keywords: ["chicken thigh"], kcal: 209, protein: 26, carbs: 0, fat: 11, sodium: 86, gramsPerUnit: { piece: 90, thigh: 90 } },
   { keywords: ["chicken"], kcal: 190, protein: 28, carbs: 0, fat: 8, sodium: 80 },
-  { keywords: ["ground beef", "beef mince"], kcal: 254, protein: 26, carbs: 0, fat: 16, sodium: 75 },
-  { keywords: ["steak", "sirloin", "ribeye", "beef"], kcal: 250, protein: 26, carbs: 0, fat: 15, sodium: 60 },
+  // A "pack" is the usual one-pound tray.
+  { keywords: ["ground beef", "beef mince"], kcal: 254, protein: 26, carbs: 0, fat: 16, sodium: 75, gramsPerCup: 225, gramsPerUnit: { pack: 454, piece: 454 } },
+  { keywords: ["steak", "sirloin", "ribeye", "beef"], kcal: 250, protein: 26, carbs: 0, fat: 15, sodium: 60, gramsPerCup: 225 },
   { keywords: ["ground turkey"], kcal: 189, protein: 27, carbs: 0, fat: 8.3, sodium: 78 },
   { keywords: ["turkey"], kcal: 189, protein: 29, carbs: 0, fat: 7, sodium: 90 },
   { keywords: ["pork shoulder", "pork butt"], kcal: 269, protein: 24, carbs: 0, fat: 19, sodium: 65 },
@@ -129,7 +139,7 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["broccoli"], kcal: 34, protein: 2.8, carbs: 6.6, fat: 0.4, fiber: 2.6, sodium: 33, gramsPerCup: 91, gramsPerUnit: { head: 550 } },
   { keywords: ["cauliflower"], kcal: 25, protein: 1.9, carbs: 5, fat: 0.3, fiber: 2, sodium: 30, gramsPerCup: 107, gramsPerUnit: { head: 588 } },
   { keywords: ["spinach"], kcal: 23, protein: 2.9, carbs: 3.6, fat: 0.4, fiber: 2.2, sodium: 79, gramsPerCup: 30 },
-  { keywords: ["kale", "chard", "arugula", "lettuce", "romaine", "salad green", "mixed green"], kcal: 25, protein: 2.2, carbs: 4.4, fat: 0.4, fiber: 2, sodium: 30, gramsPerCup: 30 },
+  { keywords: ["kale", "chard", "arugula", "arugala", "rocket", "lettuce", "romaine", "salad green", "mixed green"], kcal: 25, protein: 2.2, carbs: 4.4, fat: 0.4, fiber: 2, sodium: 30, gramsPerCup: 30 },
   { keywords: ["cabbage"], kcal: 25, protein: 1.3, carbs: 5.8, fat: 0.1, fiber: 2.5, sodium: 18, gramsPerCup: 89, gramsPerUnit: { head: 900 } },
   { keywords: ["brussels sprout"], kcal: 43, protein: 3.4, carbs: 9, fat: 0.3, fiber: 3.8, sodium: 25, gramsPerCup: 88 },
   { keywords: ["green bean"], kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fiber: 3.4, sodium: 6, gramsPerCup: 100 },
@@ -147,6 +157,7 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["lemon", "lime"], kcal: 29, protein: 1.1, carbs: 9.3, fat: 0.3, fiber: 2.8, gramsPerUnit: { piece: 84 } },
   { keywords: ["orange"], kcal: 47, protein: 0.9, carbs: 12, fat: 0.1, fiber: 2.4, sugar: 9.4, gramsPerUnit: { piece: 131 } },
   { keywords: ["apple"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
+  { keywords: ["kiwi"], kcal: 61, protein: 1.1, carbs: 15, fat: 0.5, fiber: 3, sugar: 9, gramsPerUnit: { piece: 75 } },
   { keywords: ["banana"], kcal: 89, protein: 1.1, carbs: 23, fat: 0.3, fiber: 2.6, sugar: 12, gramsPerCup: 150, gramsPerUnit: { piece: 118 } },
   { keywords: ["strawberr", "raspberr", "blueberr", "blackberr", "berry", "berries"], kcal: 50, protein: 0.9, carbs: 12, fat: 0.4, fiber: 3.5, sugar: 7, gramsPerCup: 145 },
   { keywords: ["raisin", "date", "dried fruit"], kcal: 299, protein: 3.1, carbs: 79, fat: 0.5, fiber: 3.7, sugar: 59, gramsPerCup: 145 },
@@ -167,6 +178,8 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["dijon", "mustard"], kcal: 66, protein: 4.4, carbs: 5.8, fat: 3.3, sodium: 1135, gramsPerCup: 249 },
   { keywords: ["ketchup"], kcal: 101, protein: 1.3, carbs: 26, fat: 0.1, sugar: 21, sodium: 907, gramsPerCup: 272 },
   { keywords: ["sriracha", "hot sauce", "chili sauce"], kcal: 93, protein: 1.9, carbs: 19, fat: 0.9, sodium: 2124, gramsPerCup: 240 },
+  { keywords: ["bbq sauce", "barbecue sauce", "teriyaki", "yakiniku"], kcal: 172, protein: 0.8, carbs: 41, fat: 0.6, sugar: 33, sodium: 1000, gramsPerCup: 280 },
+  { keywords: ["edamame"], kcal: 121, protein: 11.9, carbs: 8.9, fat: 5.2, fiber: 5.2, gramsPerCup: 155 },
   { keywords: ["miso"], kcal: 199, protein: 12, carbs: 26, fat: 6, sodium: 3728, gramsPerCup: 275 },
   { keywords: ["chicken broth", "chicken stock", "vegetable broth", "beef broth", "broth", "stock"], kcal: 6, protein: 0.9, carbs: 0.4, fat: 0.2, sodium: 143, gramsPerCup: 240 },
   { keywords: ["white wine", "red wine", "wine"], kcal: 83, protein: 0.1, carbs: 2.6, fat: 0, gramsPerCup: 235 },
@@ -182,7 +195,7 @@ export const FOODS: FoodEntry[] = [
 
   // ---- Seasoning ---------------------------------------------------------
   { keywords: ["salt"], kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 38758, gramsPerCup: 273 },
-  { keywords: ["black pepper", "pepper", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
+  { keywords: ["black pepper", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
 ];
 
 /** Finds the best entry for a name — longest keyword match wins. */
@@ -197,4 +210,39 @@ export function lookupFood(name: string): FoodEntry | null {
     }
   }
   return best?.entry ?? null;
+}
+
+/**
+ * One ordinary portion of each food, in grams — what a line with no amount
+ * ("Parmesan", "Ground beef") is taken to mean for one serving. Keyed by each
+ * entry's first keyword; anything unlisted counts as 100 g.
+ */
+const PORTION_GRAMS: Record<string, number> = {
+  "olive oil": 14, "vegetable oil": 14, "coconut oil": 14, "sesame oil": 5, butter: 14, ghee: 14, mayonnaise: 15,
+  "all-purpose flour": 30, "bread flour": 30, "whole wheat flour": 30, "almond flour": 28, cornstarch: 8, cornmeal: 40, breadcrumb: 15,
+  "rolled oat": 40, "white rice": 75, "brown rice": 75, quinoa: 45, couscous: 60, farro: 60, ravioli: 150, pasta: 75,
+  bread: 60, tortilla: 45,
+  "granulated sugar": 12, "brown sugar": 12, "powdered sugar": 10, honey: 21, "maple syrup": 20, molasses: 20,
+  "whole milk": 240, "heavy cream": 30, "half and half": 30, buttermilk: 240, "sour cream": 30, kefir: 240, skyr: 170,
+  "greek yogurt": 170, yogurt: 170, "coconut milk": 60,
+  parmesan: 15, cheddar: 28, mozzarella: 28, "cream cheese": 28, ricotta: 60, feta: 28, "goat cheese": 28, gruyere: 28,
+  "egg white": 33, "egg yolk": 17, egg: 50,
+  "chicken breast": 150, "chicken thigh": 150, chicken: 150, "ground beef": 113, steak: 150, "ground turkey": 113, turkey: 113,
+  "pork shoulder": 150, "pork tenderloin": 150, bacon: 16, pancetta: 15, sausage: 85, lamb: 150,
+  salmon: 150, shrimp: 120, tuna: 100, cod: 150, scallop: 100, anchovy: 5, tofu: 150, tempeh: 100,
+  chickpea: 60, "black bean": 60, lentil: 50,
+  onion: 60, scallion: 15, garlic: 3, leek: 50, carrot: 60, celery: 40, potato: 170, "sweet potato": 130,
+  "tomato paste": 16, "tomato sauce": 120, "cherry tomato": 75, "bell pepper": 75, jalapeno: 15, mushroom: 70,
+  zucchini: 120, "butternut squash": 140, eggplant: 80, broccoli: 90, cauliflower: 100, spinach: 30, kale: 30,
+  cabbage: 90, "brussels sprout": 90, "green bean": 90, pea: 80, corn: 90, cucumber: 100, asparagus: 90,
+  ginger: 5, avocado: 70, olive: 15, parsley: 2, "lemon juice": 15, lemon: 60, orange: 130, apple: 180, banana: 120,
+  strawberr: 75, raisin: 30, almond: 28, walnut: 28, cashew: 28, "peanut butter": 32, tahini: 15, "pine nut": 28,
+  "sesame seed": 12, "soy sauce": 16, "fish sauce": 6, vinegar: 15, dijon: 5, ketchup: 17, sriracha: 5, miso: 17,
+  "mac and cheese": 70, "english muffin": 57, oikos: 150, "bbq sauce": 30, edamame: 75, kiwi: 75,
+  "chicken broth": 240, "white wine": 60, water: 0, "cocoa powder": 5, "chocolate chip": 20, "baking powder": 4,
+  "baking soda": 1, "vanilla extract": 4, yeast: 3, salt: 1, "black pepper": 1,
+};
+
+export function portionGrams(entry: FoodEntry): number {
+  return PORTION_GRAMS[entry.keywords[0]] ?? 100;
 }

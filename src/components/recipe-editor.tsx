@@ -244,6 +244,17 @@ export function RecipeEditor({
           ))}
         </div>
 
+        <label className="flex flex-col gap-2">
+          <span className="eyebrow leading-4">How &amp; notes</span>
+          <textarea
+            value={draft.method ?? ""}
+            onChange={(e) => set("method", e.target.value)}
+            placeholder="Cook the protein, warm the veg, pile it on rice."
+            rows={3}
+            className="field-sizing-content min-h-[96px] w-full resize-none rounded-[18px] bg-card px-4 py-3 text-base leading-[23px] font-medium outline-none placeholder:text-faint focus:ring-[1.5px] focus:ring-ink"
+          />
+        </label>
+
         {error && <p className="text-sm font-semibold text-[#a33]">{error}</p>}
 
         {mode === "new" && (

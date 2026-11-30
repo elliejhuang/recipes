@@ -19,6 +19,7 @@ import { aggregateGroceries } from "./aggregate-groceries";
 import {
   estimateMacros,
   normalizeIngredientName,
+  PORTION_UNIT,
   toLearnedEntry,
   type MacroOverride,
 } from "./nutrition";
@@ -262,9 +263,17 @@ export async function setIngredientNutrition(
   // taught by name, so the next recipe that calls for the same ingredient
   // (at whatever quantity) gets it too. Clearing an override only undoes it
   // for this line; it doesn't make the app forget the lesson.
-  if (macros && ingredient?.name && ingredient.quantity !== null) {
+  if (macros && ingredient?.name) {
     const learned = toLearnedEntry(ingredient.quantity, ingredient.unit, macros);
-    if (learned) {
+    // A portion ("Parmesan", no amount) never overwrites a lesson that scales
+    // by weight or volume — that one is more useful to keep.
+    const [existing] = learned?.unitLabel === PORTION_UNIT
+      ? await db
+          .select({ unitLabel: learnedIngredients.unitLabel })
+          .from(learnedIngredients)
+          .where(eq(learnedIngredients.name, normalizeIngredientName(ingredient.name)))
+      : [];
+    if (learned && (!existing || existing.unitLabel === PORTION_UNIT)) {
       await db
         .insert(learnedIngredients)
         .values({
