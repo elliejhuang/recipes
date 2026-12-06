@@ -2,16 +2,10 @@
 
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { clsx } from "clsx";
-import {
-  addOption,
-  logCook,
-  selectOption,
-  undoLastCook,
-  updateRecipeField,
-} from "@/lib/actions";
-import { mealLabel, sinceLabel } from "@/lib/meal-periods";
+import { addOption, selectOption, updateRecipeField } from "@/lib/actions";
+import { mealsLabel } from "@/lib/meal-periods";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
@@ -22,8 +16,8 @@ import { RecipeImage } from "./recipe-image";
 import { CaloriesSheet } from "./calories-sheet";
 
 /**
- * The recipe: photo, name, the formula as slots of pills (tap one to switch),
- * how you make it, and Made it. Edit swaps the page for the same editor that
+ * The recipe: photo, name, the formula as slots of pills (tap one to switch)
+ * or a plain ingredient list, how you make it, and its calories. Edit swaps the page for the same editor that
  * adds a recipe.
  */
 export function RecipeView({
@@ -123,7 +117,9 @@ export function RecipeView({
             sodiumMg: recipe.sodiumMg,
           },
           nutritionSource: recipe.nutritionSource,
-          mealPeriod: recipe.mealPeriod,
+          mealPeriods: recipe.mealPeriods,
+          photoCrop: { x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom },
+          kind: recipe.kind === "recipe" ? "recipe" : "formula",
           slots: toDraft(ingredientsNow),
         }}
         onClose={closeEditor}
@@ -135,15 +131,14 @@ export function RecipeView({
     );
   }
 
-  const subtitle =
-    [mealLabel(recipe.mealPeriod), recipe.cookCount > 0 ? `made ${recipe.cookCount}×` : null]
-      .filter(Boolean)
-      .join(" · ") || "Not made yet";
+  const subtitle = [mealsLabel(recipe.mealPeriods) || null, recipe.kind === "recipe" ? "Recipe" : "Formula"]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <article>
       {/* Pinned once you scroll, so back and Edit stay in reach. */}
-      <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/90 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 backdrop-blur sm:-mt-8">
+      <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/72 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 backdrop-blur-xl backdrop-saturate-[1.8] material sm:-mt-8">
         <button
           onClick={() => router.push("/")}
           aria-label="Back"
@@ -153,7 +148,7 @@ export function RecipeView({
         </button>
         <button
           onClick={() => setEditing(true)}
-          className="rounded-full bg-stone px-4 py-2.5 text-sm leading-[18px] font-bold"
+          className="rounded-full bg-stone px-4 py-2.5 text-sm leading-[18px] font-semibold"
         >
           Edit
         </button>
@@ -161,27 +156,35 @@ export function RecipeView({
 
       {heroUrl && (
         <div className="relative h-[200px] w-full overflow-hidden rounded-3xl bg-placeholder sm:h-[320px]">
-          <RecipeImage src={heroUrl} sizes="(max-width: 640px) 100vw, 640px" eager />
+          {/* The wide photo follows the circle's focus point, not its zoom. */}
+          <RecipeImage
+            src={heroUrl}
+            sizes="(max-width: 640px) 100vw, 640px"
+            eager
+            crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY }}
+          />
         </div>
       )}
 
       <header className="flex flex-col gap-1 pt-[22px] pb-1">
-        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.03em] text-balance">
+        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
           {recipe.title}
         </h1>
-        <p className="text-sm leading-[18px] font-semibold text-[#555]">{subtitle}</p>
+        <p className="text-sm leading-[18px] font-semibold text-secondary">{subtitle}</p>
       </header>
 
-      <FormulaSlots recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
+      {recipe.kind === "recipe" ? (
+        <IngredientList ingredients={ingredientsNow} />
+      ) : (
+        <FormulaSlots recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
+      )}
 
       <MethodBlock key={recipe.method ?? ""} recipeId={recipe.id} value={recipe.method ?? ""} />
 
-      <MadeItBar
-        recipeId={recipe.id}
+      <CaloriesLine
         calories={calories}
         proteinG={proteinG}
-        madeToday={sinceLabel(recipe.lastCookedAt) === "today"}
-        onOpenCalories={() => setShowCalories(true)}
+        onOpen={() => setShowCalories(true)}
       />
 
       {showCalories && (
@@ -239,8 +242,8 @@ function FormulaSlots({
                 className={clsx(
                   "max-w-full truncate rounded-full border-[1.5px] px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
                   option.selected
-                    ? "border-ink bg-ink font-bold text-white"
-                    : "border-[#e4e0d8] font-medium hover:border-faint",
+                    ? "border-ink bg-ink font-semibold text-white"
+                    : "border-rule font-medium hover:border-faint",
                 )}
               >
                 <OptionLabel raw={option.raw} name={option.name} />
@@ -250,6 +253,31 @@ function FormulaSlots({
           </div>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** A recipe's ingredients, one per line, amount first. */
+function IngredientList({ ingredients }: { ingredients: Ingredient[] }) {
+  const lines = ingredients.filter((i) => i.selected);
+  if (!lines.length) return null;
+  return (
+    <section aria-label="Ingredients" className="flex flex-col gap-2 pt-[18px]">
+      <h2 className="eyebrow leading-4">Ingredients</h2>
+      <ul className="flex flex-col">
+        {lines.map((line) => {
+          const { amount, rest } = splitAmount(line.raw);
+          return (
+            <li
+              key={line.id}
+              className="flex items-baseline gap-3 border-b border-rule py-2.5 text-base leading-5 last:border-b-0"
+            >
+              <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">{amount}</span>
+              <span className="font-semibold">{amount ? rest : (line.name ?? line.raw)}</span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -285,7 +313,7 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
       <button
         onClick={() => setOpen(true)}
         aria-label={`Add an option to ${slot}`}
-        className="rounded-full border-[1.5px] border-dashed border-[#c9c3b8] px-3.5 py-2 text-[15px] leading-[18px] font-semibold text-[#a8a39a] hover:border-muted hover:text-muted"
+        className="rounded-full border-[1.5px] border-dashed border-strong px-3.5 py-2 text-[15px] leading-[18px] font-semibold text-faint hover:border-muted hover:text-muted"
       >
         +
       </button>
@@ -353,52 +381,29 @@ function MethodBlock({ recipeId, value }: { recipeId: number; value: string }) {
   );
 }
 
-/** Calories on the left, Made it on the right — the end of the recipe. */
-function MadeItBar({
-  recipeId,
+/** The calories, at the end of the recipe — tap to see what they're made of. */
+function CaloriesLine({
   calories,
   proteinG,
-  madeToday,
-  onOpenCalories,
+  onOpen,
 }: {
-  recipeId: number;
   calories: number | null;
   proteinG: number | null;
-  madeToday: boolean;
-  onOpenCalories: () => void;
+  onOpen: () => void;
 }) {
-  const [pending, startTransition] = useTransition();
-
   return (
-    <div className="no-print flex items-center justify-between gap-4 pt-[26px] pb-10">
-      {/* Tap the number to see, and fix, what it's made of. */}
-      <button onClick={onOpenCalories} className="text-left" aria-label="Calories by ingredient">
+    <div className="no-print pt-[26px] pb-10">
+      <button onClick={onOpen} className="text-left" aria-label="Calories by ingredient">
         {calories != null ? (
           <>
             <p className="text-[26px] leading-7 font-bold tabular-nums">{Math.round(calories)}</p>
-            <p className="text-xs leading-[14px] font-semibold text-[#555]">
+            <p className="text-xs leading-[14px] font-semibold text-secondary">
               kcal{proteinG != null && ` · ${Math.round(proteinG)} g protein`}
             </p>
           </>
         ) : (
           <p className="text-sm leading-[18px] font-semibold text-faint">Add calories</p>
         )}
-      </button>
-      <button
-        onClick={() =>
-          startTransition(() => (madeToday ? undoLastCook(recipeId) : logCook(recipeId)))
-        }
-        disabled={pending}
-        className={clsx(
-          "flex items-center gap-1.5 rounded-full px-6 py-3.5 text-[17px] leading-5 font-bold transition-colors",
-          madeToday
-            ? "border-[1.5px] border-rule bg-white text-ink"
-            : "bg-ink text-white shadow-[0_6px_18px_rgba(28,27,25,0.18)]",
-          pending && "opacity-60",
-        )}
-      >
-        {madeToday ? "Made today" : "Made it"}
-        {pending ? <Loader2 size={16} className="animate-spin" /> : <Check size={17} strokeWidth={3} />}
       </button>
     </div>
   );

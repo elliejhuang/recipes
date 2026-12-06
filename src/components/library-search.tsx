@@ -17,7 +17,7 @@ export function LibrarySearch({ initial, meal }: { initial: string; meal?: strin
   }
 
   return (
-    <div className="fixed inset-x-0 top-0 z-40 flex items-center gap-2 bg-white px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-3 shadow-[0_8px_24px_rgba(28,27,25,0.06)] sm:pt-8">
+    <div className="fixed inset-x-0 top-0 z-40 flex items-center gap-2 bg-white px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-3 shadow-[0_8px_24px_rgba(0,0,0,0.06)] sm:pt-8">
       <div className="mx-auto flex w-full max-w-5xl items-center gap-2">
         <div className="flex-1">
           <SearchBar

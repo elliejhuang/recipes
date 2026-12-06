@@ -29,9 +29,17 @@ export const recipes = pgTable(
     method: text("method"),
     notes: text("notes"),
     isFavorite: boolean("is_favorite").default(false).notNull(),
-    // "breakfast" | "main" | "snack" — which part of the day Today deals it
-    // in. Lunch and dinner share one pool. Null means not sorted yet.
-    mealPeriod: text("meal_period"),
+    // Any of "breakfast" | "main" | "snack" — the parts of the day Today
+    // offers it in. Lunch and dinner share one pool. Empty means not sorted.
+    mealPeriods: text("meal_periods").array().default([]).notNull(),
+    // Where the round crop of the cover photo sits: a focus point in percent
+    // of the image (50/50 is the centre) and a zoom (1 = just fills the circle).
+    photoFocusX: real("photo_focus_x").default(50).notNull(),
+    photoFocusY: real("photo_focus_y").default(50).notNull(),
+    photoZoom: real("photo_zoom").default(1).notNull(),
+    // "recipe" — a plain ingredient list — or "formula" — named slots, each
+    // with swappable options. Same rows underneath; it decides how they show.
+    kind: text("kind").default("formula").notNull(),
 
     // Set when this recipe was forked from another one in the box. The
     // original stays untouched, so "my version" and "what the site said" can

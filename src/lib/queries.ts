@@ -1,5 +1,6 @@
 import {
   and,
+  arrayContains,
   asc,
   desc,
   eq,
@@ -143,7 +144,7 @@ export async function listRecipes(options?: {
     );
   }
 
-  if (options?.meal) filters.push(eq(recipes.mealPeriod, options.meal));
+  if (options?.meal) filters.push(arrayContains(recipes.mealPeriods, [options.meal]));
 
   const cover = coverPhotoQuery();
   const stats = cookStatsQuery();

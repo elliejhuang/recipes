@@ -64,6 +64,20 @@
       "when": 1789400000000,
       "tag": "0008_formula_slots",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1789500000000,
+      "tag": "0009_recipe_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1789600000000,
+      "tag": "0010_meal_tags_and_photo_crop",
+      "breakpoints": true
     }
   ]
 }

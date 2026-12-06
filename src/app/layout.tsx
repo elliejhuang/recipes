@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque } from "next/font/google";
+import { Inter } from "next/font/google";
 import { BottomNav } from "@/components/bottom-nav";
 import { DevStudioMount } from "@/components/dev-studio/mount";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({
+// Apple devices use their own SF Pro (see globals.css); Inter is the closest
+// match for everything else, with its optical sizes so headings tighten up.
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-bricolage",
+  axes: ["opsz"],
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
@@ -34,7 +37,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={bricolage.variable}>
+    <html lang="en" className={inter.variable}>
       <body className="min-h-dvh">
         <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 sm:pt-8">
           {children}

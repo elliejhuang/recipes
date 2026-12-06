@@ -4,7 +4,13 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Camera, Loader2, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
-import { deleteRecipe, saveRecipe, type RecipeInput } from "@/lib/actions";
+import {
+  deleteRecipe,
+  saveRecipe,
+  type PhotoCrop,
+  type RecipeInput,
+  type RecipeKind,
+} from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
 import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
@@ -12,8 +18,9 @@ import { RecipeImage } from "./recipe-image";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 
 /** Everything the editor carries, so nothing an import brought in is lost on save. */
-export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots"> & {
+export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots" | "kind"> & {
   slots: DraftSlot[];
+  kind: RecipeKind;
 };
 
 export const EMPTY_DRAFT: EditorDraft = {
@@ -29,7 +36,9 @@ export const EMPTY_DRAFT: EditorDraft = {
   notes: "",
   nutrition: null,
   nutritionSource: null,
-  mealPeriod: null,
+  mealPeriods: [],
+  photoCrop: { x: 50, y: 50, zoom: 1 },
+  kind: "formula",
   // A fresh recipe opens on one empty slot, waiting for its name.
   slots: [{ name: "", options: [] }],
 };
@@ -37,16 +46,24 @@ export const EMPTY_DRAFT: EditorDraft = {
 // The Add screen's own labels — "Snack" here, where it names one recipe.
 const MEALS = [
   { key: "breakfast", label: "Breakfast" },
-  { key: "main", label: "Lunch & dinner" },
+  { key: "main", label: "Lunch & Dinner" },
   { key: "snack", label: "Snack" },
 ] as const;
+
+const KINDS = [
+  { key: "formula", label: "Formula" },
+  { key: "recipe", label: "Recipe" },
+] as const;
+
+const CENTRE: PhotoCrop = { x: 50, y: 50, zoom: 1 };
 
 const PILL = "rounded-full px-3.5 py-[7px] text-[15px] leading-[18px] border-[1.5px]";
 
 /**
- * Add and Edit are the same screen: a photo, a name, the formula as slots of
- * pills, and which meal it's for. Tap a pill to choose it; tap the chosen one
- * to retype its amount (clear it to remove it); the dashed + adds another.
+ * Add and Edit are the same screen: a photo (and where its circle crops), a
+ * name, which meals it's for, then either the formula as slots of pills or —
+ * for a recipe — a plain ingredient list. In a formula, tap a pill to choose it; tap the chosen one to
+ * retype it (clear it to remove it); the dashed + adds another.
  */
 export function RecipeEditor({
   initial,
@@ -113,11 +130,17 @@ export function RecipeEditor({
   const save = () =>
     startTransition(async () => {
       setError(null);
+      // A recipe is one line per ingredient: whatever alternatives a formula
+      // carried, only the chosen line in each slot survives the switch.
+      const slots =
+        draft.kind === "recipe"
+          ? draft.slots.map((s) => ({ ...s, options: s.options.filter((o) => o.selected) }))
+          : draft.slots;
       const id = await saveRecipe({
         ...draft,
         id: recipeId,
-        ingredientLines: selectedLines(draft.slots),
-        slots: draft.slots,
+        ingredientLines: selectedLines(slots),
+        slots,
         // Anything the source published stays; an estimate is recomputed from
         // whatever the slots now say.
         nutrition: fixedTotal ? draft.nutrition : null,
@@ -155,7 +178,7 @@ export function RecipeEditor({
         <button
           onClick={save}
           disabled={pending}
-          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-bold text-white disabled:opacity-60"
+          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
@@ -183,65 +206,114 @@ export function RecipeEditor({
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) setPhoto(file);
+              if (file) {
+                setPhoto(file);
+                // A new photo starts its circle in the middle again.
+                set("photoCrop", CENTRE);
+              }
               e.target.value = "";
             }}
           />
         </div>
       )}
 
-      <div className="pt-5 pb-4">
+      {shownPhoto && (
+        <CropCircle
+          src={shownPhoto}
+          crop={draft.photoCrop ?? CENTRE}
+          onChange={(crop) => set("photoCrop", crop)}
+        />
+      )}
+
+      <div className="pt-5 pb-3">
         <input
           value={draft.title}
           onChange={(e) => set("title", e.target.value)}
           aria-label="Recipe name"
           placeholder="Recipe name"
           autoFocus={mode === "new"}
-          className="w-full bg-transparent text-[32px] leading-[38px] font-bold tracking-[-0.03em] caret-faint outline-none placeholder:text-faint"
+          className="w-full bg-transparent text-[32px] leading-[38px] font-bold tracking-[-0.022em] caret-faint outline-none placeholder:text-faint"
         />
       </div>
 
-      <div className="flex flex-col gap-2">
-        {draft.slots.map((slot, index) => (
-          <SlotCard
-            key={index}
-            slot={slot}
-            autoFocusName={focusSlot === index}
-            onChange={(next) => setSlot(index, next)}
-          />
+      <div className="-mx-5 mb-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Meals">
+        {MEALS.map(({ key, label }) => {
+          const meals = draft.mealPeriods ?? [];
+          const on = meals.includes(key);
+          return (
+            <button
+              key={key}
+              onClick={() =>
+                set("mealPeriods", on ? meals.filter((m) => m !== key) : [...meals, key])
+              }
+              aria-pressed={on}
+              className={clsx("chip", on && "chip-on")}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label="Kind"
+        className="mb-4 flex w-fit rounded-full bg-stone p-[3px]"
+      >
+        {KINDS.map(({ key, label }) => (
+          <button
+            key={key}
+            role="radio"
+            aria-checked={draft.kind === key}
+            onClick={() => set("kind", key)}
+            className={clsx(
+              "rounded-full px-4 py-[7px] text-sm leading-[18px] transition-colors",
+              draft.kind === key
+                ? "bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                : "font-semibold text-muted",
+            )}
+          >
+            {label}
+          </button>
         ))}
       </div>
 
+      {draft.kind === "formula" ? (
+        <div className="flex flex-col gap-2">
+          {draft.slots.map((slot, index) => (
+            <SlotCard
+              key={index}
+              slot={slot}
+              autoFocusName={focusSlot === index}
+              onChange={(next) => setSlot(index, next)}
+            />
+          ))}
+        </div>
+      ) : (
+        <IngredientList slots={draft.slots} onChange={(slots) => set("slots", slots)} />
+      )}
+
       <div className="flex flex-col gap-[18px] pt-3.5 pb-10">
         <div className="flex items-center justify-between">
-          <button
-            onClick={() => {
-              setFocusSlot(draft.slots.length);
-              set("slots", [...draft.slots, { name: "", options: [] }]);
-            }}
-            className="flex items-center gap-1.5 text-[15px] leading-[18px] font-bold"
-          >
-            <Plus size={14} strokeWidth={2.8} />
-            Add slot
-          </button>
+          {draft.kind === "formula" ? (
+            <button
+              onClick={() => {
+                setFocusSlot(draft.slots.length);
+                set("slots", [...draft.slots, { name: "", options: [] }]);
+              }}
+              className="flex items-center gap-1.5 text-[15px] leading-[18px] font-semibold"
+            >
+              <Plus size={14} strokeWidth={2.8} />
+              Add slot
+            </button>
+          ) : (
+            <span />
+          )}
           {kcal != null && (
             <span className="text-sm leading-[18px] font-medium text-muted">
               ≈ {Math.round(kcal)} kcal
             </span>
           )}
-        </div>
-
-        <div className="-mx-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Meal">
-          {MEALS.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => set("mealPeriod", draft.mealPeriod === key ? null : key)}
-              aria-pressed={draft.mealPeriod === key}
-              className={clsx("chip", draft.mealPeriod === key && "chip-on")}
-            >
-              {label}
-            </button>
-          ))}
         </div>
 
         <label className="flex flex-col gap-2">
@@ -283,6 +355,80 @@ export function RecipeEditor({
   );
 }
 
+/**
+ * Where the photo's circle crops — the round version Today's wheel and the
+ * Library show. Drag the photo inside the circle to move it; the slider zooms
+ * in around wherever it's centred.
+ */
+function CropCircle({
+  src,
+  crop,
+  onChange,
+}: {
+  src: string;
+  crop: PhotoCrop;
+  onChange: (crop: PhotoCrop) => void;
+}) {
+  const SIZE = 96;
+  const drag = useRef<{ x: number; y: number; start: PhotoCrop } | null>(null);
+  const clamp = (v: number) => Math.min(100, Math.max(0, v));
+
+  return (
+    <div className="mt-3 flex items-center gap-4 rounded-[18px] bg-card p-3">
+      <div
+        role="img"
+        aria-label="Circle crop preview. Drag to move the photo."
+        onPointerDown={(e) => {
+          drag.current = { x: e.clientX, y: e.clientY, start: crop };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          // Dragging the photo right brings more of its left side into the
+          // circle, so the focus moves the opposite way to the finger. One
+          // circle's width of drag crosses the whole photo at 1×.
+          const per = 100 / (SIZE * d.start.zoom);
+          onChange({
+            ...d.start,
+            x: clamp(d.start.x - (e.clientX - d.x) * per),
+            y: clamp(d.start.y - (e.clientY - d.y) * per),
+          });
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+        onDragStart={(e) => e.preventDefault()}
+        className="relative shrink-0 cursor-grab touch-none overflow-hidden rounded-full bg-placeholder shadow-[0_0_0_2px_white,0_0_0_3.5px_var(--color-rule)] select-none active:cursor-grabbing"
+        style={{ width: SIZE, height: SIZE }}
+      >
+        <RecipeImage src={src} sizes="192px" draggable={false} crop={crop} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <p className="text-sm leading-[18px] font-semibold">
+          Circle crop
+          <span className="block text-[13px] leading-4 font-medium text-muted">
+            Drag the photo to place it
+          </span>
+        </p>
+        <label className="flex items-center gap-2.5">
+          <span className="sr-only">Zoom</span>
+          <span aria-hidden className="text-[13px] font-semibold text-muted">−</span>
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={0.01}
+            value={crop.zoom}
+            onChange={(e) => onChange({ ...crop, zoom: Number(e.target.value) })}
+            className="h-1 min-w-0 flex-1 accent-ink"
+          />
+          <span aria-hidden className="text-[13px] font-semibold text-muted">+</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 /** What a pill says: the ingredient, not the amount. */
 /**
  * One option: its amount as a small chip at the front ("¾ cup"), tapped to
@@ -312,7 +458,7 @@ function OptionPill({
     <div
       className={clsx(
         "flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] py-[4px] pr-3.5 pl-[4px] text-[15px] leading-[18px]",
-        selected ? "border-ink bg-ink text-white" : "border-[#e4e0d8] bg-white",
+        selected ? "border-ink bg-ink text-white" : "border-rule bg-white",
       )}
     >
       {editingAmount ? (
@@ -327,10 +473,10 @@ function OptionPill({
             amount
               ? selected
                 ? "bg-white/16 text-white"
-                : "bg-stone text-[#555]"
+                : "bg-stone text-secondary"
               : clsx(
                   "border-[1.5px] border-dashed px-2 py-[1.5px]",
-                  selected ? "border-white/40 text-white/70" : "border-[#c9c3b8] text-[#8c867b]",
+                  selected ? "border-white/40 text-white/70" : "border-strong text-muted",
                 ),
           )}
         >
@@ -341,7 +487,7 @@ function OptionPill({
         onClick={onTap}
         title={line}
         aria-pressed={selected}
-        className={clsx("min-w-0 truncate", selected ? "font-bold" : "font-medium")}
+        className={clsx("min-w-0 truncate", selected ? "font-semibold" : "font-medium")}
       >
         {food}
       </button>
@@ -433,7 +579,7 @@ function SlotCard({
     <div
       className={clsx(
         "flex flex-col gap-2.5 rounded-[18px] p-3.5",
-        empty ? "border-[1.5px] border-dashed border-[#d3ccbf]" : "bg-card",
+        empty ? "border-[1.5px] border-dashed border-strong" : "bg-card",
       )}
     >
       <input
@@ -442,7 +588,7 @@ function SlotCard({
         aria-label="Slot name"
         placeholder="Slot name"
         autoFocus={autoFocusName}
-        className="w-full bg-transparent text-xs leading-[14px] font-bold tracking-[0.04em] text-[#8c867b] uppercase caret-ink outline-none placeholder:text-faint"
+        className="w-full bg-transparent text-xs leading-[14px] font-semibold tracking-[0.04em] text-muted uppercase caret-ink outline-none placeholder:text-faint"
       />
       <div className="flex flex-wrap gap-2">
         {slot.options.map((option, i) =>
@@ -473,9 +619,130 @@ function SlotCard({
           <button
             onClick={() => setTyping("new")}
             aria-label={`Add an option${slot.name ? ` to ${slot.name}` : ""}`}
-            className={clsx(PILL, "border-dashed border-[#c9c3b8] px-[13px] font-semibold text-[#a8a39a]")}
+            className={clsx(PILL, "border-dashed border-strong px-[13px] font-semibold text-faint")}
           >
             +
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A recipe's ingredients, one per line: the amount as a chip you can retype,
+ * then the food — tap it to retype the whole line, clear it to remove it.
+ * Each line is still a one-option slot underneath, so a recipe can become a
+ * formula later without losing anything.
+ */
+function IngredientList({
+  slots,
+  onChange,
+}: {
+  slots: DraftSlot[];
+  onChange: (slots: DraftSlot[]) => void;
+}) {
+  // Each slot's chosen line; empty slots (a fresh draft's waiting one) show nothing.
+  const rows = slots
+    .map((slot, index) => ({ index, line: slot.options.find((o) => o.selected)?.line ?? "" }))
+    .filter((row) => row.line);
+  const [typing, setTyping] = useState<number | "new" | null>(rows.length ? null : "new");
+  const [amountFor, setAmountFor] = useState<number | null>(null);
+
+  const setLine = (index: number, line: string) =>
+    onChange(
+      slots.map((slot, i) =>
+        i === index
+          ? {
+              ...slot,
+              options: slot.options.length
+                ? slot.options.map((o) => (o.selected ? { ...o, line } : o))
+                : [{ line, selected: true }],
+            }
+          : slot,
+      ),
+    );
+
+  const commit = (value: string) => {
+    const line = value.trim();
+    if (typing === "new") {
+      if (line) {
+        // Fill the waiting empty slot first, if there is one.
+        const empty = slots.findIndex((s) => !s.options.some((o) => o.line.trim()));
+        if (empty >= 0) setLine(empty, line);
+        else onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
+      }
+    } else if (typing !== null) {
+      if (line) setLine(typing, line);
+      else onChange(slots.filter((_, i) => i !== typing));
+    }
+    setTyping(null);
+  };
+
+  const setAmount = (index: number, amount: string, line: string) => {
+    setAmountFor(null);
+    const { amount: before, rest } = splitAmount(line);
+    if (amount.trim() !== before) setLine(index, joinAmount(amount, rest));
+  };
+
+  return (
+    <div className="flex flex-col rounded-[18px] bg-card px-3.5 py-1.5">
+      <span className="eyebrow pt-2 pb-1 leading-4">Ingredients</span>
+      {rows.map(({ index, line }) => {
+        if (typing === index) {
+          return (
+            <div key={index} className="py-1.5">
+              <PillInput initial={line} onDone={commit} />
+            </div>
+          );
+        }
+        const { amount, rest } = splitAmount(line);
+        const food = rest || parseIngredientLine(line).name || line;
+        return (
+          <div
+            key={index}
+            className="flex items-center gap-2.5 border-b border-rule py-2.5 text-[15px] leading-[18px] last:border-b-0"
+          >
+            {amountFor === index ? (
+              <AmountChipInput
+                initial={amount}
+                food={food}
+                onDone={(value) => setAmount(index, value, line)}
+              />
+            ) : (
+              <button
+                onClick={() => setAmountFor(index)}
+                aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
+                className={clsx(
+                  "shrink-0 rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold",
+                  amount
+                    ? "bg-white text-secondary"
+                    : "border-[1.5px] border-dashed border-strong px-2 py-[1.5px] text-muted",
+                )}
+              >
+                {amount || "+ amount"}
+              </button>
+            )}
+            <button
+              onClick={() => setTyping(index)}
+              title={line}
+              className="min-w-0 flex-1 truncate text-left font-semibold"
+            >
+              {food}
+            </button>
+          </div>
+        );
+      })}
+      <div className="py-2">
+        {typing === "new" ? (
+          <PillInput initial="" onDone={commit} />
+        ) : (
+          <button
+            onClick={() => setTyping("new")}
+            className="flex items-center gap-1.5 py-1 text-[15px] leading-[18px] font-semibold"
+          >
+            <Plus size={14} strokeWidth={2.8} />
+            Add ingredient
           </button>
         )}
       </div>

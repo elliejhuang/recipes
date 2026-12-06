@@ -60,9 +60,16 @@ export type RecipeInput = {
     sodiumMg: number | null;
   } | null;
   nutritionSource?: string | null;
-  /** Where Today deals it. Left as it is when not given. */
-  mealPeriod?: string | null;
+  /** Which meals Today offers it for. Left as they are when not given. */
+  mealPeriods?: string[];
+  /** The round crop of the cover photo. Left as it is when not given. */
+  photoCrop?: PhotoCrop;
+  /** A plain ingredient list or a formula of slots. Left as it is when not given. */
+  kind?: RecipeKind;
 };
+
+export type RecipeKind = "recipe" | "formula";
+export type PhotoCrop = { x: number; y: number; zoom: number };
 
 /**
  * Ingredient lines arrive as free text from every entry point — the manual
@@ -77,6 +84,10 @@ const OVERRIDE_COLUMNS = [
   "fiberOverride",
   "sugarOverride",
 ] as const;
+
+function clamp(value: number, min: number, max: number) {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
+}
 
 /** A slot named after what's in it, for lines that arrive without one. */
 function defaultSlotName(line: string) {
@@ -187,9 +198,17 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
     sugarG: nutrition?.sugarG ?? null,
     sodiumMg: nutrition?.sodiumMg ?? null,
     nutritionSource,
-    ...(input.mealPeriod !== undefined
-      ? { mealPeriod: isMealPeriod(input.mealPeriod) ? input.mealPeriod : null }
+    ...(input.mealPeriods !== undefined
+      ? { mealPeriods: [...new Set(input.mealPeriods.filter(isMealPeriod))] }
       : {}),
+    ...(input.photoCrop
+      ? {
+          photoFocusX: clamp(input.photoCrop.x, 0, 100),
+          photoFocusY: clamp(input.photoCrop.y, 0, 100),
+          photoZoom: clamp(input.photoCrop.zoom, 1, 4),
+        }
+      : {}),
+    ...(input.kind ? { kind: input.kind === "recipe" ? "recipe" : "formula" } : {}),
     updatedAt: new Date(),
   };
 
@@ -588,10 +607,10 @@ export async function undoLastCook(recipeId: number) {
   revalidatePath(`/recipes/${recipeId}`);
 }
 
-/** Which part of the day this recipe belongs to; null takes it off Today. */
-export async function setMealPeriod(recipeId: number, period: string | null) {
-  const value = isMealPeriod(period) ? period : null;
-  await db.update(recipes).set({ mealPeriod: value }).where(eq(recipes.id, recipeId));
+/** Which parts of the day this recipe belongs to; none takes it off Today. */
+export async function setMealPeriods(recipeId: number, periods: string[]) {
+  const value = [...new Set(periods.filter(isMealPeriod))];
+  await db.update(recipes).set({ mealPeriods: value }).where(eq(recipes.id, recipeId));
   revalidatePath("/");
   revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);

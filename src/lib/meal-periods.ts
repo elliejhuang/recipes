@@ -6,7 +6,7 @@
  */
 export const MEAL_PERIODS = [
   { key: "breakfast", label: "Breakfast" },
-  { key: "main", label: "Lunch & dinner" },
+  { key: "main", label: "Lunch & Dinner" },
   { key: "snack", label: "Snacks" },
 ] as const;
 
@@ -18,6 +18,13 @@ export function isMealPeriod(value: unknown): value is MealPeriod {
 
 export function mealLabel(period: string | null | undefined) {
   return MEAL_PERIODS.find((p) => p.key === period)?.label ?? null;
+}
+
+/** "Breakfast · Snack" — one recipe is "a snack"; the plural names the tab. */
+export function mealsLabel(periods: string[]) {
+  return MEAL_PERIODS.filter((p) => periods.includes(p.key))
+    .map((p) => (p.key === "snack" ? "Snack" : p.label))
+    .join(" · ");
 }
 
 /**

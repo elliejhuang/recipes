@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { clsx } from "clsx";
 import { LibrarySearch } from "@/components/library-search";
-import { AddRecipeButton } from "@/components/add-recipe-button";
-import { RecipeGrid } from "@/components/recipe-card";
-import { MEAL_PERIODS, isMealPeriod } from "@/lib/meal-periods";
-import { listRecipes } from "@/lib/queries";
+import { RecipeImage } from "@/components/recipe-image";
+import { MEAL_PERIODS, isMealPeriod, mealsLabel } from "@/lib/meal-periods";
+import { listRecipes, type RecipeWithCover } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -26,16 +25,13 @@ export default async function LibraryPage({
   };
 
   return (
-    <div>
+    <div className="mx-auto max-w-md">
       <header className="mb-[18px] flex items-center justify-between gap-3">
-        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.03em]">Library</h1>
-        <div className="flex gap-2">
-          <LibrarySearch initial={search} meal={meal} />
-          <AddRecipeButton />
-        </div>
+        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em]">Library</h1>
+        <LibrarySearch initial={search} meal={meal} />
       </header>
 
-      <nav aria-label="Filter" className="-mx-5 mb-[18px] flex gap-2 overflow-x-auto px-5">
+      <nav aria-label="Filter" className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5">
         <Link href={href()} className={clsx("chip", !meal && "chip-on")}>
           All
         </Link>
@@ -51,8 +47,50 @@ export default async function LibraryPage({
           {search ? "Nothing matches that." : "Nothing here yet."}
         </p>
       ) : (
-        <RecipeGrid recipes={recipes} />
+        <ul className="flex flex-col gap-3">
+          {recipes.map((recipe) => (
+            <LibraryRow key={recipe.id} recipe={recipe} showMeal={!meal} />
+          ))}
+        </ul>
       )}
     </div>
+  );
+}
+
+/** Photo, name, and calories — the meal too, when the list isn't filtered to one. */
+function LibraryRow({ recipe, showMeal }: { recipe: RecipeWithCover; showMeal: boolean }) {
+  const image = recipe.coverPhotoUrl ?? recipe.imageUrl;
+  const meta = [
+    showMeal ? mealsLabel(recipe.mealPeriods) || null : null,
+    recipe.calories != null ? `${Math.round(recipe.calories)} kcal` : null,
+  ].filter(Boolean);
+
+  return (
+    <li>
+      <Link
+        href={`/recipes/${recipe.id}`}
+        className="flex items-center gap-3 rounded-[18px] bg-card p-2.5 transition-colors hover:bg-pill"
+      >
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-placeholder">
+          {image ? (
+            <RecipeImage
+              src={image}
+              sizes="96px"
+              crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
+            />
+          ) : (
+            <span className="flex h-full items-center justify-center text-lg font-semibold text-faint">
+              {recipe.title.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-base leading-5 font-semibold">{recipe.title}</p>
+          {meta.length > 0 && (
+            <p className="text-[13px] leading-4 font-medium text-secondary">{meta.join(" · ")}</p>
+          )}
+        </div>
+      </Link>
+    </li>
   );
 }

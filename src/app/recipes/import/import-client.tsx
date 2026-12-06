@@ -206,7 +206,10 @@ function toDraft(recipe: ImportedRecipe): EditorDraft {
     method: recipe.stepLines.join("\n"),
     nutrition: recipe.nutrition,
     nutritionSource: recipe.nutrition ? "imported" : null,
-    mealPeriod: null,
+    mealPeriods: [],
+    // A site publishes a plain list, so it arrives as a recipe; switch it to
+    // a formula in the editor if it's really one.
+    kind: "recipe",
     // One slot per line, named for what's in it — regroup them in the editor.
     slots: slotsFromLines(recipe.ingredientLines, (line) => parseIngredientLine(line).name || line),
   };

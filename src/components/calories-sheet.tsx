@@ -76,8 +76,8 @@ export function CaloriesSheet({
       >
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
           <div>
-            <h2 className="text-[22px] leading-7 font-bold">Calories</h2>
-            <p className="text-[13px] leading-[18px] font-medium text-[#555]">
+            <h2 className="text-[22px] leading-7 font-semibold">Calories</h2>
+            <p className="text-[13px] leading-[18px] font-medium text-secondary">
               Each number is for the whole amount on the line
               {servings > 1 ? `, split across ${servings} servings` : ""} — or one portion per
               serving when there&apos;s no amount. A fix sticks for that ingredient in every
@@ -170,13 +170,13 @@ function CalorieRow({
   const { status, perServing } = result;
 
   return (
-    <li className="flex items-center gap-3 border-b border-[#efebe4] py-3 last:border-0">
+    <li className="flex items-center gap-3 border-b border-rule py-3 last:border-0">
       <div className="min-w-0 flex-1">
         <p className="text-[15px] leading-5 font-semibold">{ingredient.raw}</p>
         <p
           className={clsx(
             "text-xs leading-4 font-semibold",
-            status === "unknown" ? "text-[#b4572e]" : "text-faint",
+            status === "unknown" ? "text-warn" : "text-faint",
           )}
         >
           {status === "yours" && "Your number"}
@@ -230,7 +230,7 @@ function NumberField({
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         placeholder="–"
         aria-label={label}
-        className="w-[60px] rounded-xl border-[1.5px] border-[#e4e0d8] bg-white px-2 py-1.5 text-right text-[15px] leading-5 font-bold tabular-nums outline-none focus:border-ink"
+        className="w-[60px] rounded-xl border-[1.5px] border-rule bg-white px-2 py-1.5 text-right text-[15px] leading-5 font-semibold tabular-nums outline-none focus:border-ink"
       />
       <span className="pt-0.5 text-[11px] leading-3 font-semibold text-faint">{short ?? label}</span>
     </label>
@@ -277,8 +277,8 @@ function TotalRow({
   return (
     <div className="mx-5 flex items-center gap-3 rounded-[18px] bg-card p-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] leading-5 font-bold">Per serving</p>
-        <p className="text-xs leading-4 font-semibold text-[#555]">
+        <p className="text-[15px] leading-5 font-semibold">Per serving</p>
+        <p className="text-xs leading-4 font-semibold text-secondary">
           {note}
           {source !== "ingredients" && (
             <>
