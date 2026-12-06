@@ -616,6 +616,43 @@ export async function setMealPeriods(recipeId: number, periods: string[]) {
   revalidatePath(`/recipes/${recipeId}`);
 }
 
+/**
+ * How many servings the recipe makes. An estimate is simply re-split; a total
+ * from the site or typed in by hand is per serving of the old count, so it's
+ * rescaled to keep the whole pot's calories the same.
+ */
+export async function setServings(recipeId: number, servings: number) {
+  const next = Math.min(99, Math.max(1, Math.round(servings || 1)));
+  const [recipe] = await db.select().from(recipes).where(eq(recipes.id, recipeId));
+  if (!recipe || recipe.servings === next) return;
+
+  const fixed = recipe.nutritionSource && recipe.nutritionSource !== "estimated";
+  const ratio = recipe.servings / next;
+  const rescale = (v: number | null) => (v == null ? null : v * ratio);
+  await db
+    .update(recipes)
+    .set({
+      servings: next,
+      ...(fixed
+        ? {
+            calories: rescale(recipe.calories),
+            proteinG: rescale(recipe.proteinG),
+            carbsG: rescale(recipe.carbsG),
+            fatG: rescale(recipe.fatG),
+            fiberG: rescale(recipe.fiberG),
+            sugarG: rescale(recipe.sugarG),
+            sodiumMg: rescale(recipe.sodiumMg),
+          }
+        : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(recipes.id, recipeId));
+  await refreshEstimate(recipeId);
+  revalidatePath(`/recipes/${recipeId}`);
+  revalidatePath("/");
+  revalidatePath("/library");
+}
+
 /* ----------------------------------------------------------------- slots --- */
 
 /**
@@ -652,24 +689,25 @@ async function refreshEstimate(recipeId: number) {
     recipe.servings,
     learned,
   );
-  if (!estimate.matched) return;
+  // Nothing picked at all is a real (empty) answer; picks that match nothing aren't.
+  if (!estimate.matched && rows.length) return;
   await db
     .update(recipes)
     .set({ ...estimate.perServing, nutritionSource: "estimated" })
     .where(eq(recipes.id, recipeId));
 }
 
-/** Pick this option for its slot — the others in the slot step aside. */
-export async function selectOption(ingredientId: number, recipeId: number) {
+/** Add this option to its slot's picks, or take it out — a slot can hold several, or none. */
+export async function toggleOption(ingredientId: number, recipeId: number) {
   const [row] = await db
-    .select({ slot: ingredients.slot })
+    .select({ selected: ingredients.selected })
     .from(ingredients)
     .where(eq(ingredients.id, ingredientId));
   if (!row) return;
   await db
     .update(ingredients)
-    .set({ selected: sql`${ingredients.id} = ${ingredientId}` })
-    .where(and(eq(ingredients.recipeId, recipeId), eq(ingredients.slot, row.slot ?? "")));
+    .set({ selected: !row.selected })
+    .where(eq(ingredients.id, ingredientId));
   await refreshEstimate(recipeId);
   await rebuildAutoList();
   revalidatePath("/");

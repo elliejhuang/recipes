@@ -85,7 +85,7 @@ export const ingredients = pgTable(
     // Section header like "For the sauce" groups the lines under it.
     section: text("section"),
     // Which slot of the formula this line fills ("Base", "Protein"). Lines
-    // sharing a slot are alternatives; exactly one of them is `selected`, and
+    // sharing a slot are alternatives; any number of them can be `selected`, and
     // only selected lines count toward nutrition and groceries.
     slot: text("slot"),
     selected: boolean("selected").default(true).notNull(),

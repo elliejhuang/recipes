@@ -131,7 +131,7 @@ export function RecipeEditor({
     startTransition(async () => {
       setError(null);
       // A recipe is one line per ingredient: whatever alternatives a formula
-      // carried, only the chosen line in each slot survives the switch.
+      // carried, only the chosen lines in each slot survive the switch.
       const slots =
         draft.kind === "recipe"
           ? draft.slots.map((s) => ({ ...s, options: s.options.filter((o) => o.selected) }))
@@ -429,11 +429,10 @@ function CropCircle({
   );
 }
 
-/** What a pill says: the ingredient, not the amount. */
 /**
  * One option: its amount as a small chip at the front ("¾ cup"), tapped to
- * type a new one, then the food, tapped to choose it (or, once chosen, to
- * retype the whole line).
+ * type a new one, then the food — tap to pick it or unpick it, hold (or
+ * double-click) to retype the whole line.
  */
 function OptionPill({
   line,
@@ -442,6 +441,7 @@ function OptionPill({
   onEditAmount,
   onAmountDone,
   onTap,
+  onRetype,
 }: {
   line: string;
   selected: boolean;
@@ -449,7 +449,14 @@ function OptionPill({
   onEditAmount: () => void;
   onAmountDone: (amount: string) => void;
   onTap: () => void;
+  onRetype: () => void;
 }) {
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const cancelHold = () => {
+    if (hold.current) clearTimeout(hold.current);
+    hold.current = null;
+  };
   const { amount, rest } = splitAmount(line);
   const food = rest || parseIngredientLine(line).name || line;
   const chip = "rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold";
@@ -484,10 +491,26 @@ function OptionPill({
         </button>
       )}
       <button
-        onClick={onTap}
-        title={line}
+        onPointerDown={() => {
+          held.current = false;
+          cancelHold();
+          hold.current = setTimeout(() => {
+            held.current = true;
+            onRetype();
+          }, 450);
+        }}
+        onPointerUp={cancelHold}
+        onPointerLeave={cancelHold}
+        onPointerCancel={cancelHold}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => !held.current && onTap()}
+        onDoubleClick={onRetype}
+        title={`${line} — hold to retype`}
         aria-pressed={selected}
-        className={clsx("min-w-0 truncate", selected ? "font-semibold" : "font-medium")}
+        className={clsx(
+          "min-w-0 truncate select-none [-webkit-touch-callout:none]",
+          selected ? "font-semibold" : "font-medium",
+        )}
       >
         {food}
       </button>
@@ -563,13 +586,8 @@ function SlotCard({
           options: slot.options.map((o, i) => (i === typing ? { ...o, line } : o)),
         });
       } else {
-        // Cleared: the option goes, and if it was the chosen one the first
-        // remaining option takes its place.
-        const options = slot.options.filter((_, i) => i !== typing);
-        if (slot.options[typing]?.selected && options.length) {
-          options[0] = { ...options[0], selected: true };
-        }
-        onChange({ ...slot, options });
+        // Cleared: the option goes.
+        onChange({ ...slot, options: slot.options.filter((_, i) => i !== typing) });
       }
     }
     setTyping(null);
@@ -602,14 +620,13 @@ function SlotCard({
               editingAmount={amountFor === i}
               onEditAmount={() => setAmountFor(i)}
               onAmountDone={(amount) => setAmount(i, amount)}
-              onTap={() =>
-                option.selected
-                  ? setTyping(i)
-                  : onChange({
-                      ...slot,
-                      options: slot.options.map((o, j) => ({ ...o, selected: j === i })),
-                    })
-              }
+              onRetype={() => setTyping(i)}
+              onTap={() => {
+                onChange({
+                  ...slot,
+                  options: slot.options.map((o, j) => (j === i ? { ...o, selected: !o.selected } : o)),
+                });
+              }}
             />
           ),
         )}
@@ -642,53 +659,71 @@ function IngredientList({
   slots: DraftSlot[];
   onChange: (slots: DraftSlot[]) => void;
 }) {
-  // Each slot's chosen line; empty slots (a fresh draft's waiting one) show nothing.
-  const rows = slots
-    .map((slot, index) => ({ index, line: slot.options.find((o) => o.selected)?.line ?? "" }))
-    .filter((row) => row.line);
-  const [typing, setTyping] = useState<number | "new" | null>(rows.length ? null : "new");
-  const [amountFor, setAmountFor] = useState<number | null>(null);
+  // Every chosen line, slot by slot (a formula slot can have several);
+  // empty slots (a fresh draft's waiting one) show nothing. Rows are keyed
+  // "slot:option".
+  const rows = slots.flatMap((slot, s) =>
+    slot.options.flatMap((o, i) =>
+      o.selected && o.line.trim() ? [{ index: `${s}:${i}`, s, i, line: o.line }] : [],
+    ),
+  );
+  const [typing, setTyping] = useState<string | null>(rows.length ? null : "new");
+  const [amountFor, setAmountFor] = useState<string | null>(null);
 
-  const setLine = (index: number, line: string) =>
+  const setLine = (s: number, i: number, line: string) =>
     onChange(
-      slots.map((slot, i) =>
-        i === index
+      slots.map((slot, j) =>
+        j === s
           ? {
               ...slot,
               options: slot.options.length
-                ? slot.options.map((o) => (o.selected ? { ...o, line } : o))
+                ? slot.options.map((o, k) => (k === i ? { ...o, line } : o))
                 : [{ line, selected: true }],
             }
           : slot,
       ),
     );
 
+  const remove = (s: number, i: number) =>
+    onChange(
+      slots
+        .map((slot, j) => {
+          if (j !== s) return slot;
+          const options = slot.options.filter((_, k) => k !== i);
+          // Unchosen alternatives don't show here, so a slot left with no
+          // pick goes entirely.
+          return options.some((o) => o.selected) ? { ...slot, options } : { ...slot, options: [] };
+        })
+        .filter((slot) => slot.options.length),
+    );
+
   const commit = (value: string) => {
     const line = value.trim();
+    const row = rows.find((r) => r.index === typing);
     if (typing === "new") {
       if (line) {
         // Fill the waiting empty slot first, if there is one.
         const empty = slots.findIndex((s) => !s.options.some((o) => o.line.trim()));
-        if (empty >= 0) setLine(empty, line);
+        if (empty >= 0) setLine(empty, 0, line);
         else onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
       }
-    } else if (typing !== null) {
-      if (line) setLine(typing, line);
-      else onChange(slots.filter((_, i) => i !== typing));
+    } else if (row) {
+      if (line) setLine(row.s, row.i, line);
+      else remove(row.s, row.i);
     }
     setTyping(null);
   };
 
-  const setAmount = (index: number, amount: string, line: string) => {
+  const setAmount = (s: number, i: number, amount: string, line: string) => {
     setAmountFor(null);
     const { amount: before, rest } = splitAmount(line);
-    if (amount.trim() !== before) setLine(index, joinAmount(amount, rest));
+    if (amount.trim() !== before) setLine(s, i, joinAmount(amount, rest));
   };
 
   return (
     <div className="flex flex-col rounded-[18px] bg-card px-3.5 py-1.5">
       <span className="eyebrow pt-2 pb-1 leading-4">Ingredients</span>
-      {rows.map(({ index, line }) => {
+      {rows.map(({ index, s, i, line }) => {
         if (typing === index) {
           return (
             <div key={index} className="py-1.5">
@@ -707,7 +742,7 @@ function IngredientList({
               <AmountChipInput
                 initial={amount}
                 food={food}
-                onDone={(value) => setAmount(index, value, line)}
+                onDone={(value) => setAmount(s, i, value, line)}
               />
             ) : (
               <button

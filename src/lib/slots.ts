@@ -1,8 +1,8 @@
 /**
- * A recipe is a formula: named slots, each holding one or more options, one of
- * them selected. Stored flat — an ingredient row carries its slot name and
- * whether it's the chosen option — and grouped here, in the order the slots
- * first appear.
+ * A recipe is a formula: named slots, each holding one or more options, any
+ * number of them selected (rice and quinoa both, or no topping). Stored
+ * flat — an ingredient row carries its slot name and whether it's chosen —
+ * and grouped here, in the order the slots first appear.
  */
 
 export type SlotOption = { line: string; selected: boolean };
@@ -10,7 +10,7 @@ export type DraftSlot = { name: string; options: SlotOption[] };
 
 type Row = { slot: string | null; name: string | null; raw: string; selected: boolean };
 
-/** Rows (already in position order) → slots, each with exactly one selected option. */
+/** Rows (already in position order) → slots. */
 export function groupSlots<T extends Row>(rows: T[]): { name: string; options: T[] }[] {
   const slots: { name: string; options: T[] }[] = [];
   const byName = new Map<string, { name: string; options: T[] }>();
@@ -28,18 +28,14 @@ export function groupSlots<T extends Row>(rows: T[]): { name: string; options: T
   return slots;
 }
 
-/** Drop empties and make sure every slot has exactly one selected option. */
+/** Drop empty options, and slots left with none. */
 export function normalizeSlots(slots: DraftSlot[]): DraftSlot[] {
   return slots
     .map((slot) => {
       const options = slot.options
         .map((o) => ({ line: o.line.trim(), selected: o.selected }))
         .filter((o) => o.line);
-      const chosen = Math.max(0, options.findIndex((o) => o.selected));
-      return {
-        name: slot.name.trim(),
-        options: options.map((o, i) => ({ ...o, selected: i === chosen })),
-      };
+      return { name: slot.name.trim(), options };
     })
     .filter((slot) => slot.options.length);
 }

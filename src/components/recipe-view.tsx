@@ -2,9 +2,9 @@
 
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
-import { addOption, selectOption, updateRecipeField } from "@/lib/actions";
+import { addOption, setServings, toggleOption, updateRecipeField } from "@/lib/actions";
 import { mealsLabel } from "@/lib/meal-periods";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
@@ -34,20 +34,28 @@ export function RecipeView({
   const router = useRouter();
   const [editing, setEditing] = useState(startEditing);
   const [showCalories, setShowCalories] = useState(false);
+  // Shown at once; saved behind the scenes. Server actions run in order, so
+  // the last tap is the one that sticks.
+  const [servings, setServingsNow] = useState(recipe.servings);
+  const [, startServings] = useTransition();
+  const changeServings = (n: number) => {
+    const next = Math.min(99, Math.max(1, n));
+    if (next === servings) return;
+    setServingsNow(next);
+    startServings(() => setServings(recipe.id, next));
+  };
 
-  // Picking a different option shows instantly; the server catches up.
-  const [ingredientsNow, pickOptimistic] = useOptimistic(
+  // Adding or dropping an option shows instantly; the server catches up.
+  const [ingredientsNow, toggleOptimistic] = useOptimistic(
     recipe.ingredients,
-    (rows: Ingredient[], picked: Ingredient) =>
-      rows.map((row) =>
-        row.slot === picked.slot ? { ...row, selected: row.id === picked.id } : row,
-      ),
+    (rows: Ingredient[], tapped: Ingredient) =>
+      rows.map((row) => (row.id === tapped.id ? { ...row, selected: !row.selected } : row)),
   );
   const [, startPick] = useTransition();
   const pick = (option: Ingredient) =>
     startPick(async () => {
-      pickOptimistic(option);
-      await selectOption(option.id, recipe.id);
+      toggleOptimistic(option);
+      await toggleOption(option.id, recipe.id);
     });
 
   // An imported total is authoritative; an estimated one follows the options
@@ -72,13 +80,15 @@ export function RecipeView({
                   } satisfies MacroOverride)
                 : null,
           })),
-        recipe.servings,
+        servings,
         learnedFoods,
       ).perServing,
-    [ingredientsNow, recipe.servings, learnedFoods],
+    [ingredientsNow, servings, learnedFoods],
   );
-  const calories = isEstimated ? live.calories : recipe.calories;
-  const proteinG = isEstimated ? live.proteinG : recipe.proteinG;
+  // A fixed total is per serving of the saved count: re-split it for the new one.
+  const resplit = (v: number | null) => (v == null ? null : (v * recipe.servings) / servings);
+  const calories = isEstimated ? live.calories : resplit(recipe.calories);
+  const proteinG = isEstimated ? live.proteinG : resplit(recipe.proteinG);
 
   const cover = recipe.photos.find((p) => p.isCover) ?? recipe.photos[0];
   const heroUrl = cover?.url ?? recipe.imageUrl;
@@ -101,7 +111,7 @@ export function RecipeView({
           imageUrl: recipe.imageUrl,
           sourceUrl: recipe.sourceUrl,
           sourceName: recipe.sourceName,
-          servings: recipe.servings,
+          servings,
           prepMinutes: recipe.prepMinutes,
           cookMinutes: recipe.cookMinutes,
           tags: recipe.tags,
@@ -181,17 +191,20 @@ export function RecipeView({
 
       <MethodBlock key={recipe.method ?? ""} recipeId={recipe.id} value={recipe.method ?? ""} />
 
-      <CaloriesLine
-        calories={calories}
-        proteinG={proteinG}
-        onOpen={() => setShowCalories(true)}
-      />
+      <div className="no-print flex items-end justify-between gap-4 pt-[26px] pb-10">
+        <CaloriesLine
+          calories={calories}
+          proteinG={proteinG}
+          onOpen={() => setShowCalories(true)}
+        />
+        <ServingsStepper value={servings} onChange={changeServings} />
+      </div>
 
       {showCalories && (
         <CaloriesSheet
           recipeId={recipe.id}
           ingredients={recipe.ingredients}
-          servings={recipe.servings}
+          servings={servings}
           learnedFoods={learnedFoods}
           total={calories}
           source={
@@ -212,8 +225,9 @@ function toDraft(rows: Ingredient[]): DraftSlot[] {
 }
 
 /**
- * The formula, live: each slot's options as pills, the chosen one filled. Tap
- * another to switch (the calories follow), or the dashed + to add one.
+ * The formula, live: each slot's options as pills, the chosen ones filled. Tap
+ * one to add it or take it out (the calories follow), or the dashed + to add a
+ * new option.
  */
 function FormulaSlots({
   recipeId,
@@ -236,7 +250,7 @@ function FormulaSlots({
             {slot.options.map((option) => (
               <button
                 key={option.id}
-                onClick={() => !option.selected && onPick(option)}
+                onClick={() => onPick(option)}
                 aria-pressed={option.selected}
                 title={option.raw}
                 className={clsx(
@@ -392,7 +406,7 @@ function CaloriesLine({
   onOpen: () => void;
 }) {
   return (
-    <div className="no-print pt-[26px] pb-10">
+    <div>
       <button onClick={onOpen} className="text-left" aria-label="Calories by ingredient">
         {calories != null ? (
           <>
@@ -404,6 +418,33 @@ function CaloriesLine({
         ) : (
           <p className="text-sm leading-[18px] font-semibold text-faint">Add calories</p>
         )}
+      </button>
+    </div>
+  );
+}
+
+/** How many servings it makes — the calories above are one of them. */
+function ServingsStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-stone p-1" role="group" aria-label="Servings">
+      <button
+        onClick={() => onChange(value - 1)}
+        disabled={value <= 1}
+        aria-label="Fewer servings"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+      >
+        <Minus size={16} strokeWidth={2.4} />
+      </button>
+      <span aria-live="polite" className="min-w-[5.5rem] text-center text-sm leading-[18px] font-semibold tabular-nums">
+        {value === 1 ? "1 serving" : `${value} servings`}
+      </span>
+      <button
+        onClick={() => onChange(value + 1)}
+        disabled={value >= 99}
+        aria-label="More servings"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+      >
+        <Plus size={16} strokeWidth={2.4} />
       </button>
     </div>
   );
