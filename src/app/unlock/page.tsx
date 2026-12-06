@@ -37,7 +37,7 @@ export default async function UnlockPage({
 
   return (
     <div className="mx-auto max-w-xs pt-[20vh] text-center">
-      <h1 className="font-serif text-3xl font-semibold">Recipe Box</h1>
+      <h1 className="font-serif text-3xl font-semibold">My Table</h1>
 
       <form action={unlock} className="mt-6 space-y-3">
         <input type="hidden" name="next" value={params.next ?? "/"} />

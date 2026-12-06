@@ -7,13 +7,13 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Recipe Box",
-    short_name: "Recipes",
-    description: "Your recipes, your lists, your groceries.",
+    name: "My Table",
+    short_name: "My Table",
+    description: "What's on your table: recipes, formulas, and a wheel to pick the next meal.",
     start_url: "/",
     display: "standalone",
-    background_color: "#fcfcfd",
-    theme_color: "#fcfcfd",
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
     orientation: "portrait",
     share_target: {
       action: "/recipes/import",
@@ -21,7 +21,9 @@ export default function manifest(): MetadataRoute.Manifest {
       params: { title: "title", text: "text", url: "url" },
     },
     icons: [
+      // The table sits inside the middle 80%, so Android can mask it round.
       { src: "/icon", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon", sizes: "512x512", type: "image/png", purpose: "maskable" },
       { src: "/apple-icon", sizes: "180x180", type: "image/png" },
     ],
   };

@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 /**
  * A single shared passcode in front of everything.
  *
- * The app has no accounts and never needed any — it's one person's recipe box.
+ * The app has no accounts and never needed any — it's one person's table.
  * But deployed it sits on a public URL with full read/write and a photo-upload
  * endpoint, so "nobody will guess the address" is the only thing standing
  * between a stranger and your recipes. One passcode, entered once per device

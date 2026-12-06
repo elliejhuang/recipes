@@ -13,8 +13,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Recipe Box",
-  description: "Your recipes, what you want to make, and the list.",
+  title: "My Table",
+  description: "What's on your table: recipes, formulas, and a wheel to pick the next meal.",
+  // The name under the icon when it's added to an iPhone's home screen.
+  appleWebApp: { title: "My Table", capable: true, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
