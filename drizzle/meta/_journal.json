@@ -78,6 +78,13 @@
       "when": 1789600000000,
       "tag": "0010_meal_tags_and_photo_crop",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1789700000000,
+      "tag": "0011_swaps",
+      "breakpoints": true
     }
   ]
 }

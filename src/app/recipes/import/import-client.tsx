@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Loader2 } from "lucide-react";
+import { Camera, Link2, Loader2, Type } from "lucide-react";
 import { RecipeEditor, type EditorDraft } from "@/components/recipe-editor";
 import type { ImportedRecipe } from "@/lib/import-recipe";
 import type { LearnedFoods } from "@/lib/nutrition";
 import { slotsFromLines } from "@/lib/slots";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { pastedImage, scanText } from "@/lib/scan-text";
 
 export function ImportClient({
   initialUrl,
@@ -27,16 +28,21 @@ export function ImportClient({
   const [error, setError] = useState<string | null>(null);
   const [needsCaption, setNeedsCaption] = useState(false);
   const [draft, setDraft] = useState<EditorDraft | null>(null);
-  // Which kind of input the most recent attempt used, so a failure offers the
-  // right box back rather than guessing.
-  const [lastAttempt, setLastAttempt] = useState<"url" | "text" | null>(null);
+  // Which box is showing: the link field, or the text one — which is also
+  // where a scanned photo's words land, and where a failed text attempt comes
+  // back to rather than a link field it never used.
+  const [mode, setMode] = useState<"url" | "text">("url");
+  // How far through reading a photo, 0–1; null when not scanning.
+  const [scanning, setScanning] = useState<number | null>(null);
+  const [fromScan, setFromScan] = useState(false);
   const autoRan = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const run = useCallback(
     async (payload: { url?: string; text?: string }) => {
       setLoading(true);
       setError(null);
-      setLastAttempt(payload.text ? "text" : "url");
+      setMode(payload.text ? "text" : "url");
 
       try {
         const response = await fetch("/api/import", {
@@ -80,6 +86,48 @@ export function ImportClient({
     }
   }, [initialText, run]);
 
+  const scan = useCallback(
+    async (image: File) => {
+      setError(null);
+      setScanning(0);
+      try {
+        const words = tidyScan(await scanText(image, setScanning));
+        setText(words);
+        setFromScan(true);
+        setMode("text");
+        if (words.length < 12) {
+          setError(
+            "Couldn't make out any text in that photo. Try one that's flat, well lit and taken straight on.",
+          );
+          return;
+        }
+        // Straight on to the review screen; if the words don't parse, the
+        // text box comes back holding them, ready to fix.
+        await run({ text: words });
+      } catch {
+        setMode("text");
+        setError("Couldn't read that photo. Check your connection — the first scan downloads the reader.");
+      } finally {
+        setScanning(null);
+      }
+    },
+    [run],
+  );
+
+  // A screenshot pasted anywhere on the page gets scanned, the way a link or
+  // text pasted into its box gets read.
+  useEffect(() => {
+    if (draft) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const image = pastedImage(event);
+      if (!image) return;
+      event.preventDefault();
+      void scan(image);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [draft, scan]);
+
   if (draft) {
     return (
       <RecipeEditor
@@ -90,6 +138,7 @@ export function ImportClient({
         onClose={() => {
           setDraft(null);
           setText("");
+          setFromScan(false);
         }}
         onSaved={(id) => router.push(`/recipes/${id}`)}
       />
@@ -116,8 +165,9 @@ export function ImportClient({
       {!error && (
         <p className="mt-2 text-sm leading-relaxed text-muted">
           Paste a link and it&rsquo;ll pull the ingredients, steps and any
-          nutrition the site published. Pinterest pins get followed through to
-          the blog behind them.
+          nutrition the site published — Pinterest pins get followed through to
+          the blog behind them. Or paste the recipe&rsquo;s text, or scan a
+          photo of it: a cookbook page, a card, a screenshot.
         </p>
       )}
 
@@ -127,15 +177,14 @@ export function ImportClient({
         </div>
       )}
 
-      {/* A failed text attempt gets its box back rather than a link field it
-          never used. Everything else — a fresh visit, a failed link attempt,
-          the share-sheet default — gets the link form. */}
-      {lastAttempt === "text" ? (
+      {mode === "text" ? (
         <div className="mt-4">
           <p className="mb-1.5 text-xs leading-relaxed text-faint">
-            {needsCaption
-              ? "Copy the caption from the post and drop it here."
-              : "A caption, a screenshot's text, anything with the ingredients one per line."}
+            {fromScan
+              ? "Here's what the photo says. Fix anything it misread — an l for a 1, a stray symbol — then read it again."
+              : needsCaption
+                ? "Copy the caption from the post and drop it here."
+                : "A caption, a screenshot's text, anything with the ingredients one per line."}
           </p>
           <textarea
             value={text}
@@ -149,11 +198,11 @@ export function ImportClient({
           />
           <button
             onClick={() => void run({ text })}
-            disabled={loading || !text.trim()}
+            disabled={loading || scanning !== null || !text.trim()}
             className="btn btn-primary mt-2 w-full"
           >
             {loading && <Loader2 size={14} className="animate-spin" />}
-            Try again
+            {error ? "Try again" : "Read it"}
           </button>
         </div>
       ) : (
@@ -180,7 +229,7 @@ export function ImportClient({
           </div>
           <button
             type="submit"
-            disabled={loading || !url.trim()}
+            disabled={loading || scanning !== null || !url.trim()}
             className="btn btn-primary"
           >
             {loading && <Loader2 size={14} className="animate-spin" />}
@@ -188,6 +237,58 @@ export function ImportClient({
           </button>
         </form>
       )}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {mode === "text" ? (
+          <button
+            onClick={() => {
+              setMode("url");
+              setError(null);
+            }}
+            className="chip"
+          >
+            <Link2 size={14} strokeWidth={2.2} />
+            Paste a link
+          </button>
+        ) : (
+          <button
+            onClick={() => {
+              setMode("text");
+              setFromScan(false);
+              setError(null);
+            }}
+            className="chip"
+          >
+            <Type size={14} strokeWidth={2.2} />
+            Paste text
+          </button>
+        )}
+        <button
+          onClick={() => fileRef.current?.click()}
+          disabled={scanning !== null || loading}
+          className="chip disabled:opacity-60"
+        >
+          {scanning !== null ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Camera size={14} strokeWidth={2.2} />
+          )}
+          {scanning !== null
+            ? `Reading the photo… ${Math.round(scanning * 100)}%`
+            : "Scan a photo"}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void scan(file);
+            e.target.value = "";
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -207,10 +308,19 @@ function toDraft(recipe: ImportedRecipe): EditorDraft {
     nutrition: recipe.nutrition,
     nutritionSource: recipe.nutrition ? "imported" : null,
     mealPeriods: [],
-    // A site publishes a plain list, so it arrives as a recipe; switch it to
-    // a formula in the editor if it's really one.
-    kind: "recipe",
-    // One slot per line, named for what's in it — regroup them in the editor.
+    // One ingredient per line, no swaps yet — add them in the editor.
     slots: slotsFromLines(recipe.ingredientLines, (line) => parseIngredientLine(line).name || line),
   };
+}
+
+/**
+ * OCR often drops the space after a leading amount ("1lemon"). Put it back —
+ * "200 g" parses the same as "200g", so nothing that was right goes wrong.
+ */
+function tidyScan(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^(\s*[\d½¼¾⅓⅔⅛]+(?:[./]\d+)?)(?=[A-Za-z])/, "$1 "))
+    .join("\n")
+    .trim();
 }
