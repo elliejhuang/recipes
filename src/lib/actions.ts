@@ -29,6 +29,7 @@ import {
   normalizeSlots,
   selectedLines,
   slotsFromLines,
+  withUniqueNames,
   type DraftSlot,
 } from "./slots";
 import { ensureAutoList, getLearnedFoods, getPlanIngredients } from "./queries";
@@ -48,7 +49,7 @@ export type RecipeInput = {
   /** Plain lines — each becomes its own one-option slot. Ignored when
    *  `slots` is given. */
   ingredientLines: string[];
-  /** The formula itself, from the slot editor. */
+  /** The ingredients and their swaps, from the editor. */
   slots?: DraftSlot[];
   nutrition?: {
     calories: number | null;
@@ -64,11 +65,8 @@ export type RecipeInput = {
   mealPeriods?: string[];
   /** The round crop of the cover photo. Left as it is when not given. */
   photoCrop?: PhotoCrop;
-  /** A plain ingredient list or a formula of slots. Left as it is when not given. */
-  kind?: RecipeKind;
 };
 
-export type RecipeKind = "recipe" | "formula";
 export type PhotoCrop = { x: number; y: number; zoom: number };
 
 /**
@@ -123,7 +121,7 @@ async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
 
   await db.delete(ingredients).where(eq(ingredients.recipeId, recipeId));
 
-  const rows = slots
+  const rows = withUniqueNames(slots, defaultSlotName)
     .flatMap((slot) => slot.options.map((option) => ({ slot: slot.name, ...option })))
     .map(({ slot, line, selected }, index) => {
       const parsed = parseIngredientLine(line);
@@ -137,7 +135,7 @@ async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
         name: parsed.name,
         note: parsed.note,
         section: null,
-        slot: slot || parsed.name || parsed.raw,
+        slot,
         selected,
         caloriesOverride: carried?.caloriesOverride ?? null,
         proteinOverride: carried?.proteinOverride ?? null,
@@ -208,7 +206,6 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
           photoZoom: clamp(input.photoCrop.zoom, 1, 4),
         }
       : {}),
-    ...(input.kind ? { kind: input.kind === "recipe" ? "recipe" : "formula" } : {}),
     updatedAt: new Date(),
   };
 

@@ -37,9 +37,9 @@ export const recipes = pgTable(
     photoFocusX: real("photo_focus_x").default(50).notNull(),
     photoFocusY: real("photo_focus_y").default(50).notNull(),
     photoZoom: real("photo_zoom").default(1).notNull(),
-    // "recipe" — a plain ingredient list — or "formula" — named slots, each
-    // with swappable options. Same rows underneath; it decides how they show.
-    kind: text("kind").default("formula").notNull(),
+    // (The "kind" column — recipe vs formula — is still in the database but no
+    // longer read: every recipe is an ingredient list, and any ingredient can
+    // carry swaps. Drop it once no deployed build selects it.)
 
     // Set when this recipe was forked from another one in the box. The
     // original stays untouched, so "my version" and "what the site said" can

@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Camera, Loader2, Plus, X } from "lucide-react";
+import { ArrowLeftRight, Camera, Loader2, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
   deleteRecipe,
   saveRecipe,
   type PhotoCrop,
   type RecipeInput,
-  type RecipeKind,
 } from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
 import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
@@ -18,9 +17,8 @@ import { RecipeImage } from "./recipe-image";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 
 /** Everything the editor carries, so nothing an import brought in is lost on save. */
-export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots" | "kind"> & {
+export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots"> & {
   slots: DraftSlot[];
-  kind: RecipeKind;
 };
 
 export const EMPTY_DRAFT: EditorDraft = {
@@ -38,9 +36,7 @@ export const EMPTY_DRAFT: EditorDraft = {
   nutritionSource: null,
   mealPeriods: [],
   photoCrop: { x: 50, y: 50, zoom: 1 },
-  kind: "formula",
-  // A fresh recipe opens on one empty slot, waiting for its name.
-  slots: [{ name: "", options: [] }],
+  slots: [],
 };
 
 // The Add screen's own labels — "Snack" here, where it names one recipe.
@@ -50,20 +46,14 @@ const MEALS = [
   { key: "snack", label: "Snack" },
 ] as const;
 
-const KINDS = [
-  { key: "formula", label: "Formula" },
-  { key: "recipe", label: "Recipe" },
-] as const;
-
 const CENTRE: PhotoCrop = { x: 50, y: 50, zoom: 1 };
 
 const PILL = "rounded-full px-3.5 py-[7px] text-[15px] leading-[18px] border-[1.5px]";
 
 /**
  * Add and Edit are the same screen: a photo (and where its circle crops), a
- * name, which meals it's for, then either the formula as slots of pills or —
- * for a recipe — a plain ingredient list. In a formula, tap a pill to choose it; tap the chosen one to
- * retype it (clear it to remove it); the dashed + adds another.
+ * name, which meals it's for, then the ingredients — any of which can carry
+ * swaps — and how you make it.
  */
 export function RecipeEditor({
   initial,
@@ -88,7 +78,6 @@ export function RecipeEditor({
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [focusSlot, setFocusSlot] = useState<number | null>(mode === "new" ? 0 : null);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -98,11 +87,6 @@ export function RecipeEditor({
 
   const set = <K extends keyof EditorDraft>(key: K, value: EditorDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
-  const setSlot = (index: number, next: DraftSlot) =>
-    set(
-      "slots",
-      draft.slots.map((s, i) => (i === index ? next : s)),
-    );
 
   // A total from the recipe site, or one you typed in, stays authoritative;
   // anything else is added up live.
@@ -130,17 +114,11 @@ export function RecipeEditor({
   const save = () =>
     startTransition(async () => {
       setError(null);
-      // A recipe is one line per ingredient: whatever alternatives a formula
-      // carried, only the chosen lines in each slot survive the switch.
-      const slots =
-        draft.kind === "recipe"
-          ? draft.slots.map((s) => ({ ...s, options: s.options.filter((o) => o.selected) }))
-          : draft.slots;
       const id = await saveRecipe({
         ...draft,
         id: recipeId,
-        ingredientLines: selectedLines(slots),
-        slots,
+        ingredientLines: selectedLines(draft.slots),
+        slots: draft.slots,
         // Anything the source published stays; an estimate is recomputed from
         // whatever the slots now say.
         nutrition: fixedTotal ? draft.nutrition : null,
@@ -255,66 +233,17 @@ export function RecipeEditor({
         })}
       </div>
 
-      <div
-        role="radiogroup"
-        aria-label="Kind"
-        className="mb-4 flex w-fit rounded-full bg-stone p-[3px]"
-      >
-        {KINDS.map(({ key, label }) => (
-          <button
-            key={key}
-            role="radio"
-            aria-checked={draft.kind === key}
-            onClick={() => set("kind", key)}
-            className={clsx(
-              "rounded-full px-4 py-[7px] text-sm leading-[18px] transition-colors",
-              draft.kind === key
-                ? "bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                : "font-semibold text-muted",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {draft.kind === "formula" ? (
-        <div className="flex flex-col gap-2">
-          {draft.slots.map((slot, index) => (
-            <SlotCard
-              key={index}
-              slot={slot}
-              autoFocusName={focusSlot === index}
-              onChange={(next) => setSlot(index, next)}
-            />
-          ))}
-        </div>
-      ) : (
-        <IngredientList slots={draft.slots} onChange={(slots) => set("slots", slots)} />
-      )}
+      <IngredientsEditor
+        slots={draft.slots}
+        onChange={(slots) => set("slots", slots)}
+      />
 
       <div className="flex flex-col gap-[18px] pt-3.5 pb-10">
-        <div className="flex items-center justify-between">
-          {draft.kind === "formula" ? (
-            <button
-              onClick={() => {
-                setFocusSlot(draft.slots.length);
-                set("slots", [...draft.slots, { name: "", options: [] }]);
-              }}
-              className="flex items-center gap-1.5 text-[15px] leading-[18px] font-semibold"
-            >
-              <Plus size={14} strokeWidth={2.8} />
-              Add slot
-            </button>
-          ) : (
-            <span />
-          )}
-          {kcal != null && (
-            <span className="text-sm leading-[18px] font-medium text-muted">
-              ≈ {Math.round(kcal)} kcal
-            </span>
-          )}
-        </div>
+        {kcal != null && (
+          <span className="self-end text-sm leading-[18px] font-medium text-muted">
+            ≈ {Math.round(kcal)} kcal
+          </span>
+        )}
 
         <label className="flex flex-col gap-2">
           <span className="eyebrow leading-4">How &amp; notes</span>
@@ -546,225 +475,193 @@ function AmountChipInput({
   );
 }
 
-function SlotCard({
-  slot,
-  autoFocusName,
-  onChange,
-}: {
-  slot: DraftSlot;
-  autoFocusName: boolean;
-  onChange: (next: DraftSlot) => void;
-}) {
-  // Which pill is being typed into: an existing option's index, "new", or none.
-  const [typing, setTyping] = useState<number | "new" | null>(null);
-  const empty = slot.options.length === 0;
-  // Which option's amount chip is being typed into.
-  const [amountFor, setAmountFor] = useState<number | null>(null);
-
-  const setAmount = (index: number, amount: string) => {
-    setAmountFor(null);
-    const option = slot.options[index];
-    if (!option) return;
-    const { amount: before, rest } = splitAmount(option.line);
-    if (amount.trim() === before) return;
-    onChange({
-      ...slot,
-      options: slot.options.map((o, i) =>
-        i === index ? { ...o, line: joinAmount(amount, rest) } : o,
-      ),
-    });
-  };
-
-  const commit = (value: string) => {
-    const line = value.trim();
-    if (typing === "new") {
-      if (line) onChange({ ...slot, options: [...slot.options, { line, selected: empty }] });
-    } else if (typing !== null) {
-      if (line) {
-        onChange({
-          ...slot,
-          options: slot.options.map((o, i) => (i === typing ? { ...o, line } : o)),
-        });
-      } else {
-        // Cleared: the option goes.
-        onChange({ ...slot, options: slot.options.filter((_, i) => i !== typing) });
-      }
-    }
-    setTyping(null);
-  };
-
-  return (
-    <div
-      className={clsx(
-        "flex flex-col gap-2.5 rounded-[18px] p-3.5",
-        empty ? "border-[1.5px] border-dashed border-strong" : "bg-card",
-      )}
-    >
-      <input
-        value={slot.name}
-        onChange={(e) => onChange({ ...slot, name: e.target.value })}
-        aria-label="Slot name"
-        placeholder="Slot name"
-        autoFocus={autoFocusName}
-        className="w-full bg-transparent text-xs leading-[14px] font-semibold tracking-[0.04em] text-muted uppercase caret-ink outline-none placeholder:text-faint"
-      />
-      <div className="flex flex-wrap gap-2">
-        {slot.options.map((option, i) =>
-          typing === i ? (
-            <PillInput key={i} initial={option.line} onDone={commit} />
-          ) : (
-            <OptionPill
-              key={i}
-              line={option.line}
-              selected={option.selected}
-              editingAmount={amountFor === i}
-              onEditAmount={() => setAmountFor(i)}
-              onAmountDone={(amount) => setAmount(i, amount)}
-              onRetype={() => setTyping(i)}
-              onTap={() => {
-                onChange({
-                  ...slot,
-                  options: slot.options.map((o, j) => (j === i ? { ...o, selected: !o.selected } : o)),
-                });
-              }}
-            />
-          ),
-        )}
-        {typing === "new" ? (
-          <PillInput initial="" onDone={commit} />
-        ) : (
-          <button
-            onClick={() => setTyping("new")}
-            aria-label={`Add an option${slot.name ? ` to ${slot.name}` : ""}`}
-            className={clsx(PILL, "border-dashed border-strong px-[13px] font-semibold text-faint")}
-          >
-            +
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
+/** The food alone, for labels: "120 g chicken thigh" → "chicken thigh". */
+const foodOf = (line: string) => parseIngredientLine(line).name || line.trim();
 
 /**
- * A recipe's ingredients, one per line: the amount as a chip you can retype,
- * then the food — tap it to retype the whole line, clear it to remove it.
- * Each line is still a one-option slot underneath, so a recipe can become a
- * formula later without losing anything.
+ * The ingredients. A plain one is a row: its amount as a chip, then the food —
+ * tap it to retype, clear it to remove it — and Swap, to add something that
+ * could go in its place. One with swaps becomes a row of pills: tap a pill to put it in or take it out (any number, or none), hold it
+ * to retype, and the dashed + adds another swap. Take the swaps away and it's
+ * a row again.
  */
-function IngredientList({
+function IngredientsEditor({
   slots,
   onChange,
 }: {
   slots: DraftSlot[];
   onChange: (slots: DraftSlot[]) => void;
 }) {
-  // Every chosen line, slot by slot (a formula slot can have several);
-  // empty slots (a fresh draft's waiting one) show nothing. Rows are keyed
-  // "slot:option".
-  const rows = slots.flatMap((slot, s) =>
-    slot.options.flatMap((o, i) =>
-      o.selected && o.line.trim() ? [{ index: `${s}:${i}`, s, i, line: o.line }] : [],
-    ),
-  );
-  const [typing, setTyping] = useState<string | null>(rows.length ? null : "new");
+  // What's being typed into: "s:i" for a line that's there, "s:new" for a
+  // new swap on ingredient s, "new" for a new ingredient.
+  const [typing, setTyping] = useState<string | null>(null);
   const [amountFor, setAmountFor] = useState<string | null>(null);
 
-  const setLine = (s: number, i: number, line: string) =>
+  const setSlot = (s: number, next: DraftSlot | null) =>
     onChange(
-      slots.map((slot, j) =>
-        j === s
-          ? {
-              ...slot,
-              options: slot.options.length
-                ? slot.options.map((o, k) => (k === i ? { ...o, line } : o))
-                : [{ line, selected: true }],
-            }
-          : slot,
-      ),
-    );
-
-  const remove = (s: number, i: number) =>
-    onChange(
-      slots
-        .map((slot, j) => {
-          if (j !== s) return slot;
-          const options = slot.options.filter((_, k) => k !== i);
-          // Unchosen alternatives don't show here, so a slot left with no
-          // pick goes entirely.
-          return options.some((o) => o.selected) ? { ...slot, options } : { ...slot, options: [] };
-        })
-        .filter((slot) => slot.options.length),
+      next
+        ? slots.map((slot, j) => (j === s ? next : slot))
+        : slots.filter((_, j) => j !== s),
     );
 
   const commit = (value: string) => {
     const line = value.trim();
-    const row = rows.find((r) => r.index === typing);
-    if (typing === "new") {
-      if (line) {
-        // Fill the waiting empty slot first, if there is one.
-        const empty = slots.findIndex((s) => !s.options.some((o) => o.line.trim()));
-        if (empty >= 0) setLine(empty, 0, line);
-        else onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
-      }
-    } else if (row) {
-      if (line) setLine(row.s, row.i, line);
-      else remove(row.s, row.i);
-    }
+    const key = typing;
     setTyping(null);
+    if (key === "new") {
+      if (line) onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
+      return;
+    }
+    if (!key) return;
+    const [sPart, iPart] = key.split(":");
+    const s = Number(sPart);
+    const slot = slots[s];
+    if (!slot) return;
+
+    if (iPart === "new") {
+      if (!line) return;
+      // A swap starts out not chosen: it's there for when you want it.
+      setSlot(s, { ...slot, options: [...slot.options, { line, selected: false }] });
+      return;
+    }
+
+    const i = Number(iPart);
+    const old = slot.options[i];
+    if (!old) return;
+    if (line) {
+      setSlot(s, {
+        ...slot,
+        options: slot.options.map((o, k) => (k === i ? { ...o, line } : o)),
+      });
+      return;
+    }
+    // Cleared: the line goes. Down to one, it's a plain ingredient again —
+    // and in the recipe.
+    const options = slot.options.filter((_, k) => k !== i);
+    if (!options.length) return setSlot(s, null);
+    setSlot(s, {
+      ...slot,
+      options: options.length === 1 ? [{ ...options[0], selected: true }] : options,
+    });
   };
 
-  const setAmount = (s: number, i: number, amount: string, line: string) => {
+  const setAmount = (s: number, i: number, amount: string) => {
     setAmountFor(null);
-    const { amount: before, rest } = splitAmount(line);
-    if (amount.trim() !== before) setLine(s, i, joinAmount(amount, rest));
+    const slot = slots[s];
+    const option = slot?.options[i];
+    if (!option) return;
+    const { amount: before, rest } = splitAmount(option.line);
+    if (amount.trim() === before) return;
+    setSlot(s, {
+      ...slot,
+      options: slot.options.map((o, k) => (k === i ? { ...o, line: joinAmount(amount, rest) } : o)),
+    });
+  };
+
+  const toggle = (s: number, i: number) => {
+    const slot = slots[s];
+    setSlot(s, {
+      ...slot,
+      options: slot.options.map((o, k) => (k === i ? { ...o, selected: !o.selected } : o)),
+    });
   };
 
   return (
     <div className="flex flex-col rounded-[18px] bg-card px-3.5 py-1.5">
       <span className="eyebrow pt-2 pb-1 leading-4">Ingredients</span>
-      {rows.map(({ index, s, i, line }) => {
-        if (typing === index) {
+      {slots.map((slot, s) => {
+        if (!slot.options.length) return null;
+
+        if (slot.options.length > 1) {
           return (
-            <div key={index} className="py-1.5">
-              <PillInput initial={line} onDone={commit} />
+            <div key={s} className="border-b border-rule py-3">
+              <div className="flex flex-wrap gap-2">
+                {slot.options.map((option, i) =>
+                  typing === `${s}:${i}` ? (
+                    <PillInput key={i} initial={option.line} onDone={commit} />
+                  ) : (
+                    <OptionPill
+                      key={i}
+                      line={option.line}
+                      selected={option.selected}
+                      editingAmount={amountFor === `${s}:${i}`}
+                      onEditAmount={() => setAmountFor(`${s}:${i}`)}
+                      onAmountDone={(amount) => setAmount(s, i, amount)}
+                      onRetype={() => setTyping(`${s}:${i}`)}
+                      onTap={() => toggle(s, i)}
+                    />
+                  ),
+                )}
+                {typing === `${s}:new` ? (
+                  <PillInput initial="" onDone={commit} />
+                ) : (
+                  <button
+                    onClick={() => setTyping(`${s}:new`)}
+                    aria-label={`Add another swap for ${foodOf(slot.options[0].line)}`}
+                    className={clsx(PILL, "border-dashed border-strong px-[13px] font-semibold text-faint")}
+                  >
+                    +
+                  </button>
+                )}
+              </div>
             </div>
           );
         }
-        const { amount, rest } = splitAmount(line);
-        const food = rest || parseIngredientLine(line).name || line;
+
+        const [option] = slot.options;
+        const { amount, rest } = splitAmount(option.line);
+        const food = rest || parseIngredientLine(option.line).name || option.line;
         return (
-          <div
-            key={index}
-            className="flex items-center gap-2.5 border-b border-rule py-2.5 text-[15px] leading-[18px] last:border-b-0"
-          >
-            {amountFor === index ? (
-              <AmountChipInput
-                initial={amount}
-                food={food}
-                onDone={(value) => setAmount(s, i, value, line)}
-              />
+          <div key={s} className="flex flex-col gap-2 border-b border-rule py-2.5">
+            {typing === `${s}:0` ? (
+              <PillInput initial={option.line} onDone={commit} />
             ) : (
-              <button
-                onClick={() => setAmountFor(index)}
-                aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
-                className={clsx(
-                  "shrink-0 rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold",
-                  amount
-                    ? "bg-white text-secondary"
-                    : "border-[1.5px] border-dashed border-strong px-2 py-[1.5px] text-muted",
+              <div className="flex items-center gap-2.5 text-[15px] leading-[18px]">
+                {amountFor === `${s}:0` ? (
+                  <AmountChipInput
+                    initial={amount}
+                    food={food}
+                    onDone={(value) => setAmount(s, 0, value)}
+                  />
+                ) : (
+                  <button
+                    onClick={() => setAmountFor(`${s}:0`)}
+                    aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
+                    className={clsx(
+                      "shrink-0 rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold",
+                      amount
+                        ? "bg-white text-secondary"
+                        : "border-[1.5px] border-dashed border-strong px-2 py-[1.5px] text-muted",
+                    )}
+                  >
+                    {amount || "+ amount"}
+                  </button>
                 )}
-              >
-                {amount || "+ amount"}
-              </button>
+                <button
+                  onClick={() => setTyping(`${s}:0`)}
+                  title={option.line}
+                  className={clsx(
+                    "min-w-0 flex-1 truncate text-left font-semibold",
+                    !option.selected && "text-faint line-through",
+                  )}
+                >
+                  {food}
+                </button>
+                {typing !== `${s}:new` && (
+                  <button
+                    onClick={() => setTyping(`${s}:new`)}
+                    aria-label={`Add a swap for ${food}`}
+                    className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[13px] leading-4 font-semibold text-muted hover:text-ink"
+                  >
+                    <ArrowLeftRight size={13} strokeWidth={2.4} />
+                    Swap
+                  </button>
+                )}
+              </div>
             )}
-            <button
-              onClick={() => setTyping(index)}
-              title={line}
-              className="min-w-0 flex-1 truncate text-left font-semibold"
-            >
-              {food}
-            </button>
+            {typing === `${s}:new` && (
+              <PillInput initial="" placeholder={`Instead of ${food}…`} onDone={commit} />
+            )}
           </div>
         );
       })}
@@ -785,7 +682,15 @@ function IngredientList({
   );
 }
 
-function PillInput({ initial, onDone }: { initial: string; onDone: (value: string) => void }) {
+function PillInput({
+  initial,
+  placeholder = "120 g salmon",
+  onDone,
+}: {
+  initial: string;
+  placeholder?: string;
+  onDone: (value: string) => void;
+}) {
   const [value, setValue] = useState(initial);
   return (
     <input
@@ -797,7 +702,7 @@ function PillInput({ initial, onDone }: { initial: string; onDone: (value: strin
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") onDone(initial);
       }}
-      placeholder="120 g salmon"
+      placeholder={placeholder}
       className={clsx(PILL, "w-44 border-ink bg-white font-medium outline-none")}
     />
   );

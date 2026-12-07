@@ -16,9 +16,9 @@ import { RecipeImage } from "./recipe-image";
 import { CaloriesSheet } from "./calories-sheet";
 
 /**
- * The recipe: photo, name, the formula as slots of pills (tap one to switch)
- * or a plain ingredient list, how you make it, and its calories. Edit swaps the page for the same editor that
- * adds a recipe.
+ * The recipe: photo, name, the ingredients (any with swaps show them as pills
+ * to switch between), how you make it, and its calories. Edit swaps the page
+ * for the same editor that adds a recipe.
  */
 export function RecipeView({
   recipe,
@@ -129,7 +129,6 @@ export function RecipeView({
           nutritionSource: recipe.nutritionSource,
           mealPeriods: recipe.mealPeriods,
           photoCrop: { x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom },
-          kind: recipe.kind === "recipe" ? "recipe" : "formula",
           slots: toDraft(ingredientsNow),
         }}
         onClose={closeEditor}
@@ -141,9 +140,7 @@ export function RecipeView({
     );
   }
 
-  const subtitle = [mealsLabel(recipe.mealPeriods) || null, recipe.kind === "recipe" ? "Recipe" : "Formula"]
-    .filter(Boolean)
-    .join(" · ");
+  const subtitle = mealsLabel(recipe.mealPeriods);
 
   return (
     <article>
@@ -180,14 +177,12 @@ export function RecipeView({
         <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
           {recipe.title}
         </h1>
-        <p className="text-sm leading-[18px] font-semibold text-secondary">{subtitle}</p>
+        {subtitle && (
+          <p className="text-sm leading-[18px] font-semibold text-secondary">{subtitle}</p>
+        )}
       </header>
 
-      {recipe.kind === "recipe" ? (
-        <IngredientList ingredients={ingredientsNow} />
-      ) : (
-        <FormulaSlots recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
-      )}
+      <Ingredients recipeId={recipe.id} ingredients={ingredientsNow} onPick={pick} />
 
       <MethodBlock key={recipe.method ?? ""} recipeId={recipe.id} value={recipe.method ?? ""} />
 
@@ -225,11 +220,12 @@ function toDraft(rows: Ingredient[]): DraftSlot[] {
 }
 
 /**
- * The formula, live: each slot's options as pills, the chosen ones filled. Tap
- * one to add it or take it out (the calories follow), or the dashed + to add a
- * new option.
+ * The ingredients, live. A plain one is a line, amount first; tap it to leave
+ * it out (and again to put it back). One with swaps shows them all as pills,
+ * the chosen ones filled — tap to add one or take it out, any
+ * number or none, and the calories follow. The dashed + adds another swap.
  */
-function FormulaSlots({
+function Ingredients({
   recipeId,
   ingredients,
   onPick,
@@ -242,52 +238,56 @@ function FormulaSlots({
   if (!slots.length) return null;
 
   return (
-    <section aria-label="Formula" className="flex flex-col gap-4 pt-[18px]">
-      {slots.map((slot) => (
-        <div key={slot.name} className="flex flex-col gap-2">
-          <h2 className="eyebrow leading-4">{slot.name}</h2>
-          <div className="flex flex-wrap gap-2">
-            {slot.options.map((option) => (
-              <button
-                key={option.id}
-                onClick={() => onPick(option)}
-                aria-pressed={option.selected}
-                title={option.raw}
-                className={clsx(
-                  "max-w-full truncate rounded-full border-[1.5px] px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
-                  option.selected
-                    ? "border-ink bg-ink font-semibold text-white"
-                    : "border-rule font-medium hover:border-faint",
-                )}
-              >
-                <OptionLabel raw={option.raw} name={option.name} />
-              </button>
-            ))}
-            <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-/** A recipe's ingredients, one per line, amount first. */
-function IngredientList({ ingredients }: { ingredients: Ingredient[] }) {
-  const lines = ingredients.filter((i) => i.selected);
-  if (!lines.length) return null;
-  return (
     <section aria-label="Ingredients" className="flex flex-col gap-2 pt-[18px]">
       <h2 className="eyebrow leading-4">Ingredients</h2>
       <ul className="flex flex-col">
-        {lines.map((line) => {
+        {slots.map((slot) => {
+          if (slot.options.length > 1) {
+            return (
+              <li key={slot.name} className="border-b border-rule py-3 last:border-b-0">
+                <div className="flex flex-wrap gap-2">
+                  {slot.options.map((option) => (
+                    <button
+                      key={option.id}
+                      onClick={() => onPick(option)}
+                      aria-pressed={option.selected}
+                      title={option.raw}
+                      className={clsx(
+                        "max-w-full truncate rounded-full border-[1.5px] px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
+                        option.selected
+                          ? "border-ink bg-ink font-semibold text-white"
+                          : "border-rule font-medium hover:border-faint",
+                      )}
+                    >
+                      <OptionLabel raw={option.raw} name={option.name} />
+                    </button>
+                  ))}
+                  <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
+                </div>
+              </li>
+            );
+          }
+
+          const [line] = slot.options;
           const { amount, rest } = splitAmount(line.raw);
           return (
-            <li
-              key={line.id}
-              className="flex items-baseline gap-3 border-b border-rule py-2.5 text-base leading-5 last:border-b-0"
-            >
-              <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">{amount}</span>
-              <span className="font-semibold">{amount ? rest : (line.name ?? line.raw)}</span>
+            <li key={slot.name} className="border-b border-rule last:border-b-0">
+              <button
+                onClick={() => onPick(line)}
+                aria-pressed={line.selected}
+                title={line.selected ? "Tap to leave it out" : "Left out — tap to put it back"}
+                className={clsx(
+                  "flex w-full items-baseline gap-3 py-2.5 text-left text-base leading-5 transition-opacity",
+                  !line.selected && "opacity-45",
+                )}
+              >
+                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">
+                  {amount}
+                </span>
+                <span className={clsx("font-semibold", !line.selected && "line-through")}>
+                  {amount ? rest : (line.name ?? line.raw)}
+                </span>
+              </button>
             </li>
           );
         })}
