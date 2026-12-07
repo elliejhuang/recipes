@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -15,6 +15,13 @@ import {
   type MacroOverride,
 } from "@/lib/nutrition";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
+import {
+  parseNutritionLabel,
+  scaleMacros,
+  servingsIn,
+  type NutritionLabel,
+} from "@/lib/parse-nutrition-label";
+import { scanText } from "@/lib/scan-text";
 
 function overrideOf(ing: Ingredient): MacroOverride | null {
   return ing.caloriesOverride != null
@@ -169,40 +176,126 @@ function CalorieRow({
 
   const { status, perServing } = result;
 
+  // Reading a nutrition label: how far through (0–1), then what it found,
+  // waiting for a yes before it replaces anything.
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState<number | null>(null);
+  const [label, setLabel] = useState<NutritionLabel | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const scanLabel = async (image: File) => {
+    setScanError(null);
+    setLabel(null);
+    setScanning(0);
+    try {
+      const found = parseNutritionLabel(await scanText(image, setScanning));
+      if (found) setLabel(found);
+      else setScanError("Couldn't find the calories on that. Try a closer, straighter photo of the panel.");
+    } catch {
+      setScanError("Couldn't read that photo. Check your connection — the first scan downloads the reader.");
+    } finally {
+      setScanning(null);
+    }
+  };
+
+  const factor = label ? servingsIn(parsed, label) : null;
+  const fromLabel = label ? scaleMacros(label.perServing, factor ?? 1) : null;
+
   return (
-    <li className="flex items-center gap-3 border-b border-rule py-3 last:border-0">
-      <div className="min-w-0 flex-1">
-        <p className="text-[15px] leading-5 font-semibold">{ingredient.raw}</p>
-        <p
-          className={clsx(
-            "text-xs leading-4 font-semibold",
-            status === "unknown" ? "text-warn" : "text-faint",
-          )}
-        >
-          {status === "yours" && "Your number"}
-          {status === "learned" && "From a number you set before"}
-          {status === "estimated" && "Estimated"}
-          {status === "unknown" && "Not in the food table — add it"}
-          {status === "optional" && "Optional, so not counted — add a number to count it"}
-          {perServing && status !== "optional" && " · one portion"}
-          {override && (
-            <>
-              {" · "}
-              <button
-                onClick={() =>
-                  startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null))
-                }
-                className="underline underline-offset-2"
-              >
-                reset
-              </button>
-            </>
-          )}
-        </p>
+    <li className="flex flex-col gap-2.5 border-b border-rule py-3 last:border-0">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] leading-5 font-semibold">{ingredient.raw}</p>
+          <p
+            className={clsx(
+              "text-xs leading-4 font-semibold",
+              status === "unknown" ? "text-warn" : "text-faint",
+            )}
+          >
+            {status === "yours" && "Your number"}
+            {status === "learned" && "From a number you set before"}
+            {status === "estimated" && "Estimated"}
+            {status === "unknown" && "Not in the food table — add it"}
+            {status === "optional" && "Optional, so not counted — add a number to count it"}
+            {perServing && status !== "optional" && " · one portion"}
+            {override && (
+              <>
+                {" · "}
+                <button
+                  onClick={() =>
+                    startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null))
+                  }
+                  className="underline underline-offset-2"
+                >
+                  reset
+                </button>
+              </>
+            )}
+            {" · "}
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={scanning !== null}
+              className="underline underline-offset-2"
+            >
+              {scanning !== null ? `reading label… ${Math.round(scanning * 100)}%` : "scan label"}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void scanLabel(file);
+                e.target.value = "";
+              }}
+            />
+          </p>
+        </div>
+        {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
+        <NumberField label="kcal" value={kcal} onChange={setKcal} onDone={save} />
+        <NumberField label="g protein" short="g P" value={protein} onChange={setProtein} onDone={save} />
       </div>
-      {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
-      <NumberField label="kcal" value={kcal} onChange={setKcal} onDone={save} />
-      <NumberField label="g protein" short="g P" value={protein} onChange={setProtein} onDone={save} />
+
+      {scanError && <p className="text-xs leading-4 font-semibold text-warn">{scanError}</p>}
+
+      {label && fromLabel && (
+        <div className="flex flex-col gap-2 rounded-[14px] bg-card p-3 text-[13px] leading-[18px]">
+          <p className="font-medium text-secondary">
+            The label says {label.perServing.calories} kcal
+            {label.serving ? ` per ${label.serving}` : " per serving"}.{" "}
+            {factor === null ? (
+              <>Couldn&rsquo;t match that to &ldquo;{ingredient.raw}&rdquo;, so this counts one serving.</>
+            ) : factor !== 1 ? (
+              <>Yours is {formatFactor(factor)} servings.</>
+            ) : null}
+          </p>
+          <p className="font-semibold">
+            {Math.round(fromLabel.calories ?? 0)} kcal
+            {fromLabel.proteinG != null && ` · ${Math.round(fromLabel.proteinG)} g protein`}
+            {fromLabel.carbsG != null && ` · ${Math.round(fromLabel.carbsG)} g carbs`}
+            {fromLabel.fatG != null && ` · ${Math.round(fromLabel.fatG)} g fat`}
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                const macros = fromLabel;
+                setLabel(null);
+                startTransition(() => setIngredientNutrition(ingredient.id, recipeId, macros));
+              }}
+              className="rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-semibold text-white"
+            >
+              Use these
+            </button>
+            <button
+              onClick={() => setLabel(null)}
+              className="rounded-full bg-stone px-3.5 py-1.5 text-[13px] font-semibold"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </li>
   );
 }
@@ -297,4 +390,9 @@ function TotalRow({
       <NumberField label="kcal" value={value} onChange={setValue} onDone={save} />
     </div>
   );
+}
+
+/** 1.5 → "1.5", 0.1875 → "0.19", 2 → "2". */
+function formatFactor(n: number): string {
+  return String(Math.round(n * 100) / 100);
 }
