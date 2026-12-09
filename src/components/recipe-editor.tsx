@@ -663,10 +663,20 @@ function IngredientsEditor({
                     aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
                     className={clsx(
                       "shrink-0 text-[13px] leading-[18px] font-semibold",
-                      amount ? "text-muted" : "text-faint underline decoration-dashed underline-offset-2",
+                      amount ? "text-muted" : "text-faint sm:underline sm:decoration-dashed sm:underline-offset-2",
                     )}
                   >
-                    {amount || "+ amount"}
+                    {amount ? (
+                      amount
+                    ) : (
+                      <>
+                        <span className="hidden sm:inline">+ amount</span>
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-[13px] w-7 border-b border-dashed border-strong align-[-3px] sm:hidden"
+                        />
+                      </>
+                    )}
                   </button>
                 )}
                 <button
@@ -697,7 +707,7 @@ function IngredientsEditor({
         );
       })}
       <div className="flex items-center gap-1.5 py-2">
-        <Plus size={14} strokeWidth={2.8} className="shrink-0 text-faint" />
+        <Plus size={14} strokeWidth={2.8} className="hidden shrink-0 text-faint sm:block" />
         <input
           value={newLine}
           onChange={(e) => setNewLine(e.target.value)}
