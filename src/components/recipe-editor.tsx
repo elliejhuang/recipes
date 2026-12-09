@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowLeftRight, Camera, Loader2, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -62,6 +61,7 @@ export function RecipeEditor({
   uploadsEnabled,
   learnedFoods,
   mode,
+  header,
   onClose,
   onSaved,
 }: {
@@ -72,6 +72,8 @@ export function RecipeEditor({
   uploadsEnabled: boolean;
   learnedFoods: LearnedFoods;
   mode: "new" | "edit" | "import";
+  /** Shown under the top bar: on the New screen, the ways to bring a recipe in. */
+  header?: ReactNode;
   onClose: () => void;
   onSaved: (id: number) => void;
 }) {
@@ -162,6 +164,8 @@ export function RecipeEditor({
           Save
         </button>
       </div>
+
+      {header}
 
       {(shownPhoto || uploadsEnabled) && (
         <div className="relative h-[190px] overflow-hidden rounded-3xl bg-placeholder sm:h-[300px]">
@@ -258,14 +262,6 @@ export function RecipeEditor({
 
         {error && <p className="text-sm font-semibold text-[#a33]">{error}</p>}
 
-        {mode === "new" && (
-          <Link
-            href="/recipes/import"
-            className="self-start text-sm leading-[18px] font-semibold text-muted underline decoration-1 [text-underline-position:from-font]"
-          >
-            Paste a link instead
-          </Link>
-        )}
         {mode === "edit" && recipeId && (
           <button
             onClick={() => {

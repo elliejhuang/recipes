@@ -9,15 +9,22 @@ import type { LearnedFoods } from "@/lib/nutrition";
 import { slotsFromLines } from "@/lib/slots";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { pastedImage, scanText } from "@/lib/scan-text";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 export function ImportClient({
   initialUrl,
   initialText,
+  initialMode = "url",
+  initialImage = null,
   uploadsEnabled,
   learnedFoods,
 }: {
   initialUrl: string;
   initialText: string;
+  /** Which box to open on: the New screen's "Paste text" asks for the text one. */
+  initialMode?: "url" | "text";
+  /** A photo already picked on the New screen, scanned on arrival. */
+  initialImage?: File | null;
   uploadsEnabled: boolean;
   learnedFoods: LearnedFoods;
 }) {
@@ -31,9 +38,9 @@ export function ImportClient({
   // Which box is showing: the link field, or the text one — which is also
   // where a scanned photo's words land, and where a failed text attempt comes
   // back to rather than a link field it never used.
-  const [mode, setMode] = useState<"url" | "text">("url");
+  const [mode, setMode] = useState<"url" | "text">(initialMode);
   // How far through reading a photo, 0–1; null when not scanning.
-  const [scanning, setScanning] = useState<number | null>(null);
+  const [scanning, setScanning] = useState<number | null>(initialImage ? 0 : null);
   const [fromScan, setFromScan] = useState(false);
   const autoRan = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -91,6 +98,21 @@ export function ImportClient({
       setError(null);
       setScanning(0);
       try {
+        // Claude first: it reads the page's layout, so columns and wrapped
+        // steps come out right. If it isn't set up or can't be reached, read
+        // the text on the device and sort it by shape, as before.
+        const read = await readPhoto(image);
+        if (read.recipe) {
+          setFromScan(true);
+          setDraft(toDraft(read.recipe));
+          return;
+        }
+        if (!read.fallback) {
+          setMode("text");
+          setError(read.error);
+          return;
+        }
+
         const words = tidyScan(await scanText(image, setScanning));
         setText(words);
         setFromScan(true);
@@ -106,13 +128,20 @@ export function ImportClient({
         await run({ text: words });
       } catch {
         setMode("text");
-        setError("Couldn't read that photo. Check your connection — the first scan downloads the reader.");
+        setError("Couldn't read that photo. Check your connection and try again.");
       } finally {
         setScanning(null);
       }
     },
     [run],
   );
+
+  useEffect(() => {
+    if (initialImage && !autoRan.current) {
+      autoRan.current = true;
+      void scan(initialImage);
+    }
+  }, [initialImage, scan]);
 
   // A screenshot pasted anywhere on the page gets scanned, the way a link or
   // text pasted into its box gets read.
@@ -148,11 +177,15 @@ export function ImportClient({
   // Arrived with the input already given (share sheet or a homepage modal)
   // and still working on it — no form to show, the input was already handed
   // over. Only shown while there's no error to recover from yet.
-  if (loading && !error && (initialUrl || initialText)) {
+  if ((loading || scanning !== null) && !error && (initialUrl || initialText || initialImage)) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-3 pt-16 text-center">
         <Loader2 size={22} className="animate-spin text-muted" />
-        <p className="text-sm text-muted">Reading that now…</p>
+        <p className="text-sm text-muted">
+          {scanning !== null
+            ? readingLabel(scanning)
+            : "Reading that now…"}
+        </p>
       </div>
     );
   }
@@ -245,7 +278,7 @@ export function ImportClient({
               setMode("url");
               setError(null);
             }}
-            className="chip"
+            className="chip gap-1.5"
           >
             <Link2 size={14} strokeWidth={2.2} />
             Paste a link
@@ -257,7 +290,7 @@ export function ImportClient({
               setFromScan(false);
               setError(null);
             }}
-            className="chip"
+            className="chip gap-1.5"
           >
             <Type size={14} strokeWidth={2.2} />
             Paste text
@@ -266,7 +299,7 @@ export function ImportClient({
         <button
           onClick={() => fileRef.current?.click()}
           disabled={scanning !== null || loading}
-          className="chip disabled:opacity-60"
+          className="chip gap-1.5 disabled:opacity-60"
         >
           {scanning !== null ? (
             <Loader2 size={14} className="animate-spin" />
@@ -274,7 +307,7 @@ export function ImportClient({
             <Camera size={14} strokeWidth={2.2} />
           )}
           {scanning !== null
-            ? `Reading the photo… ${Math.round(scanning * 100)}%`
+            ? readingLabel(scanning)
             : "Scan a photo"}
         </button>
         <input
@@ -291,6 +324,32 @@ export function ImportClient({
       </div>
     </div>
   );
+}
+
+/** Claude reads the photo in one go, so there's a percentage only on the device. */
+function readingLabel(fraction: number) {
+  return fraction > 0 ? `Reading the photo… ${Math.round(fraction * 100)}%` : "Reading the photo…";
+}
+
+/**
+ * Asks the server to read the photo with Claude. `fallback` means it couldn't
+ * (not set up, unreachable, an image type it won't take), so the device
+ * should read it instead; otherwise the error is the answer.
+ */
+async function readPhoto(
+  image: File,
+): Promise<{ recipe: ImportedRecipe } | { recipe?: undefined; fallback: boolean; error: string }> {
+  const form = new FormData();
+  // About 1,600 px on the long side is as much as the model looks at.
+  form.set("image", await shrinkPhoto(image, 1600));
+  try {
+    const response = await fetch("/api/scan", { method: "POST", body: form });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.recipe) return { recipe: data.recipe as ImportedRecipe };
+    return { fallback: data.fallback ?? response.status >= 500, error: data.error ?? "Couldn't read that photo." };
+  } catch {
+    return { fallback: true, error: "Couldn't read that photo." };
+  }
 }
 
 function toDraft(recipe: ImportedRecipe): EditorDraft {
