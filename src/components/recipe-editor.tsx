@@ -181,7 +181,7 @@ export function RecipeEditor({
         <button
           onClick={save}
           disabled={pending}
-          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60"
+          className="hidden items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60 sm:flex"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
@@ -289,6 +289,11 @@ export function RecipeEditor({
         </label>
 
         {error && <p className="text-sm font-semibold text-[#a33]">{error}</p>}
+
+        <button onClick={save} disabled={pending} className="btn btn-primary w-full sm:hidden">
+          {pending && <Loader2 size={14} className="animate-spin" />}
+          Save
+        </button>
 
         {mode === "edit" && recipeId && (
           <button
