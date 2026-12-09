@@ -19,6 +19,16 @@ const DESKTOP_SCAN_INPUT_ID = "recipe-scan-photo-desktop";
 
 type SheetStep = "closed" | "menu" | "photo" | "link" | "text";
 
+// The sheet's own title says what it wants once you're past the menu, so the
+// field underneath doesn't need to say it again in faint placeholder text.
+const SHEET_TITLE: Record<SheetStep, string> = {
+  closed: "",
+  menu: "Import recipe",
+  photo: "Import recipe",
+  link: "Paste a link",
+  text: "Paste text",
+};
+
 export function NewRecipe({
   uploadsEnabled,
   learnedFoods,
@@ -151,46 +161,48 @@ export function NewRecipe({
         initial={EMPTY_DRAFT}
         uploadsEnabled={uploadsEnabled}
         learnedFoods={learnedFoods}
-        // On a wide screen, a row above the (empty) photo box.
+        // On a wide screen, a row above the (empty) photo box; on a phone, a
+        // single "Import recipe" link in the same spot, top right.
         header={
-          <div className="mb-3.5 hidden grid-cols-3 gap-1.5 sm:grid">
-            <label
-              htmlFor={DESKTOP_SCAN_INPUT_ID}
-              className="chip cursor-pointer justify-center gap-1.5 !px-2 !text-[13px]"
-            >
-              <Camera size={14} strokeWidth={2.2} />
-              Scan photo
-            </label>
-            <Link href="/recipes/import?mode=text" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
-              <Type size={14} strokeWidth={2.2} />
-              Paste text
-            </Link>
-            <Link href="/recipes/import" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
-              <Link2 size={14} strokeWidth={2.2} />
-              Paste link
-            </Link>
-          </div>
+          <>
+            <div className="mb-3.5 hidden grid-cols-3 gap-1.5 sm:grid">
+              <label
+                htmlFor={DESKTOP_SCAN_INPUT_ID}
+                className="chip cursor-pointer justify-center gap-1.5 !px-2 !text-[13px]"
+              >
+                <Camera size={14} strokeWidth={2.2} />
+                Scan photo
+              </label>
+              <Link href="/recipes/import?mode=text" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
+                <Type size={14} strokeWidth={2.2} />
+                Paste text
+              </Link>
+              <Link href="/recipes/import" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
+                <Link2 size={14} strokeWidth={2.2} />
+                Paste link
+              </Link>
+            </div>
+            <div className="mb-2 flex justify-end sm:hidden">
+              <button
+                type="button"
+                onClick={() => setStep("menu")}
+                className="text-[13px] leading-4 font-medium text-muted underline decoration-1 [text-underline-position:from-font]"
+              >
+                Import recipe
+              </button>
+            </div>
+          </>
         }
         // On a phone, the box itself is "Add photo" — tap anywhere in it.
-        // "Import recipe" in the corner opens the other three, equally
-        // weighted, instead of being one of them itself.
+        // "Import recipe" lives above the box now, not inside it.
         photoMenu={
-          <>
-            <label
-              htmlFor={COVER_PHOTO_INPUT_ID}
-              className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 sm:hidden"
-            >
-              <ImageIcon size={26} strokeWidth={1.75} className="text-faint" />
-              <span className="text-[14px] leading-[18px] font-medium text-faint">Add photo</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => setStep("menu")}
-              className="absolute right-3 bottom-3 text-[13px] leading-4 font-medium text-muted underline decoration-1 [text-underline-position:from-font] sm:hidden"
-            >
-              Import recipe
-            </button>
-          </>
+          <label
+            htmlFor={COVER_PHOTO_INPUT_ID}
+            className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 sm:hidden"
+          >
+            <ImageIcon size={26} strokeWidth={1.75} className="text-faint" />
+            <span className="text-[14px] leading-[18px] font-medium text-faint">Add photo</span>
+          </label>
         }
         onClose={() => (window.history.length > 1 ? router.back() : router.push("/"))}
         onSaved={(id) => router.push(`/recipes/${id}`)}
@@ -203,9 +215,9 @@ export function NewRecipe({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full flex-col gap-2 rounded-t-[22px] bg-white px-3 pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.25)]"
+            className="flex w-full flex-col gap-2 rounded-t-[22px] bg-white px-4 pt-7 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.25)]"
           >
-            <div className="mb-1 flex items-center gap-2 px-1">
+            <div className="mb-4 flex items-center gap-2 px-1">
               {(step === "link" || step === "text") && (
                 <button
                   type="button"
@@ -219,7 +231,7 @@ export function NewRecipe({
                   <ChevronLeft size={16} strokeWidth={2.4} />
                 </button>
               )}
-              <h2 className="font-serif text-xl font-semibold">Import recipe</h2>
+              <h2 className="font-serif text-[32px] leading-[38px] font-semibold">{SHEET_TITLE[step]}</h2>
             </div>
 
             {step === "menu" && (
@@ -268,7 +280,6 @@ export function NewRecipe({
                     type="url"
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
-                    placeholder="Paste a link…"
                     autoFocus
                     className="field !pl-9"
                   />
@@ -293,7 +304,6 @@ export function NewRecipe({
                   onChange={(e) => setText(e.target.value)}
                   rows={6}
                   autoFocus
-                  placeholder="A caption, a screenshot's text, anything with the ingredients one per line."
                   className="field resize-y font-mono !text-[13px] leading-relaxed"
                 />
                 {error && <p className="px-1 text-sm text-accent">{error}</p>}
