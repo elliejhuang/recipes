@@ -11,13 +11,14 @@ export const dynamic = "force-dynamic";
 export default async function ImportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ url?: string; text?: string }>;
+  searchParams: Promise<{ url?: string; text?: string; mode?: string }>;
 }) {
   const params = await searchParams;
   return (
     <ImportClient
       initialUrl={params.url ?? ""}
       initialText={params.text ?? ""}
+      initialMode={params.mode === "text" ? "text" : "url"}
       uploadsEnabled={photosEnabled()}
       learnedFoods={await getLearnedFoods()}
     />

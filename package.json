@@ -15,6 +15,7 @@
     "db:backfill-nutrition": "tsx scripts/backfill-nutrition.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@supabase/supabase-js": "^2.112.4",
     "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
