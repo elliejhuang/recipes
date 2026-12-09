@@ -226,8 +226,16 @@ function describeFontFamily(el: HTMLElement): string {
   return match ? `var(${match.token})` : current || "inherit";
 }
 
-/** Phone, laptop, desktop. Widths are viewport widths, so media queries in the
- *  framed page resolve exactly as they would on a real device of that size. */
+/**
+ * Phone, laptop, desktop. Widths are viewport widths, so media queries in the
+ * framed page resolve exactly as they would on a real device of that size.
+ *
+ * Only "phone" is reachable from the toolbar now — a single Phone view
+ * toggle, not a three-way switcher (narrow/wide were your own browser window
+ * anyway; only the phone width needs an iframe trick to preview from a
+ * desktop). "narrow"/"wide" stay defined so a note saved under one of them
+ * before this change still gets a real label instead of the raw id.
+ */
 const BREAKPOINTS = [
   { id: "phone", label: "Phone", width: 390, height: 844 },
   { id: "narrow", label: "Narrow", width: 1024, height: 768 },
@@ -720,14 +728,13 @@ export default function DevStudio() {
   }, []);
 
   // ---- Segmented-control sliding indicator -------------------------------
-  // The mode switch and the breakpoint switch are now one merged control pad
-  // (see the toolbar JSX below), and each half gets a pill that glides under
-  // the active button rather than snapping — measured off the real DOM
-  // instead of hardcoded widths, since button width varies with its label.
+  // The mode switch is a pill that glides under the active button rather
+  // than snapping — measured off the real DOM instead of hardcoded widths,
+  // since button width varies with its label. The breakpoint switch used to
+  // share this (three buttons, same sliding pill); it's a plain two-state
+  // toggle now, so it needs no indicator of its own.
   const modesGroupRef = useRef<HTMLDivElement>(null);
-  const bpGroupRef = useRef<HTMLDivElement>(null);
   const [modeIndicator, setModeIndicator] = useState<{ left: number; width: number } | null>(null);
-  const [bpIndicator, setBpIndicator] = useState<{ left: number; width: number } | null>(null);
 
   const measureIndicator = (container: HTMLElement | null) => {
     const active = container?.querySelector<HTMLElement>(".is-active");
@@ -738,15 +745,8 @@ export default function DevStudio() {
     setModeIndicator(measureIndicator(modesGroupRef.current));
   }, [mode]);
 
-  useLayoutEffect(() => {
-    setBpIndicator(measureIndicator(bpGroupRef.current));
-  }, [breakpoint]);
-
   useEffect(() => {
-    const onResize = () => {
-      setModeIndicator(measureIndicator(modesGroupRef.current));
-      setBpIndicator(measureIndicator(bpGroupRef.current));
-    };
+    const onResize = () => setModeIndicator(measureIndicator(modesGroupRef.current));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -1461,27 +1461,15 @@ export default function DevStudio() {
         style={{ translate: `${barOffset.x}px ${barOffset.y}px` }}
       >
         <div className="devstudio__bar-row devstudio__bar-row--bp">
-          <div className="devstudio__bp-group" ref={bpGroupRef} role="group" aria-label="Preview width">
-            {bpIndicator && (
-              <span
-                className="devstudio__seg-indicator devstudio__seg-indicator--accent"
-                style={{ transform: `translateX(${bpIndicator.left}px)`, width: bpIndicator.width }}
-                aria-hidden="true"
-              />
-            )}
-            {BREAKPOINTS.map((bp) => (
-              <button
-                key={bp.id}
-                type="button"
-                className={`devstudio__bp${breakpoint === bp.id ? " is-active" : ""}`}
-                aria-pressed={breakpoint === bp.id}
-                onClick={() => setBreakpoint((current) => (current === bp.id ? null : bp.id))}
-                title={`${bp.label} — ${bp.width}px`}
-              >
-                {bp.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className={`devstudio__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
+            aria-pressed={breakpoint === "phone"}
+            onClick={() => setBreakpoint((current) => (current === "phone" ? null : "phone"))}
+            title="Preview at phone width (390×844)"
+          >
+            Phone view
+          </button>
         </div>
 
         <span className="devstudio__bar-divider devstudio__bar-divider--h" aria-hidden="true" />
@@ -1538,10 +1526,13 @@ export default function DevStudio() {
           <button
             type="button"
             className="devstudio__notes-btn"
-            onClick={() => setTrayOpen((v) => !v)}
-            aria-label={`Notes, ${annotations.length} saved`}
+            onClick={() => {
+              void handleCopyBrief();
+              setTrayOpen(true);
+            }}
+            aria-label={`Copy brief and show ${annotations.length} saved notes`}
           >
-            Notes
+            Copy brief
             {annotations.length > 0 && (
               <span className="devstudio__badge" aria-hidden="true">
                 {annotations.length}
@@ -1983,32 +1974,20 @@ export default function DevStudio() {
                     >
                       ×
                     </button>
-                    {/* Only worth naming the page when the list is actually
-                        mixing pages — the per-page tabs already say it once,
-                        in the tab itself, for every other view. */}
-                    {trayTab === "__all__" && <div className="devstudio__tray-item-page">{a.page}</div>}
-                    <div className="devstudio__tray-item-locator">
-                      {describeLocator(a.locator)}
-                      {a.locator.textExcerpt ? ` ("${a.locator.textExcerpt}")` : ""}
-                    </div>
-                    {describeScope(a) && (
-                      <div className="devstudio__tray-item-scope">{describeScope(a)}</div>
-                    )}
-                    {a.comment && <div className="devstudio__tray-item-comment">{a.comment}</div>}
-                    {(a.changes.length > 0 || a.tagChange) && (
-                      <ul className="devstudio__tray-item-changes">
-                        {a.tagChange && (
-                          <li key="element">
-                            element: &lt;{a.tagChange.from}&gt; → &lt;{a.tagChange.to}&gt;
-                          </li>
-                        )}
-                        {a.changes.map((c) => (
-                          <li key={c.property}>
-                            {PROP_LABEL[c.property]}: {c.before} → {c.after}
-                          </li>
+                    {/* Just the part Ellie typed — no locator, no Scope line,
+                        no property-change list. Those stay in the exported
+                        brief (buildMarkdown) and the popover's own history;
+                        this list is for a quick, human read of the notes. */}
+                    <div className="devstudio__tray-item-comment">
+                      {a.comment ||
+                        (a.tagChange ? (
+                          <em>
+                            element → &lt;{a.tagChange.to}&gt;
+                          </em>
+                        ) : (
+                          <em>type change only</em>
                         ))}
-                      </ul>
-                    )}
+                    </div>
                   </div>
                 );
               })

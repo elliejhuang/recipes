@@ -150,6 +150,13 @@ async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
 }
 
 export async function saveRecipe(input: RecipeInput): Promise<number> {
+  // Today is the only way to browse recipes now, one meal at a time, so a
+  // recipe with no meal would simply never show up anywhere. The editor
+  // already stops you before this point; this is the backstop.
+  if (!input.mealPeriods?.some(isMealPeriod)) {
+    throw new Error("Pick at least one meal before saving.");
+  }
+
   // When a recipe arrives with no nutrition at all, fall back to an estimate
   // from the ingredients, so a recipe never shows nothing while its ingredient
   // list says plenty.
@@ -226,7 +233,6 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   await rebuildAutoList();
 
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
   return recipeId;
 }
@@ -323,7 +329,6 @@ export async function setIngredientNutrition(
 
   await refreshEstimate(recipeId);
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -338,7 +343,6 @@ export async function switchToIngredientNutrition(recipeId: number) {
     .where(eq(recipes.id, recipeId));
   await refreshEstimate(recipeId);
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -353,7 +357,6 @@ export async function setRecipeCalories(recipeId: number, calories: number) {
     .set({ calories: Math.round(calories), nutritionSource: "manual", updatedAt: new Date() })
     .where(eq(recipes.id, recipeId));
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -584,7 +587,6 @@ export async function updatePhotoCaption(
 export async function logCook(recipeId: number) {
   await db.insert(cooks).values({ recipeId });
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -600,7 +602,6 @@ export async function undoLastCook(recipeId: number) {
       ORDER BY ${cooks.cookedAt} DESC LIMIT 1
     )`);
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -609,7 +610,6 @@ export async function setMealPeriods(recipeId: number, periods: string[]) {
   const value = [...new Set(periods.filter(isMealPeriod))];
   await db.update(recipes).set({ mealPeriods: value }).where(eq(recipes.id, recipeId));
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -647,7 +647,6 @@ export async function setServings(recipeId: number, servings: number) {
   await refreshEstimate(recipeId);
   revalidatePath(`/recipes/${recipeId}`);
   revalidatePath("/");
-  revalidatePath("/library");
 }
 
 /* ----------------------------------------------------------------- slots --- */
@@ -708,7 +707,6 @@ export async function toggleOption(ingredientId: number, recipeId: number) {
   await refreshEstimate(recipeId);
   await rebuildAutoList();
   revalidatePath("/");
-  revalidatePath("/library");
   revalidatePath(`/recipes/${recipeId}`);
 }
 

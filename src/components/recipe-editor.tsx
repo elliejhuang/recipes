@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { ArrowLeftRight, Camera, Loader2, Plus, X } from "lucide-react";
+import { Camera, Loader2, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
   deleteRecipe,
@@ -47,6 +47,9 @@ const MEALS = [
 
 const CENTRE: PhotoCrop = { x: 50, y: 50, zoom: 1 };
 
+/** The cover photo's hidden file input — a `photoMenu`'s "Add photo" is a `<label htmlFor>` to this. */
+export const COVER_PHOTO_INPUT_ID = "recipe-cover-photo";
+
 const PILL = "rounded-full px-3.5 py-[7px] text-[15px] leading-[18px] border-[1.5px]";
 
 /**
@@ -62,6 +65,7 @@ export function RecipeEditor({
   learnedFoods,
   mode,
   header,
+  photoMenu,
   onClose,
   onSaved,
 }: {
@@ -74,6 +78,14 @@ export function RecipeEditor({
   mode: "new" | "edit" | "import";
   /** Shown under the top bar: on the New screen, the ways to bring a recipe in. */
   header?: ReactNode;
+  /**
+   * The same ways to bring a recipe in, but meant for inside the empty photo
+   * box on a phone — centred, left-aligned, "Add photo" among them. Shown in
+   * place of the floating "Add photo" button until there's a photo. Its own
+   * "Add photo" should be a `<label htmlFor={COVER_PHOTO_INPUT_ID}>`, so it
+   * opens the box's own file picker without reaching for a ref.
+   */
+  photoMenu?: ReactNode;
   onClose: () => void;
   onSaved: (id: number) => void;
 }) {
@@ -116,16 +128,27 @@ export function RecipeEditor({
   const save = () =>
     startTransition(async () => {
       setError(null);
-      const id = await saveRecipe({
-        ...draft,
-        id: recipeId,
-        ingredientLines: selectedLines(draft.slots),
-        slots: draft.slots,
-        // Anything the source published stays; an estimate is recomputed from
-        // whatever the slots now say.
-        nutrition: fixedTotal ? draft.nutrition : null,
-        nutritionSource: fixedTotal ? draft.nutritionSource : null,
-      });
+      if (!draft.mealPeriods?.length) {
+        setError("Pick at least one tag — Breakfast, Lunch & Dinner, or Snack.");
+        return;
+      }
+
+      let id: number;
+      try {
+        id = await saveRecipe({
+          ...draft,
+          id: recipeId,
+          ingredientLines: selectedLines(draft.slots),
+          slots: draft.slots,
+          // Anything the source published stays; an estimate is recomputed
+          // from whatever the slots now say.
+          nutrition: fixedTotal ? draft.nutrition : null,
+          nutritionSource: fixedTotal ? draft.nutritionSource : null,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't save that recipe.");
+        return;
+      }
 
       if (photo) {
         const form = new FormData();
@@ -158,7 +181,7 @@ export function RecipeEditor({
         <button
           onClick={save}
           disabled={pending}
-          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60"
+          className="hidden items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60 sm:flex"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
@@ -168,14 +191,18 @@ export function RecipeEditor({
       {header}
 
       {(shownPhoto || uploadsEnabled) && (
-        <div className="relative h-[190px] overflow-hidden rounded-3xl bg-placeholder sm:h-[300px]">
+        <div className="relative h-[190px] overflow-hidden rounded-2xl bg-placeholder sm:h-[300px] sm:rounded-3xl">
           {shownPhoto && (
             <RecipeImage src={shownPhoto} sizes="(max-width: 640px) 100vw, 640px" eager />
           )}
+          {!shownPhoto && photoMenu}
           {uploadsEnabled && (
             <button
               onClick={() => fileRef.current?.click()}
-              className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-[7px] text-[13px] leading-4 font-semibold"
+              className={clsx(
+                "absolute right-3 bottom-3 items-center gap-1.5 rounded-full bg-white/92 px-3 py-[7px] text-[13px] leading-4 font-semibold",
+                !shownPhoto && photoMenu ? "hidden sm:flex" : "flex",
+              )}
             >
               <Camera size={14} strokeWidth={2.2} />
               {shownPhoto ? "Change" : "Add photo"}
@@ -183,6 +210,7 @@ export function RecipeEditor({
           )}
           <input
             ref={fileRef}
+            id={COVER_PHOTO_INPUT_ID}
             type="file"
             accept="image/*"
             className="hidden"
@@ -250,7 +278,7 @@ export function RecipeEditor({
         )}
 
         <label className="flex flex-col gap-2">
-          <span className="eyebrow leading-4">How &amp; notes</span>
+          <span className="eyebrow leading-4">Notes</span>
           <textarea
             value={draft.method ?? ""}
             onChange={(e) => set("method", e.target.value)}
@@ -261,6 +289,11 @@ export function RecipeEditor({
         </label>
 
         {error && <p className="text-sm font-semibold text-[#a33]">{error}</p>}
+
+        <button onClick={save} disabled={pending} className="btn btn-primary w-full sm:hidden">
+          {pending && <Loader2 size={14} className="animate-spin" />}
+          Save
+        </button>
 
         {mode === "edit" && recipeId && (
           <button
@@ -489,9 +522,11 @@ function IngredientsEditor({
   onChange: (slots: DraftSlot[]) => void;
 }) {
   // What's being typed into: "s:i" for a line that's there, "s:new" for a
-  // new swap on ingredient s, "new" for a new ingredient.
+  // new swap on ingredient s.
   const [typing, setTyping] = useState<string | null>(null);
   const [amountFor, setAmountFor] = useState<string | null>(null);
+  // The always-there field at the bottom, for the next ingredient.
+  const [newLine, setNewLine] = useState("");
 
   const setSlot = (s: number, next: DraftSlot | null) =>
     onChange(
@@ -500,14 +535,16 @@ function IngredientsEditor({
         : slots.filter((_, j) => j !== s),
     );
 
+  /** A line typed into the field at the bottom becomes a new ingredient. */
+  const addIngredient = (value: string) => {
+    const line = value.trim();
+    if (line) onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
+  };
+
   const commit = (value: string) => {
     const line = value.trim();
     const key = typing;
     setTyping(null);
-    if (key === "new") {
-      if (line) onChange([...slots, { name: "", options: [{ line, selected: true }] }]);
-      return;
-    }
     if (!key) return;
     const [sPart, iPart] = key.split(":");
     const s = Number(sPart);
@@ -563,8 +600,9 @@ function IngredientsEditor({
   };
 
   return (
-    <div className="flex flex-col rounded-[18px] bg-card px-3.5 py-1.5">
-      <span className="eyebrow pt-2 pb-1 leading-4">Ingredients</span>
+    <div className="flex flex-col gap-2">
+      <span className="eyebrow leading-4">Ingredients</span>
+      <div className="flex flex-col rounded-[18px] bg-card px-3.5 py-1.5">
       {slots.map((slot, s) => {
         if (!slot.options.length) return null;
 
@@ -624,13 +662,21 @@ function IngredientsEditor({
                     onClick={() => setAmountFor(`${s}:0`)}
                     aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
                     className={clsx(
-                      "shrink-0 rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold",
-                      amount
-                        ? "bg-white text-secondary"
-                        : "border-[1.5px] border-dashed border-strong px-2 py-[1.5px] text-muted",
+                      "shrink-0 text-[13px] leading-[18px] font-semibold",
+                      amount ? "text-muted" : "text-faint sm:underline sm:decoration-dashed sm:underline-offset-2",
                     )}
                   >
-                    {amount || "+ amount"}
+                    {amount ? (
+                      amount
+                    ) : (
+                      <>
+                        <span className="hidden sm:inline">+ amount</span>
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-[13px] w-7 border-b border-dashed border-strong align-[-3px] sm:hidden"
+                        />
+                      </>
+                    )}
                   </button>
                 )}
                 <button
@@ -647,10 +693,9 @@ function IngredientsEditor({
                   <button
                     onClick={() => setTyping(`${s}:new`)}
                     aria-label={`Add a swap for ${food}`}
-                    className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[13px] leading-4 font-semibold text-muted hover:text-ink"
+                    className={clsx(PILL, "shrink-0 border-dashed border-strong px-[13px] py-[3px] font-semibold text-faint")}
                   >
-                    <ArrowLeftRight size={13} strokeWidth={2.4} />
-                    Swap
+                    +
                   </button>
                 )}
               </div>
@@ -661,18 +706,21 @@ function IngredientsEditor({
           </div>
         );
       })}
-      <div className="py-2">
-        {typing === "new" ? (
-          <PillInput initial="" onDone={commit} />
-        ) : (
-          <button
-            onClick={() => setTyping("new")}
-            className="flex items-center gap-1.5 py-1 text-[15px] leading-[18px] font-semibold"
-          >
-            <Plus size={14} strokeWidth={2.8} />
-            Add ingredient
-          </button>
-        )}
+      <div className="flex items-center gap-1.5 py-2">
+        <Plus size={14} strokeWidth={2.8} className="hidden shrink-0 text-faint sm:block" />
+        <input
+          value={newLine}
+          onChange={(e) => setNewLine(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            addIngredient(newLine);
+            setNewLine("");
+          }}
+          placeholder="Add ingredient"
+          className="w-full bg-transparent text-[15px] leading-[18px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-faint"
+        />
+      </div>
       </div>
     </div>
   );

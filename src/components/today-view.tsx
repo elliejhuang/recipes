@@ -36,7 +36,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const period = chosen ?? clockPeriod;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col sm:min-h-[calc(100dvh-2rem-8rem)]">
+    <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
       <div role="tablist" aria-label="Meal" className="flex justify-center gap-2">
         {MEAL_PERIODS.map(({ key, label }) => (
           <button
@@ -119,7 +119,7 @@ function tick() {
  */
 const SIZE = 330; // px, the whole dial
 const RING = 112; // px from the centre to each photo's centre
-const TRACK_PAD = 12; // px of track around the photos
+const TRACK_PAD = 12; // px of table around the photos
 const CENTRE_GAP = 16; // px between the photos and the middle
 const DRAG_THRESHOLD = 6; // px before a press counts as a spin
 // How quickly a flick coasts to a stop: Apple uses 0.998 for scrolling; a
@@ -265,7 +265,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     `translate(-50%, -50%) rotate(${angle}deg) translateY(${-RING}px) rotate(${-angle}deg)`;
 
   return (
-    <section aria-label={`${label} wheel`} className="my-auto flex justify-center py-8">
+    <section aria-label={`${label} wheel`} className="my-auto flex justify-center py-12">
       <div
         role="listbox"
         tabIndex={0}
@@ -319,19 +319,8 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
         className="relative cursor-grab touch-none select-none active:cursor-grabbing"
         style={{ width: SIZE, height: SIZE }}
       >
-        {/* The track the photos ride on. */}
-        <div
-          aria-hidden
-          className="absolute rounded-full border-[1.5px] border-rule bg-card"
-          style={{ inset: trackInset }}
-        />
-
-        {/* The marker: whatever rests under it is the choice. */}
-        <span
-          aria-hidden
-          className="absolute left-1/2 h-[10px] w-[4px] -translate-x-1/2 rounded-full bg-ink"
-          style={{ top: trackInset - 16 }}
-        />
+        {/* The table the photos sit on — just the shape, no outline. */}
+        <div aria-hidden className="absolute rounded-full bg-card" style={{ inset: trackInset }} />
 
         {recipes.map((recipe, i) => {
           const angle = i * step + rotation;
@@ -379,7 +368,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
         {/* The middle: the dish at the top, by name, and its calories. */}
         <Link
           href={`/recipes/${current.id}`}
-          className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-white px-4 text-center shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+          className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-white px-4 text-center"
           style={{ width: centre, height: centre }}
         >
           <span key={current.id} className="wheel-fade flex flex-col items-center gap-1">
