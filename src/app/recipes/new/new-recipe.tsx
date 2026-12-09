@@ -108,7 +108,7 @@ export function NewRecipe({
             onClick={(e) => e.stopPropagation()}
             className="flex w-full flex-col gap-2 rounded-t-[22px] bg-white px-3 pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.25)]"
           >
-            <p className="mb-1 text-center text-[15px] font-semibold">Import recipe</p>
+            <h2 className="mb-1 px-1 font-serif text-xl font-semibold">Import recipe</h2>
             <label
               htmlFor={SCAN_INPUT_ID}
               onClick={() => setImportOpen(false)}
