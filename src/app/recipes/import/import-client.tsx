@@ -336,7 +336,7 @@ function readingLabel(fraction: number) {
  * (not set up, unreachable, an image type it won't take), so the device
  * should read it instead; otherwise the error is the answer.
  */
-async function readPhoto(
+export async function readPhoto(
   image: File,
 ): Promise<{ recipe: ImportedRecipe } | { recipe?: undefined; fallback: boolean; error: string }> {
   const form = new FormData();
@@ -352,7 +352,7 @@ async function readPhoto(
   }
 }
 
-function toDraft(recipe: ImportedRecipe): EditorDraft {
+export function toDraft(recipe: ImportedRecipe): EditorDraft {
   return {
     title: recipe.title,
     imageUrl: recipe.imageUrl ?? null,
