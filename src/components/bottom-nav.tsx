@@ -4,10 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { clsx } from "clsx";
 
-const PAGES = [
-  { href: "/", label: "Today" },
-  { href: "/library", label: "Library" },
-] as const;
+const TODAY = "/";
 const NEW = "/recipes/new";
 
 const isActive = (href: string, pathname: string) =>
@@ -15,13 +12,16 @@ const isActive = (href: string, pathname: string) =>
 
 /**
  * A small floating bar: New on its own at the far left, in the warm stone
- * colour so it reads as an action rather than a place, then Today | Library.
- * It shows on those three screens only: a recipe has its own back button.
+ * colour so it reads as an action rather than a place, then Today. It shows
+ * on those two screens only: a recipe has its own back button. There's no
+ * separate Library stop — Today's wheel, one meal at a time, already covers
+ * every recipe.
  */
 export function BottomNav() {
   const pathname = usePathname();
   const onNew = isActive(NEW, pathname);
-  if (!onNew && !PAGES.some(({ href }) => isActive(href, pathname))) return null;
+  const onToday = isActive(TODAY, pathname);
+  if (!onNew && !onToday) return null;
 
   return (
     <nav
@@ -40,24 +40,16 @@ export function BottomNav() {
           New
         </Link>
         <span aria-hidden className="h-5 w-px rounded-full bg-black/10" />
-        <div className="flex w-[180px]">
-          {PAGES.map(({ href, label }) => {
-            const active = isActive(href, pathname);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={clsx(
-                  "flex-1 rounded-full py-2.5 text-center text-sm leading-[18px] transition-colors",
-                  active ? "bg-ink font-semibold text-white" : "font-semibold text-muted hover:text-ink",
-                )}
-              >
-                {label}
-              </Link>
-            );
-          })}
-        </div>
+        <Link
+          href={TODAY}
+          aria-current={onToday ? "page" : undefined}
+          className={clsx(
+            "rounded-full px-5 py-2.5 text-sm leading-[18px] transition-colors",
+            onToday ? "bg-ink font-semibold text-white" : "font-semibold text-muted hover:text-ink",
+          )}
+        >
+          Today
+        </Link>
       </div>
     </nav>
   );
