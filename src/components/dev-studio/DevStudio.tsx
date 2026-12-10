@@ -33,22 +33,23 @@ import "./dev-studio.css";
  * auto-reverts them, so the page doesn't accumulate stray live edits. See the
  * plan's Deferred / Open Questions section for the alternative.
  *
- * The note panel anchors under the element it describes and can be dragged by
- * its header to somewhere less in the way; that position persists. Under
- * "Adjust type" the font-family menu offers only the families the site already
+ * The note panel anchors under the element it describes. Scale and the
+ * element/type controls sit behind a single "Tweak" disclosure, collapsed by
+ * default — most notes are just a comment, and showing every control up
+ * front made the panel look like it was about type, not about the note.
+ * Under it, the font-family menu offers only the families the site already
  * loads, and writes the token (`var(--font-serif)`) rather than a resolved
  * stack, so a previewed change is the change that would be committed.
  */
 
 const STORAGE_KEY = "devstudio:annotations";
 /**
- * Below this width the note panel is docked by CSS, so the saved drag position
- * would place it somewhere it can no longer be. Kept in sync with the
- * max-width query in dev-studio.css.
+ * Below this width the note panel is docked full-width by CSS instead of
+ * anchored under the picked element. Kept in sync with the max-width query
+ * in dev-studio.css.
  */
 const DOCK_BELOW_PX = 640;
 
-const POPOVER_POS_KEY = "devstudio:popover-pos";
 const RESET_MS = 1500;
 const BAR_POS_KEY = "devstudio:barpos";
 
@@ -257,11 +258,6 @@ interface PropertyChange {
   after: string;
 }
 
-interface PopoverPos {
-  top: number;
-  left: number;
-}
-
 /** A rendered comment marker: the annotation's id/label plus the live rect of
  *  the element it currently resolves to, refreshed on scroll/resize. */
 interface MarkerPos {
@@ -319,37 +315,6 @@ function loadAnnotations(): Annotation[] {
 
 function saveAnnotations(list: Annotation[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-}
-
-/**
- * Where the panel was last dragged to. Persisted because "get this thing off
- * the header I'm working on" is a decision about the page being reviewed, not
- * about one element — re-dragging it after every reload would defeat the point.
- */
-function loadPopoverPos(): PopoverPos | null {
-  try {
-    const raw = localStorage.getItem(POPOVER_POS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return typeof parsed?.top === "number" && typeof parsed?.left === "number" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function savePopoverPos(pos: PopoverPos | null) {
-  if (pos) localStorage.setItem(POPOVER_POS_KEY, JSON.stringify(pos));
-  else localStorage.removeItem(POPOVER_POS_KEY);
-}
-
-/** Keep the whole panel on screen — a smaller window than last session, or a
- *  drag that overshoots, would otherwise strand the close button off-viewport. */
-function clampToViewport(top: number, left: number, el: HTMLElement): PopoverPos {
-  const margin = 8;
-  return {
-    top: Math.max(margin, Math.min(top, window.innerHeight - el.offsetHeight - margin)),
-    left: Math.max(margin, Math.min(left, window.innerWidth - el.offsetWidth - margin)),
-  };
 }
 
 function locatorKey(locator: Locator, page: string) {
@@ -578,9 +543,9 @@ export default function DevStudio() {
    *  the preview open at pick time is Phone — see the Annotation field this
    *  gets saved into for why. */
   const [applyAllSizes, setApplyAllSizes] = useState(true);
-  const [isTrayOpen, setTrayOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [copyStatus, setCopyStatus] = useState<"idle" | "failed">("idle");
   /**
    * Whether the current set of notes has been copied out. Separate from
    * copyStatus, which is the button's own label and resets itself after a
@@ -599,7 +564,6 @@ export default function DevStudio() {
    *  then defaults to the current page's tab if it has notes. */
   const [activeTrayTab, setActiveTrayTab] = useState<string | null>(null);
   const [frameScale, setFrameScale] = useState(1);
-  const [popoverPos, setPopoverPos] = useState<PopoverPos | null>(null);
   /** "C" toggles this on/off; see the keydown effect below. */
   const [showMarkers, setShowMarkers] = useState(false);
   const [markers, setMarkers] = useState<MarkerPos[]>([]);
@@ -769,8 +733,7 @@ export default function DevStudio() {
   const baseWidthRef = useRef(0);
   const copyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const notesWrapRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // Bumped on every iframe navigation, so effects that wire up listeners on
   // its contentDocument know to re-run against the fresh Document — the old
@@ -783,9 +746,6 @@ export default function DevStudio() {
 
   useEffect(() => {
     setAnnotations(loadAnnotations());
-    // On a narrow screen the panel is docked by CSS; a restored drag position
-    // from a desktop session would place it somewhere it can't be reached.
-    if (window.innerWidth > DOCK_BELOW_PX) setPopoverPos(loadPopoverPos());
   }, []);
 
   useEffect(
@@ -948,6 +908,25 @@ export default function DevStudio() {
     };
   }, [mode, pickElement, getRect, breakpoint, frameLoadTick]);
 
+  /**
+   * Crosshair over the page in Annotate — cursor is an inherited CSS
+   * property, so setting it on the document root reaches every plain
+   * element without touching the toolbar's own buttons, which already
+   * declare their own `cursor: pointer` and win over anything inherited.
+   * Applied to the breakpoint preview's iframe too, since it's a wholly
+   * separate document the outer root's style can't reach.
+   */
+  useEffect(() => {
+    if (mode !== "annotate") return;
+    const frameDoc = breakpoint ? iframeRef.current?.contentDocument : null;
+    document.documentElement.style.cursor = "crosshair";
+    if (frameDoc) frameDoc.documentElement.style.cursor = "crosshair";
+    return () => {
+      document.documentElement.style.cursor = "";
+      if (frameDoc) frameDoc.documentElement.style.cursor = "";
+    };
+  }, [mode, breakpoint, frameLoadTick]);
+
   useEffect(() => {
     if (!focusedEl) return;
     const update = () => setFocusedRect(getRect(focusedEl));
@@ -1010,6 +989,10 @@ export default function DevStudio() {
         handleCancel();
         return;
       }
+      if (notesOpen) {
+        setNotesOpen(false);
+        return;
+      }
       setModeSafely(mode === "view" ? "annotate" : "view");
     };
     window.addEventListener("keydown", onKey);
@@ -1030,6 +1013,28 @@ export default function DevStudio() {
         (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
       if (isTyping) return;
       setShowMarkers((v) => !v);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  /**
+   * Shift toggles the phone-width preview on/off, in any mode — a quicker
+   * reach than hunting down the icon mid-review. Guarded against typing the
+   * same way "C" is: without the activeElement check, every capital letter
+   * typed into a note (which presses Shift first) would flip the preview.
+   * `e.repeat` is extra insurance in case a held Shift ever re-fires here,
+   * though modifier keys don't normally auto-repeat.
+   */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Shift" || e.repeat) return;
+      const active = document.activeElement;
+      const isTyping =
+        active instanceof HTMLElement &&
+        (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
+      if (isTyping) return;
+      setBreakpoint((current) => (current === "phone" ? null : "phone"));
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -1181,57 +1186,6 @@ export default function DevStudio() {
     setRanges(nextRanges);
   };
 
-  // ---- Dragging the panel ------------------------------------------------
-  // The panel is anchored under the element it describes, which is exactly
-  // where it's most likely to cover the thing being looked at. Dragging by the
-  // header moves it; the position then sticks across picks and reloads, since
-  // "keep out of this corner" is a judgement about the page, not the element.
-  const handleDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
-    // The close button lives in the drag handle — let it stay a button.
-    if ((e.target as HTMLElement).closest("button")) return;
-    const el = popoverRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    dragRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  };
-
-  const handleDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    const el = popoverRef.current;
-    if (!drag || !el) return;
-    const next = clampToViewport(e.clientY - drag.dy, e.clientX - drag.dx, el);
-    setPopoverPos(next);
-    savePopoverPos(next);
-  };
-
-  const handleDragEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    e.currentTarget.releasePointerCapture(e.pointerId);
-  };
-
-  /** Double-click the header to give the panel back to the auto-anchoring. */
-  const handleResetPos = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    setPopoverPos(null);
-    savePopoverPos(null);
-  };
-
-  // A stored position outlives the window it was chosen in. Re-clamp once the
-  // panel has a measurable size so a narrower window can't hide the controls.
-  useLayoutEffect(() => {
-    const el = popoverRef.current;
-    if (!el || !popoverPos || dragRef.current) return;
-    if (window.innerWidth <= DOCK_BELOW_PX) return;
-    const clamped = clampToViewport(popoverPos.top, popoverPos.left, el);
-    if (clamped.top !== popoverPos.top || clamped.left !== popoverPos.left) {
-      setPopoverPos(clamped);
-      savePopoverPos(clamped);
-    }
-  }, [popoverPos, focusedEl, showType]);
-
   const handleCancel = useCallback(() => {
     if (focusedEl) revertUnsavedEdits(focusedEl, touchedProps);
     closeFocus();
@@ -1318,7 +1272,7 @@ export default function DevStudio() {
     const el = findElementForLocator(a.locator, a.page);
     if (!el) return;
     pickElement(el);
-    setTrayOpen(false);
+    setNotesOpen(false);
   };
 
   /**
@@ -1331,18 +1285,43 @@ export default function DevStudio() {
     setCopiedIds(new Set());
   }, [annotations]);
 
+  /** A click outside the button+dropdown closes it — the one case hover
+   *  doesn't cover: the dropdown forced open by a click (touch, no hover). */
+  useEffect(() => {
+    if (!notesOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (notesWrapRef.current && !notesWrapRef.current.contains(e.target as Node)) {
+        setNotesOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    return () => document.removeEventListener("mousedown", onPointerDown, true);
+  }, [notesOpen]);
+
   const handleCopyBrief = useCallback(async () => {
     if (copyTimeout.current) clearTimeout(copyTimeout.current);
     try {
       await navigator.clipboard.writeText(buildMarkdown(annotations));
-      setCopyStatus("copied");
+      setCopyStatus("idle");
       setCopiedOut(true);
       setCopiedIds(new Set(annotations.map((a) => a.id)));
     } catch {
       setCopyStatus("failed");
+      copyTimeout.current = setTimeout(() => setCopyStatus("idle"), RESET_MS);
     }
-    copyTimeout.current = setTimeout(() => setCopyStatus("idle"), RESET_MS);
   }, [annotations]);
+
+  /**
+   * The toolbar button does double duty: before a copy it copies the brief,
+   * after one (copiedOut) the same button clears every note instead.
+   * Forcing the dropdown open here, not just on hover, is what makes it
+   * reachable by click alone (touch, no hover).
+   */
+  const handleNotesButtonClick = () => {
+    setNotesOpen(true);
+    if (copiedOut) handleClearAll();
+    else void handleCopyBrief();
+  };
 
   const setModeSafely = (next: "view" | "annotate") => {
     if (next === mode) return;
@@ -1402,6 +1381,7 @@ export default function DevStudio() {
   const shownAnnotations =
     trayTab === "__all__" ? recencyAnnotations : recencyAnnotations.filter((a) => a.page === trayTab);
   const copiedNow = copiedOut ? copiedIds : new Set<string>();
+  const notesButtonLabel = copyStatus === "failed" ? "Couldn't copy" : copiedOut ? "Clear" : "Copy brief";
 
   // Dot at the element's top-left corner; label offset to the side and
   // clamped so it can't run off whichever edge the element is near.
@@ -1460,20 +1440,6 @@ export default function DevStudio() {
         className="devstudio__bar"
         style={{ translate: `${barOffset.x}px ${barOffset.y}px` }}
       >
-        <div className="devstudio__bar-row devstudio__bar-row--bp">
-          <button
-            type="button"
-            className={`devstudio__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
-            aria-pressed={breakpoint === "phone"}
-            onClick={() => setBreakpoint((current) => (current === "phone" ? null : "phone"))}
-            title="Preview at phone width (390×844)"
-          >
-            Phone view
-          </button>
-        </div>
-
-        <span className="devstudio__bar-divider devstudio__bar-divider--h" aria-hidden="true" />
-
         <div className="devstudio__bar-row devstudio__bar-row--main">
           {/* The grip. Dragging is on a handle rather than the whole bar because
               every other thing in here is a control — a drag started on a
@@ -1494,6 +1460,26 @@ export default function DevStudio() {
               <circle cx="10" cy="12" r="1.35" fill="currentColor" />
             </svg>
           </button>
+
+          {/* Icon-only now, sitting alongside View/Annotate/Copy brief rather
+              than on a row of its own above them — a single on/off toggle
+              reads fine as just the glyph, where Phone/Narrow/Wide as a
+              three-way switcher needed the label. */}
+          <button
+            type="button"
+            className={`devstudio__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
+            aria-pressed={breakpoint === "phone"}
+            onClick={() => setBreakpoint((current) => (current === "phone" ? null : "phone"))}
+            title="Preview at phone width (390×844)"
+            aria-label="Toggle phone-width preview"
+          >
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="4" y="1" width="8" height="14" rx="2" stroke="currentColor" strokeWidth="1.3" />
+              <circle cx="8" cy="12.3" r="0.7" fill="currentColor" />
+            </svg>
+          </button>
+
+          <span className="devstudio__bar-divider" aria-hidden="true" />
 
           <div className="devstudio__modes" ref={modesGroupRef} role="group" aria-label="Studio mode">
             {modeIndicator && (
@@ -1523,22 +1509,136 @@ export default function DevStudio() {
 
           <span className="devstudio__bar-divider" aria-hidden="true" />
 
-          <button
-            type="button"
-            className="devstudio__notes-btn"
-            onClick={() => {
-              void handleCopyBrief();
-              setTrayOpen(true);
-            }}
-            aria-label={`Copy brief and show ${annotations.length} saved notes`}
+          {/* Hovering shows every saved note in a dropup above the button — it
+              stays open while the pointer is anywhere on the button or the
+              dropdown itself, since both live inside this one wrapper (a
+              descendant keeps counting as "still inside" for mouseenter/
+              mouseleave even though the dropdown is positioned outside the
+              wrapper's own box). Clicking always forces it open too, which is
+              what makes it reachable without a mouse. The button does double
+              duty: before a copy it reads "Copy brief" and copies everything
+              on click; after one it reads "Clear" and the same click empties
+              the list instead. */}
+          <div
+            className="devstudio__notes-wrap"
+            ref={notesWrapRef}
+            onMouseEnter={() => setNotesOpen(true)}
+            onMouseLeave={() => setNotesOpen(false)}
           >
-            Copy brief
-            {annotations.length > 0 && (
-              <span className="devstudio__badge" aria-hidden="true">
-                {annotations.length}
-              </span>
+            <button
+              type="button"
+              className="devstudio__notes-btn"
+              onClick={handleNotesButtonClick}
+              aria-label={
+                copiedOut
+                  ? `Clear ${annotations.length} saved notes`
+                  : `Copy brief of ${annotations.length} saved notes`
+              }
+            >
+              {notesButtonLabel}
+              {annotations.length > 0 && (
+                <span className="devstudio__badge" aria-hidden="true">
+                  {annotations.length}
+                </span>
+              )}
+            </button>
+
+            {notesOpen && (
+              <div className="devstudio__notes-dropdown">
+                {/* A phone-only note shown while looking at Web would read as a
+                    general instruction it isn't — the same reason the export
+                    carries a Scope line, applied here so the list itself can't
+                    mislead. */}
+                {hiddenElsewhereCount > 0 && (
+                  <p className="devstudio__tray-hint">
+                    Showing {activeFrame ? activeFrame.label : "Web"} — {hiddenElsewhereCount} more saved
+                    for other sizes.
+                  </p>
+                )}
+                {/* One tab per page with a visible note, most-recently-active
+                    first, plus a trailing "All" tab across every page in
+                    recency order. Hidden entirely when there's only one page's
+                    worth of notes — a single tab isn't a choice. */}
+                {sortedPages.length > 1 && (
+                  <div className="devstudio__tray-tabs" role="tablist" aria-label="Notes by page">
+                    {sortedPages.map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        role="tab"
+                        aria-selected={trayTab === page}
+                        className={`devstudio__tray-tab${trayTab === page ? " is-active" : ""}`}
+                        onClick={() => setActiveTrayTab(page)}
+                        title={page}
+                      >
+                        {page.replace(/^\//, "").replace(/\/$/, "") || "/"}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={trayTab === "__all__"}
+                      className={`devstudio__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
+                      onClick={() => setActiveTrayTab("__all__")}
+                    >
+                      All
+                    </button>
+                  </div>
+                )}
+                <div className="devstudio__tray-list">
+                  {annotations.length === 0 ? (
+                    <p className="devstudio__tray-empty">
+                      No notes yet — switch to Annotate and click something.
+                    </p>
+                  ) : shownAnnotations.length === 0 ? (
+                    <p className="devstudio__tray-empty">
+                      Nothing for {activeFrame ? activeFrame.label : "Web"} yet.
+                    </p>
+                  ) : (
+                    shownAnnotations.map((a) => {
+                      const canReopen = a.page === window.location.pathname;
+                      const isCopied = copiedNow.has(a.id);
+                      return (
+                        <div
+                          className={`devstudio__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
+                          key={a.id}
+                          onClick={canReopen ? () => handleReopenFromTray(a) : undefined}
+                          title={canReopen ? "Click to reopen this element's notes" : undefined}
+                        >
+                          <button
+                            type="button"
+                            className="devstudio__tray-item-delete"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(a.id);
+                            }}
+                            aria-label="Delete annotation"
+                          >
+                            ×
+                          </button>
+                          {/* Just the part Ellie typed — no locator, no Scope
+                              line, no property-change list. Those stay in the
+                              exported brief (buildMarkdown) and the popover's
+                              own history; this list is for a quick, human read
+                              of the notes. */}
+                          <div className="devstudio__tray-item-comment">
+                            {a.comment ||
+                              (a.tagChange ? (
+                                <em>
+                                  element → &lt;{a.tagChange.to}&gt;
+                                </em>
+                              ) : (
+                                <em>type change only</em>
+                              ))}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
             )}
-          </button>
+          </div>
         </div>
       </div>
 
@@ -1617,40 +1717,19 @@ export default function DevStudio() {
             }}
           />
           <div
-            ref={popoverRef}
             className="devstudio__popover"
             style={
               window.innerWidth <= DOCK_BELOW_PX
                 ? undefined
-                : (popoverPos ?? {
+                : {
                     top: Math.min(focusedRect.bottom + 8, window.innerHeight - 380),
                     left: Math.min(
                       Math.max(focusedRect.left, 8),
                       window.innerWidth - 316,
                     ),
-                  })
+                  }
             }
           >
-            <div
-              className="devstudio__popover-head"
-              onPointerDown={handleDragStart}
-              onPointerMove={handleDragMove}
-              onPointerUp={handleDragEnd}
-              onPointerCancel={handleDragEnd}
-              onDoubleClick={handleResetPos}
-              title="Drag to move · double-click to snap back"
-            >
-              {/* The pick-time locator, so the header keeps naming the element
-                  in the source even after it's been re-cast on screen. */}
-              <code>
-                {describeLocator(pickedLocatorRef.current ?? buildLocator(focusedEl))}
-                {tagChanged && <> → &lt;{tagOf(focusedEl)}&gt;</>}
-              </code>
-              <button type="button" onClick={handleCancel} aria-label="Close">
-                ×
-              </button>
-            </div>
-
             {existingNotes.length > 0 && (
               <ul className="devstudio__existing">
                 {existingNotes.map((note) => (
@@ -1719,119 +1798,127 @@ export default function DevStudio() {
               Save note
             </button>
 
-            {/* Outside the type block and ungated: the elements whose size is
-                usually wrong are photos and figures, which have no text of
-                their own and so never see the sliders. */}
-            <div className="devstudio__scale">
-              <span className="devstudio__scale-label">scale</span>
-              <div className="devstudio__scale-steps">
-                {SCALE_STEPS.map((step) => (
-                  <button
-                    key={step}
-                    type="button"
-                    className={step === scale ? "is-on" : undefined}
-                    aria-pressed={step === scale}
-                    onClick={() => handleScaleChange(step)}
-                  >
-                    {step}x
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {hasOwnText(focusedEl) &&
-              (showType ? (
-                <div className="devstudio__sliders">
-                  {/* Coarsest change on the panel, so it sits at the top: every
-                      number below is a consequence of which tag this is. */}
-                  <div className="devstudio__font-row">
-                    <label htmlFor="devstudio-element">
-                      <span>element</span>
-                    </label>
-                    <select
-                      id="devstudio-element"
-                      value={elementTag}
-                      onChange={(e) => handleElementChange(e.target.value)}
-                    >
-                      {/* The source tag stays in the list and stays selectable,
-                          so switching back is the same gesture as switching
-                          away rather than a hunt for an undo. */}
-                      {(ELEMENT_TAGS.includes(originalTagRef.current)
-                        ? ELEMENT_TAGS
-                        : [originalTagRef.current, ...ELEMENT_TAGS]
-                      ).map((tag) => (
-                        <option key={tag} value={tag}>
-                          &lt;{tag}&gt;
-                          {tag === originalTagRef.current ? " — in the source" : ""}
-                        </option>
-                      ))}
-                    </select>
+            {/* Scale and the element/type controls both hide behind this one
+                toggle — most notes are just a comment, and showing every
+                control up front made the panel look like it was about type. */}
+            {showType ? (
+              <div className="devstudio__sliders">
+                {/* Ungated by hasOwnText: the elements whose size is usually
+                    wrong are photos and figures, which have no text of their
+                    own and so never see the controls below this. */}
+                <div className="devstudio__scale">
+                  <span className="devstudio__scale-label">scale</span>
+                  <div className="devstudio__scale-steps">
+                    {SCALE_STEPS.map((step) => (
+                      <button
+                        key={step}
+                        type="button"
+                        className={step === scale ? "is-on" : undefined}
+                        aria-pressed={step === scale}
+                        onClick={() => handleScaleChange(step)}
+                      >
+                        {step}x
+                      </button>
+                    ))}
                   </div>
-
-                  {/* Swapping the family resets what every number under it looks
-                      like, so it wants deciding before the sliders too. */}
-                  <div className="devstudio__font-row">
-                    <label htmlFor="devstudio-font">
-                      <span>{PROP_LABEL.fontFamily}</span>
-                    </label>
-                    <select
-                      id="devstudio-font"
-                      value={fontToken}
-                      onChange={(e) => handleFontChange(e.target.value)}
-                    >
-                      <option value="">
-                        Unchanged — {baselineRef.current.fontFamily ?? "inherit"}
-                      </option>
-                      <optgroup label="On the site">
-                        {FONT_OPTIONS.map((opt) => (
-                          <option key={opt.token} value={`var(${opt.token})`}>
-                            {opt.label} ({opt.note})
-                          </option>
-                        ))}
-                      </optgroup>
-                      {/* Separated because picking one of these is a proposal,
-                          not an edit — nothing in the site can reference them
-                          until they're installed for real. */}
-                      <optgroup label="Try out — not installed on the site">
-                        {TRYOUT_FONTS.map((opt) => (
-                          <option key={opt.family} value={tryoutStack(opt.family)}>
-                            {opt.label} (variable)
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
-                  </div>
-
-                  {STYLE_PROPERTIES.map((prop) => {
-                    const value = values[prop] ?? 0;
-                    const range = ranges[prop] ?? { min: 0, max: 100, step: 1 };
-                    return (
-                      <div className="devstudio__slider-row" key={prop}>
-                        <label>
-                          <span>{PROP_LABEL[prop]}</span>
-                          <span>{formatValue(prop, value)}</span>
-                        </label>
-                        <input
-                          type="range"
-                          min={range.min}
-                          max={range.max}
-                          step={range.step}
-                          value={value}
-                          onChange={(e) => handleSliderChange(prop, parseFloat(e.target.value))}
-                        />
-                      </div>
-                    );
-                  })}
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className="devstudio__disclose"
-                  onClick={() => setShowType(true)}
-                >
-                  Adjust element &amp; type
-                </button>
-              ))}
+
+                {hasOwnText(focusedEl) && (
+                  <>
+                    {/* Coarsest change on the panel, so it sits at the top:
+                        every number below is a consequence of which tag this
+                        is. */}
+                    <div className="devstudio__font-row">
+                      <label htmlFor="devstudio-element">
+                        <span>element</span>
+                      </label>
+                      <select
+                        id="devstudio-element"
+                        value={elementTag}
+                        onChange={(e) => handleElementChange(e.target.value)}
+                      >
+                        {/* The source tag stays in the list and stays
+                            selectable, so switching back is the same gesture
+                            as switching away rather than a hunt for an undo. */}
+                        {(ELEMENT_TAGS.includes(originalTagRef.current)
+                          ? ELEMENT_TAGS
+                          : [originalTagRef.current, ...ELEMENT_TAGS]
+                        ).map((tag) => (
+                          <option key={tag} value={tag}>
+                            &lt;{tag}&gt;
+                            {tag === originalTagRef.current ? " — in the source" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Swapping the family resets what every number under it
+                        looks like, so it wants deciding before the sliders
+                        too. */}
+                    <div className="devstudio__font-row">
+                      <label htmlFor="devstudio-font">
+                        <span>{PROP_LABEL.fontFamily}</span>
+                      </label>
+                      <select
+                        id="devstudio-font"
+                        value={fontToken}
+                        onChange={(e) => handleFontChange(e.target.value)}
+                      >
+                        <option value="">
+                          Unchanged — {baselineRef.current.fontFamily ?? "inherit"}
+                        </option>
+                        <optgroup label="On the site">
+                          {FONT_OPTIONS.map((opt) => (
+                            <option key={opt.token} value={`var(${opt.token})`}>
+                              {opt.label} ({opt.note})
+                            </option>
+                          ))}
+                        </optgroup>
+                        {/* Separated because picking one of these is a
+                            proposal, not an edit — nothing in the site can
+                            reference them until they're installed for real. */}
+                        <optgroup label="Try out — not installed on the site">
+                          {TRYOUT_FONTS.map((opt) => (
+                            <option key={opt.family} value={tryoutStack(opt.family)}>
+                              {opt.label} (variable)
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    {STYLE_PROPERTIES.map((prop) => {
+                      const value = values[prop] ?? 0;
+                      const range = ranges[prop] ?? { min: 0, max: 100, step: 1 };
+                      return (
+                        <div className="devstudio__slider-row" key={prop}>
+                          <label>
+                            <span>{PROP_LABEL[prop]}</span>
+                            <span>{formatValue(prop, value)}</span>
+                          </label>
+                          <input
+                            type="range"
+                            min={range.min}
+                            max={range.max}
+                            step={range.step}
+                            value={value}
+                            onChange={(e) => handleSliderChange(prop, parseFloat(e.target.value))}
+                          />
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="devstudio__disclose"
+                onClick={() => setShowType(true)}
+              >
+                Tweak
+              </button>
+            )}
           </div>
         </>
       )}
@@ -1887,145 +1974,6 @@ export default function DevStudio() {
         </div>
       )}
 
-      {/* ---- Notes tray -------------------------------------------------- */}
-      {/* The tray travels with the bar. It is a sibling, not a child, so it
-          cannot inherit the transform and is given the same offset directly. */}
-      {isTrayOpen && (
-        <div
-          className="devstudio__tray"
-          style={{ translate: `${barOffset.x}px ${barOffset.y}px` }}
-        >
-          <div className="devstudio__tray-header">
-            <h2>Studio notes</h2>
-            <button type="button" onClick={() => setTrayOpen(false)} aria-label="Close">
-              ×
-            </button>
-          </div>
-          {/* A phone-only note shown while looking at Web would read as a
-              general instruction it isn't — the same reason the export
-              carries a Scope line, applied here so the list itself can't
-              mislead. Everything still exists; this just isn't the moment
-              it's relevant, same as it wouldn't show a Wide-only note while
-              Phone is open either. */}
-          {hiddenElsewhereCount > 0 && (
-            <p className="devstudio__tray-hint">
-              Showing {activeFrame ? activeFrame.label : "Web"} — {hiddenElsewhereCount} more saved for
-              other sizes.
-            </p>
-          )}
-          {/* One tab per page with a visible note, most-recently-active
-              first, plus a trailing "All" tab across every page in recency
-              order. Hidden entirely when there's only one page's worth of
-              notes — a single tab isn't a choice. */}
-          {sortedPages.length > 1 && (
-            <div className="devstudio__tray-tabs" role="tablist" aria-label="Notes by page">
-              {sortedPages.map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  role="tab"
-                  aria-selected={trayTab === page}
-                  className={`devstudio__tray-tab${trayTab === page ? " is-active" : ""}`}
-                  onClick={() => setActiveTrayTab(page)}
-                  title={page}
-                >
-                  {page.replace(/^\//, "").replace(/\/$/, "") || "/"}
-                </button>
-              ))}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={trayTab === "__all__"}
-                className={`devstudio__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
-                onClick={() => setActiveTrayTab("__all__")}
-              >
-                All
-              </button>
-            </div>
-          )}
-          <div className="devstudio__tray-list">
-            {annotations.length === 0 ? (
-              <p className="devstudio__tray-empty">
-                No notes yet — switch to Annotate and click something.
-              </p>
-            ) : shownAnnotations.length === 0 ? (
-              <p className="devstudio__tray-empty">
-                Nothing for {activeFrame ? activeFrame.label : "Web"} yet.
-              </p>
-            ) : (
-              shownAnnotations.map((a) => {
-                const canReopen = a.page === window.location.pathname;
-                const isCopied = copiedNow.has(a.id);
-                return (
-                  <div
-                    className={`devstudio__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
-                    key={a.id}
-                    onClick={canReopen ? () => handleReopenFromTray(a) : undefined}
-                    title={canReopen ? "Click to reopen this element's notes" : undefined}
-                  >
-                    <button
-                      type="button"
-                      className="devstudio__tray-item-delete"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(a.id);
-                      }}
-                      aria-label="Delete annotation"
-                    >
-                      ×
-                    </button>
-                    {/* Just the part Ellie typed — no locator, no Scope line,
-                        no property-change list. Those stay in the exported
-                        brief (buildMarkdown) and the popover's own history;
-                        this list is for a quick, human read of the notes. */}
-                    <div className="devstudio__tray-item-comment">
-                      {a.comment ||
-                        (a.tagChange ? (
-                          <em>
-                            element → &lt;{a.tagChange.to}&gt;
-                          </em>
-                        ) : (
-                          <em>type change only</em>
-                        ))}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-          <div className="devstudio__tray-footer">
-            <button
-              type="button"
-              className="devstudio__copy"
-              disabled={annotations.length === 0}
-              onClick={handleCopyBrief}
-            >
-              {copyStatus === "copied"
-                ? "Copied!"
-                : copyStatus === "failed"
-                  ? "Couldn't copy"
-                  : "Copy brief"}
-            </button>
-            {/* Gated behind a successful copy. Clearing is the one destructive
-                thing in here and there is no undo, so the button stays inert
-                until the notes are demonstrably somewhere else. Copying again
-                re-arms it; the status resets on its own, which re-locks it. */}
-            <button
-              type="button"
-              className="devstudio__clear"
-              disabled={annotations.length === 0 || !copiedOut}
-              title={
-                copiedOut
-                  ? "Delete all notes"
-                  : "Copy the brief first — clearing cannot be undone"
-              }
-              onClick={handleClearAll}
-            >
-              Clear all
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

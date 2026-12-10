@@ -65,25 +65,13 @@
   gap: 6px;
 }
 
-.devstudio__bar-row--bp {
-  justify-content: center;
-}
-
-/* A thin seam between the two switches and Notes, so the merged pad still
-   reads as three distinct controls rather than one undifferentiated row. */
+/* A thin seam between the phone toggle, the mode switch, and Copy brief/
+   Clear, so the merged pad still reads as distinct controls rather than one
+   undifferentiated row. */
 .devstudio__bar-divider {
   width: 1px;
   height: 22px;
   flex-shrink: 0;
-  background: rgba(0, 0, 0, 0.09);
-}
-
-/* Horizontal counterpart, seaming the Phone/Narrow/Wide row from the row
-   underneath it instead of two controls side by side. */
-.devstudio__bar-divider--h {
-  width: auto;
-  height: 1px;
-  margin: 0 4px;
   background: rgba(0, 0, 0, 0.09);
 }
 
@@ -134,19 +122,28 @@
 
 /* A single on/off toggle, not a segmented control — no sliding indicator,
    just a background swap between its deactivated (neutral) and active
-   (blue, the same accent used for the highlight box and markers) states. */
+   (blue, the same accent used for the highlight box and markers) states.
+   Icon-only and square now that it sits in the main row next to View/
+   Annotate/Copy brief rather than on a row of its own. */
 .devstudio__phone-toggle {
-  padding: 6px 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: none;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.06);
   color: #52525b;
-  font: inherit;
-  font-weight: 600;
   cursor: pointer;
   transition:
     background 150ms ease-out,
     color 150ms ease-out;
+}
+
+.devstudio__phone-toggle svg {
+  width: 16px;
+  height: 16px;
 }
 
 .devstudio__phone-toggle:hover {
@@ -313,6 +310,40 @@
   line-height: 1;
 }
 
+/* Wraps the Copy brief/Clear button and its dropdown so hovering across the
+   gap between them (the dropdown sits above, not touching) never triggers a
+   mouseleave — both live inside this one relatively-positioned box, and
+   mouseenter/mouseleave only fire once the pointer leaves the whole subtree. */
+.devstudio__notes-wrap {
+  position: relative;
+  display: flex;
+}
+
+/* A dropup, not a side panel: anchored directly above the button it belongs
+   to, so it travels with the toolbar when the bar is dragged instead of
+   needing its own offset to track it. */
+.devstudio__notes-dropdown {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: 320px;
+  max-height: 60vh;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 14px;
+  /* Same shadow as .devstudio__bar — the dropdown reads as part of the same
+     glass pad rather than a heavier, separate layer floating above it. */
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  /* No header to give the first row breathing room against the rounded top
+     corners now that there's no close button. */
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: devstudio-popover-in 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 2;
+}
+
 /* ---- Breakpoint preview ------------------------------------------------ */
 .devstudio__frame-backdrop {
   position: fixed;
@@ -422,27 +453,6 @@
   }
 }
 
-/* Also the drag handle. touch-action:none is what lets a pointer drag work on
-   a trackpad/touchscreen without the browser claiming the gesture for a scroll.
-   The negative margins pull the grab area out to the panel's own edges, so the
-   whole top strip is draggable rather than just the text inside the padding. */
-.devstudio__popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: -14px -14px 8px;
-  padding: 10px 14px 8px;
-  border-bottom: 1px solid #f0f0f0;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-
-.devstudio__popover-head:active {
-  cursor: grabbing;
-}
-
 .devstudio__font-row {
   margin-bottom: 10px;
 }
@@ -470,28 +480,6 @@
 .devstudio__font-row select:focus-visible {
   outline: 2px solid #0099ff;
   outline-offset: 1px;
-}
-
-.devstudio__popover-head code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  color: #6b7280;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.devstudio__popover-head button {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.06);
-  color: #52525b;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
 }
 
 /* Notes already on this element. They are listed rather than loaded into the
@@ -543,8 +531,8 @@
   color: #fff;
 }
 
-/* Collapsed until asked for. Four sliders open by default made the panel about
-   a note look like a panel about type. */
+/* Collapsed until asked for. Scale and the element/type controls open by
+   default made the panel about a note look like a panel about type. */
 .devstudio__disclose {
   width: 100%;
   margin-top: 8px;
@@ -656,16 +644,15 @@
    like 0.43 that nobody would write into a stylesheet. Five steps produce five
    readable instructions.
 
-   Sits above the type block and outside its "Adjust type" disclosure: a
-   figure or photo has no text of its own, so it never sees that block, and
-   it's exactly the kind of element whose size is usually in question. */
+   Sits inside the same "Tweak" disclosure as the element/type controls, but
+   first and ungated by hasOwnText: a figure or photo has no text of its own,
+   so it never sees the controls below this, and it's exactly the kind of
+   element whose size is usually in question. */
 .devstudio__scale {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #e4e4e7;
+  margin-bottom: 10px;
 }
 
 .devstudio__scale-label {
@@ -708,39 +695,6 @@
   outline-offset: 1px;
 }
 
-
-/* A floating panel, not a full-height rail. Anchored to the viewport edges it
-   ran straight over the bottom toolbar, so opening the notes hid the very
-   buttons you needed to close them again — including the one that opened the
-   tray in the first place. It now stops 84px short of the bottom, which clears
-   the 48px toolbar and its 20px offset with room to spare. */
-.devstudio__tray {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  bottom: 84px;
-  width: 320px;
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.devstudio__tray-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 16px;
-  border-bottom: 1px solid #eee;
-}
-
-.devstudio__tray-header h2 {
-  font-size: 14px;
-  margin: 0;
-}
 
 /* Explains why the list below might look shorter than the total count on the
    Notes button — without this a scoped note quietly missing from the list
@@ -879,63 +833,15 @@
   text-align: center;
 }
 
-.devstudio__tray-footer {
-  display: flex;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid #eee;
-}
-
-.devstudio__tray-footer button {
-  flex: 1;
-  padding: 8px 10px;
-  border-radius: 6px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.devstudio__copy {
-  background: #1a1a1a;
-  color: #fff;
-  border: none;
-}
-
-.devstudio__clear {
-  background: #fff;
-  color: #e63959;
-  border: 1px solid #e63959;
-}
-
-/* Design/Portfolio's own stylesheet never actually styled its disabled Clear
-   state — copied from chi-delta-website's independent fix rather than
-   propagating that gap here too. */
-.devstudio__clear:disabled {
-  color: #e6395980;
-  border-color: #e6395980;
-  cursor: not-allowed;
-}
-
 /* ─── Actually on a phone ──────────────────────────────────────────────────
  *
  * Added for Recipe Box, which is used on a phone in a way the portfolio isn't.
  * Everything below only applies to genuinely small viewports.
  */
 @media (max-width: 640px) {
-  /* The breakpoint switcher simulates phone width from a desktop. On a phone
-     it's both redundant and sitting on top of the app's own header. It's now
-     a row inside the same merged pad rather than its own bar, so hide just
-     that row (and the seam under it) instead of a whole second element. */
-  .devstudio__bar-row--bp,
-  .devstudio__bar-divider--h {
-    display: none;
-  }
-
   /* Full width along the bottom, clear of the home indicator, rather than a
      pill pinned into the right corner where a thumb can't comfortably reach
-     all three modes. The pad is a column (bp row stacked over the main row)
-     on desktop; with the bp row hidden here, center the one remaining row
-     both ways. */
+     every control. */
   .devstudio__bar {
     right: 8px;
     left: 8px;
@@ -974,20 +880,17 @@
     overflow-y: auto;
   }
 
-  /* Dragging the panel by its header is a desktop affordance; docked, the drag
-     only fights the scroll. */
-  .devstudio__popover-head {
-    cursor: default;
-  }
-
-  /* The notes tray is a side drawer on a desktop. On a phone it should cover
-     the screen rather than sit half over the app's own header. */
-  .devstudio__tray {
-    inset: 0 !important;
-    width: auto !important;
-    max-width: none !important;
-    border-radius: 0 !important;
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  /* Hover doesn't exist on a touch screen, so the dropup is reached by tap
+     instead (see handleNotesButtonClick) — dock it edge to edge above the
+     bar rather than the narrow 320px dropdown, which would run off a phone
+     screen pinned to the button's own right edge. */
+  .devstudio__notes-dropdown {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    max-height: 60vh;
   }
 }
