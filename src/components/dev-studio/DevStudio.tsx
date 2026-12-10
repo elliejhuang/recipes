@@ -264,6 +264,9 @@ interface MarkerPos {
   id: string;
   text: string;
   rect: Rect;
+  /** A drawn rectangle rather than a found element — drawn as an outline,
+   *  not just a dot. */
+  isRegion?: boolean;
 }
 
 interface Locator {
@@ -272,10 +275,20 @@ interface Locator {
   textExcerpt: string;
 }
 
+/** A hand-drawn rectangle with no backing element — document-absolute
+ *  coordinates (viewport position plus scroll at draw time), so it can be
+ *  placed back on the page after a reload or a scroll without "finding"
+ *  anything. */
+type Region = { x: number; y: number; width: number; height: number };
+
 interface Annotation {
   id: string;
   page: string;
   locator: Locator;
+  /** Set when this note was drawn freehand rather than picked off a real
+   *  element — locator is then just the `{tag: "region", ...}` sentinel, and
+   *  this is the actual position. */
+  region?: Region;
   comment: string;
   changes: PropertyChange[];
   /** Set only when the element was re-cast as a different tag. */
@@ -505,8 +518,13 @@ function buildMarkdown(annotations: Annotation[]): string {
   groupByPage(annotations).forEach((list, page) => {
     lines.push(`## ${page}`);
     list.forEach((a) => {
-      const excerptPart = a.locator.textExcerpt ? ` ("${a.locator.textExcerpt}")` : "";
-      lines.push(`- **${describeLocator(a.locator)}**${excerptPart}`);
+      if (a.region) {
+        const { width, height } = a.region;
+        lines.push(`- **drawn area** (${Math.round(width)}×${Math.round(height)})`);
+      } else {
+        const excerptPart = a.locator.textExcerpt ? ` ("${a.locator.textExcerpt}")` : "";
+        lines.push(`- **${describeLocator(a.locator)}**${excerptPart}`);
+      }
       const scope = describeScope(a);
       if (scope) lines.push(`  Scope: ${scope}`);
       if (a.comment) lines.push(`  Comment: ${a.comment}`);
@@ -530,6 +548,11 @@ export default function DevStudio() {
   const [hoverRect, setHoverRect] = useState<Rect | null>(null);
   const [focusedEl, setFocusedEl] = useState<HTMLElement | null>(null);
   const [focusedRect, setFocusedRect] = useState<Rect | null>(null);
+  /** A freehand-drawn rectangle, picked instead of an element — mutually
+   *  exclusive with focusedEl; see pickRegion. */
+  const [focusedRegion, setFocusedRegion] = useState<Region | null>(null);
+  /** Live preview while a drag is in progress — cleared the moment it ends. */
+  const [drawRect, setDrawRect] = useState<Rect | null>(null);
   const [touchedProps, setTouchedProps] = useState<Set<TypeProperty>>(new Set());
   const [values, setValues] = useState<Partial<Record<StyleProperty, number>>>({});
   const [ranges, setRanges] = useState<Partial<Record<StyleProperty, Range>>>({});
@@ -731,6 +754,17 @@ export default function DevStudio() {
    * lands back where it started instead of compounding to 1x of a shrunken box.
    */
   const baseWidthRef = useRef(0);
+  /** Tracks a mousedown-to-mouseup gesture in Annotate mode: still null until
+   *  a button goes down over the page; `isDragging` flips true once the
+   *  pointer clears DRAG_THRESHOLD, at which point it's a drawn rectangle
+   *  instead of a plain element click. */
+  const dragStateRef = useRef<{ doc: Document; startX: number; startY: number; isDragging: boolean } | null>(
+    null
+  );
+  /** Set for exactly the "click" event that follows a finished drag, so that
+   *  event (which always fires right after mouseup) doesn't also pick
+   *  whatever element happens to be under the pointer. */
+  const justDrewRegionRef = useRef(false);
   const copyTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const notesWrapRef = useRef<HTMLDivElement>(null);
@@ -742,7 +776,9 @@ export default function DevStudio() {
   /** Elements matched for the current marker pass. Held in a ref rather than
    *  state because scroll/resize only needs fresh rects off these, not a
    *  fresh DOM search every frame. */
-  const markerTargetsRef = useRef<{ id: string; text: string; el: HTMLElement }[]>([]);
+  const markerTargetsRef = useRef<
+    ({ id: string; text: string } & ({ el: HTMLElement } | { region: Region }))[]
+  >([]);
 
   useEffect(() => {
     setAnnotations(loadAnnotations());
@@ -796,6 +832,19 @@ export default function DevStudio() {
     [frameScale]
   );
 
+  /** Same transform as getRect, for a raw point instead of an element — used
+   *  while drawing a rectangle, where there's no element to ask for a rect. */
+  const toOuterPoint = useCallback(
+    (doc: Document, x: number, y: number): { x: number; y: number } => {
+      if (doc === document) return { x, y };
+      const frame = iframeRef.current;
+      if (!frame) return { x, y };
+      const outer = frame.getBoundingClientRect();
+      return { x: outer.left + x * frameScale, y: outer.top + y * frameScale };
+    },
+    [frameScale]
+  );
+
   /** Undo both the inline style edits and any tag swap, in that order. */
   const revertUnsavedEdits = useCallback((el: HTMLElement, touched: Set<TypeProperty>) => {
     touched.forEach((prop) => {
@@ -808,6 +857,7 @@ export default function DevStudio() {
 
   const closeFocus = useCallback(() => {
     setFocusedEl(null);
+    setFocusedRegion(null);
     setFocusedRect(null);
     setTouchedProps(new Set());
     setValues({});
@@ -860,6 +910,7 @@ export default function DevStudio() {
       // all the same web layout at different widths, so those default to
       // applying everywhere.
       setApplyAllSizes(breakpoint !== "phone");
+      setFocusedRegion(null);
       setFocusedEl(el);
       setFocusedRect(getRect(el));
       setHoverRect(null);
@@ -867,10 +918,70 @@ export default function DevStudio() {
     [focusedEl, touchedProps, revertUnsavedEdits, getRect, breakpoint]
   );
 
+  /**
+   * The drag-to-draw counterpart of pickElement — opens the same popover, but
+   * with no element behind it: no sliders, no tag swap, no merging into an
+   * existing note. `rect` is already in the outer page's coordinates (see
+   * toOuterPoint); it's turned into document-absolute ones here so the
+   * region survives a scroll or a reload.
+   */
+  const pickRegion = useCallback(
+    (rect: Rect) => {
+      if (focusedEl) revertUnsavedEdits(focusedEl, touchedProps);
+      pickedLocatorRef.current = null;
+      originalTagRef.current = "";
+      setTouchedProps(new Set());
+      setComment("");
+      setShowType(false);
+      setApplyAllSizes(breakpoint !== "phone");
+      setFocusedEl(null);
+      setFocusedRegion({
+        x: rect.left + window.scrollX,
+        y: rect.top + window.scrollY,
+        width: rect.width,
+        height: rect.height,
+      });
+      setFocusedRect(rect);
+      setHoverRect(null);
+    },
+    [focusedEl, touchedProps, revertUnsavedEdits, breakpoint]
+  );
+
   useEffect(() => {
     if (mode !== "annotate") return;
 
+    // Below this, a mousedown-to-mouseup gesture reads as a plain click, the
+    // same as it always has — a pixel or two of jitter on a real click
+    // shouldn't turn it into a one-pixel rectangle.
+    const DRAG_THRESHOLD = 6;
+
+    const dragRectFrom = (
+      doc: Document,
+      startX: number,
+      startY: number,
+      x: number,
+      y: number
+    ): Rect => {
+      const start = toOuterPoint(doc, startX, startY);
+      const current = toOuterPoint(doc, x, y);
+      const top = Math.min(start.y, current.y);
+      const left = Math.min(start.x, current.x);
+      const width = Math.abs(current.x - start.x);
+      const height = Math.abs(current.y - start.y);
+      return { top, left, width, height, bottom: top + height };
+    };
+
     const handleMove = (e: MouseEvent) => {
+      const drag = dragStateRef.current;
+      if (drag) {
+        const rect = dragRectFrom(drag.doc, drag.startX, drag.startY, e.clientX, e.clientY);
+        if (rect.width > DRAG_THRESHOLD || rect.height > DRAG_THRESHOLD) {
+          drag.isDragging = true;
+          setHoverRect(null);
+          setDrawRect(rect);
+        }
+        return;
+      }
       if (isOwnUI(e.target)) {
         setHoverRect(null);
         return;
@@ -878,10 +989,44 @@ export default function DevStudio() {
       setHoverRect(getRect(e.target as HTMLElement));
     };
 
+    // Starts tracking a possible drag. Nothing is decided yet — handleMove
+    // only turns this into a drawn rectangle once the pointer clears
+    // DRAG_THRESHOLD, and handleUp is what finally commits to one or the
+    // other.
+    const handleDown = (e: MouseEvent) => {
+      if (isOwnUI(e.target) || e.button !== 0) return;
+      dragStateRef.current = {
+        doc: e.currentTarget as Document,
+        startX: e.clientX,
+        startY: e.clientY,
+        isDragging: false,
+      };
+    };
+
+    const handleUp = (e: MouseEvent) => {
+      const drag = dragStateRef.current;
+      dragStateRef.current = null;
+      setDrawRect(null);
+      // Not a drag — leave it alone and let the "click" event right behind
+      // this one do the normal element pick, exactly as before.
+      if (!drag || !drag.isDragging) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      justDrewRegionRef.current = true;
+      pickRegion(dragRectFrom(drag.doc, drag.startX, drag.startY, e.clientX, e.clientY));
+    };
+
     const handleClick = (e: MouseEvent) => {
       if (isOwnUI(e.target)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      // The click that always follows a mouseup, including the one that just
+      // finished drawing a rectangle — already handled in handleUp, so this
+      // one click shouldn't also pick whatever's under the pointer.
+      if (justDrewRegionRef.current) {
+        justDrewRegionRef.current = false;
+        return;
+      }
       const target = e.target as HTMLElement;
       const el = e.altKey && target.parentElement ? target.parentElement : target;
       pickElement(el);
@@ -898,15 +1043,19 @@ export default function DevStudio() {
 
     docs.forEach((doc) => {
       doc.addEventListener("mousemove", handleMove, true);
+      doc.addEventListener("mousedown", handleDown, true);
+      doc.addEventListener("mouseup", handleUp, true);
       doc.addEventListener("click", handleClick, true);
     });
     return () => {
       docs.forEach((doc) => {
         doc.removeEventListener("mousemove", handleMove, true);
+        doc.removeEventListener("mousedown", handleDown, true);
+        doc.removeEventListener("mouseup", handleUp, true);
         doc.removeEventListener("click", handleClick, true);
       });
     };
-  }, [mode, pickElement, getRect, breakpoint, frameLoadTick]);
+  }, [mode, pickElement, pickRegion, getRect, toOuterPoint, breakpoint, frameLoadTick]);
 
   /**
    * Crosshair over the page in Annotate — cursor is an inherited CSS
@@ -1019,21 +1168,21 @@ export default function DevStudio() {
   }, []);
 
   /**
-   * Shift toggles the phone-width preview on/off, in any mode — a quicker
-   * reach than hunting down the icon mid-review. Guarded against typing the
-   * same way "C" is: without the activeElement check, every capital letter
-   * typed into a note (which presses Shift first) would flip the preview.
-   * `e.repeat` is extra insurance in case a held Shift ever re-fires here,
-   * though modifier keys don't normally auto-repeat.
+   * Left/Right arrow toggles the phone-width preview on/off, in any mode — a
+   * quicker reach than hunting down the icon mid-review. Guarded against
+   * typing the same way "C" is, so an arrow key moving the caret inside a
+   * note doesn't also flip the preview; `preventDefault` stops the same key
+   * from scrolling the page when nothing's focused.
    */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Shift" || e.repeat) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const active = document.activeElement;
       const isTyping =
         active instanceof HTMLElement &&
         (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
       if (isTyping) return;
+      e.preventDefault();
       setBreakpoint((current) => (current === "phone" ? null : "phone"));
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1064,10 +1213,14 @@ export default function DevStudio() {
       // just cluttered.
       .filter((a) => a.page === page && (a.allSizes || a.viewport === breakpoint))
       .map((a) => {
+        if (a.region) return { id: a.id, text: markerLabel(a), region: a.region };
         const el = findElementForLocator(a.locator, page);
         return el ? { id: a.id, text: markerLabel(a), el } : null;
       })
-      .filter((m): m is { id: string; text: string; el: HTMLElement } => m !== null);
+      .filter(
+        (m): m is { id: string; text: string } & ({ el: HTMLElement } | { region: Region }) =>
+          m !== null
+      );
 
     let raf = 0;
     const update = () => {
@@ -1075,7 +1228,17 @@ export default function DevStudio() {
         markerTargetsRef.current.map((m) => ({
           id: m.id,
           text: m.text,
-          rect: getRect(m.el),
+          isRegion: "region" in m,
+          rect:
+            "region" in m
+              ? {
+                  top: m.region.y - window.scrollY,
+                  left: m.region.x - window.scrollX,
+                  width: m.region.width,
+                  height: m.region.height,
+                  bottom: m.region.y - window.scrollY + m.region.height,
+                }
+              : getRect(m.el),
         }))
       );
     };
@@ -1192,6 +1355,26 @@ export default function DevStudio() {
   }, [focusedEl, touchedProps, revertUnsavedEdits, closeFocus]);
 
   const handleSave = () => {
+    if (focusedRegion) {
+      const next: Annotation[] = [
+        ...annotations,
+        {
+          id: crypto.randomUUID(),
+          page: window.location.pathname,
+          locator: { tag: "region", classes: [], textExcerpt: "" },
+          region: focusedRegion,
+          comment,
+          changes: [],
+          createdAt: new Date().toISOString(),
+          viewport: breakpoint,
+          allSizes: applyAllSizes,
+        },
+      ];
+      setAnnotations(next);
+      saveAnnotations(next);
+      closeFocus();
+      return;
+    }
     if (!focusedEl) return;
     const page = window.location.pathname;
     // The pick-time locator, not a fresh one — see pickedLocatorRef.
@@ -1269,6 +1452,17 @@ export default function DevStudio() {
    */
   const handleReopenFromTray = (a: Annotation) => {
     if (a.page !== window.location.pathname) return;
+    if (a.region) {
+      pickRegion({
+        top: a.region.y - window.scrollY,
+        left: a.region.x - window.scrollX,
+        width: a.region.width,
+        height: a.region.height,
+        bottom: a.region.y - window.scrollY + a.region.height,
+      });
+      setNotesOpen(false);
+      return;
+    }
     const el = findElementForLocator(a.locator, a.page);
     if (!el) return;
     pickElement(el);
@@ -1325,7 +1519,7 @@ export default function DevStudio() {
 
   const setModeSafely = (next: "view" | "annotate") => {
     if (next === mode) return;
-    if (focusedEl) handleCancel();
+    if (focusedEl || focusedRegion) handleCancel();
     setHoverRect(null);
     setMode(next);
   };
@@ -1439,7 +1633,108 @@ export default function DevStudio() {
       <div
         className="devstudio__bar"
         style={{ translate: `${barOffset.x}px ${barOffset.y}px` }}
+        ref={notesWrapRef}
+        onMouseLeave={() => setNotesOpen(false)}
       >
+        {notesOpen && (
+          <>
+            <div className="devstudio__notes-dropdown">
+              {/* A phone-only note shown while looking at Web would read as a
+                  general instruction it isn't — the same reason the export
+                  carries a Scope line, applied here so the list itself can't
+                  mislead. */}
+              {hiddenElsewhereCount > 0 && (
+                <p className="devstudio__tray-hint">
+                  Showing {activeFrame ? activeFrame.label : "Web"} — {hiddenElsewhereCount} more saved
+                  for other sizes.
+                </p>
+              )}
+              {/* One tab per page with a visible note, most-recently-active
+                  first, plus a trailing "All" tab across every page in
+                  recency order. Hidden entirely when there's only one page's
+                  worth of notes — a single tab isn't a choice. */}
+              {sortedPages.length > 1 && (
+                <div className="devstudio__tray-tabs" role="tablist" aria-label="Notes by page">
+                  {sortedPages.map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      role="tab"
+                      aria-selected={trayTab === page}
+                      className={`devstudio__tray-tab${trayTab === page ? " is-active" : ""}`}
+                      onClick={() => setActiveTrayTab(page)}
+                      title={page}
+                    >
+                      {page.replace(/^\//, "").replace(/\/$/, "") || "/"}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={trayTab === "__all__"}
+                    className={`devstudio__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
+                    onClick={() => setActiveTrayTab("__all__")}
+                  >
+                    All
+                  </button>
+                </div>
+              )}
+              <div className="devstudio__tray-list">
+                {annotations.length === 0 ? (
+                  <p className="devstudio__tray-empty">
+                    No notes yet — switch to Annotate and click something.
+                  </p>
+                ) : shownAnnotations.length === 0 ? (
+                  <p className="devstudio__tray-empty">
+                    Nothing for {activeFrame ? activeFrame.label : "Web"} yet.
+                  </p>
+                ) : (
+                  shownAnnotations.map((a) => {
+                    const canReopen = a.page === window.location.pathname;
+                      const isCopied = copiedNow.has(a.id);
+                      return (
+                        <div
+                          className={`devstudio__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
+                          key={a.id}
+                          onClick={canReopen ? () => handleReopenFromTray(a) : undefined}
+                          title={canReopen ? "Click to reopen this element's notes" : undefined}
+                        >
+                          <button
+                            type="button"
+                            className="devstudio__tray-item-delete"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(a.id);
+                            }}
+                            aria-label="Delete annotation"
+                          >
+                            ×
+                          </button>
+                          {/* Just the part Ellie typed — no locator, no Scope
+                              line, no property-change list. Those stay in the
+                              exported brief (buildMarkdown) and the popover's
+                              own history; this list is for a quick, human read
+                              of the notes. */}
+                          <div className="devstudio__tray-item-comment">
+                            {a.comment ||
+                              (a.tagChange ? (
+                                <em>
+                                  element → &lt;{a.tagChange.to}&gt;
+                                </em>
+                              ) : (
+                                <em>type change only</em>
+                              ))}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            <span className="devstudio__bar-divider--h" aria-hidden="true" />
+          </>
+        )}
+
         <div className="devstudio__bar-row devstudio__bar-row--main">
           {/* The grip. Dragging is on a handle rather than the whole bar because
               every other thing in here is a control — a drag started on a
@@ -1509,136 +1804,32 @@ export default function DevStudio() {
 
           <span className="devstudio__bar-divider" aria-hidden="true" />
 
-          {/* Hovering shows every saved note in a dropup above the button — it
-              stays open while the pointer is anywhere on the button or the
-              dropdown itself, since both live inside this one wrapper (a
-              descendant keeps counting as "still inside" for mouseenter/
-              mouseleave even though the dropdown is positioned outside the
-              wrapper's own box). Clicking always forces it open too, which is
-              what makes it reachable without a mouse. The button does double
-              duty: before a copy it reads "Copy brief" and copies everything
-              on click; after one it reads "Clear" and the same click empties
-              the list instead. */}
-          <div
-            className="devstudio__notes-wrap"
-            ref={notesWrapRef}
+          {/* Hovering opens the dropdown rendered above this row, inside the
+              same .devstudio__bar — moving the pointer up into it never
+              counts as leaving, because both live under one mouseleave on
+              the bar itself (see the ref/handler up top). Clicking always
+              forces it open too, which is what makes it reachable without a
+              mouse. The button does double duty: before a copy it reads
+              "Copy brief" and copies everything on click; after one it reads
+              "Clear" and the same click empties the list instead. */}
+          <button
+            type="button"
+            className="devstudio__notes-btn"
             onMouseEnter={() => setNotesOpen(true)}
-            onMouseLeave={() => setNotesOpen(false)}
+            onClick={handleNotesButtonClick}
+            aria-label={
+              copiedOut
+                ? `Clear ${annotations.length} saved notes`
+                : `Copy brief of ${annotations.length} saved notes`
+            }
           >
-            <button
-              type="button"
-              className="devstudio__notes-btn"
-              onClick={handleNotesButtonClick}
-              aria-label={
-                copiedOut
-                  ? `Clear ${annotations.length} saved notes`
-                  : `Copy brief of ${annotations.length} saved notes`
-              }
-            >
-              {notesButtonLabel}
-              {annotations.length > 0 && (
-                <span className="devstudio__badge" aria-hidden="true">
-                  {annotations.length}
-                </span>
-              )}
-            </button>
-
-            {notesOpen && (
-              <div className="devstudio__notes-dropdown">
-                {/* A phone-only note shown while looking at Web would read as a
-                    general instruction it isn't — the same reason the export
-                    carries a Scope line, applied here so the list itself can't
-                    mislead. */}
-                {hiddenElsewhereCount > 0 && (
-                  <p className="devstudio__tray-hint">
-                    Showing {activeFrame ? activeFrame.label : "Web"} — {hiddenElsewhereCount} more saved
-                    for other sizes.
-                  </p>
-                )}
-                {/* One tab per page with a visible note, most-recently-active
-                    first, plus a trailing "All" tab across every page in
-                    recency order. Hidden entirely when there's only one page's
-                    worth of notes — a single tab isn't a choice. */}
-                {sortedPages.length > 1 && (
-                  <div className="devstudio__tray-tabs" role="tablist" aria-label="Notes by page">
-                    {sortedPages.map((page) => (
-                      <button
-                        key={page}
-                        type="button"
-                        role="tab"
-                        aria-selected={trayTab === page}
-                        className={`devstudio__tray-tab${trayTab === page ? " is-active" : ""}`}
-                        onClick={() => setActiveTrayTab(page)}
-                        title={page}
-                      >
-                        {page.replace(/^\//, "").replace(/\/$/, "") || "/"}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={trayTab === "__all__"}
-                      className={`devstudio__tray-tab${trayTab === "__all__" ? " is-active" : ""}`}
-                      onClick={() => setActiveTrayTab("__all__")}
-                    >
-                      All
-                    </button>
-                  </div>
-                )}
-                <div className="devstudio__tray-list">
-                  {annotations.length === 0 ? (
-                    <p className="devstudio__tray-empty">
-                      No notes yet — switch to Annotate and click something.
-                    </p>
-                  ) : shownAnnotations.length === 0 ? (
-                    <p className="devstudio__tray-empty">
-                      Nothing for {activeFrame ? activeFrame.label : "Web"} yet.
-                    </p>
-                  ) : (
-                    shownAnnotations.map((a) => {
-                      const canReopen = a.page === window.location.pathname;
-                      const isCopied = copiedNow.has(a.id);
-                      return (
-                        <div
-                          className={`devstudio__tray-item${canReopen ? " is-reopenable" : ""}${isCopied ? " is-copied" : ""}`}
-                          key={a.id}
-                          onClick={canReopen ? () => handleReopenFromTray(a) : undefined}
-                          title={canReopen ? "Click to reopen this element's notes" : undefined}
-                        >
-                          <button
-                            type="button"
-                            className="devstudio__tray-item-delete"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(a.id);
-                            }}
-                            aria-label="Delete annotation"
-                          >
-                            ×
-                          </button>
-                          {/* Just the part Ellie typed — no locator, no Scope
-                              line, no property-change list. Those stay in the
-                              exported brief (buildMarkdown) and the popover's
-                              own history; this list is for a quick, human read
-                              of the notes. */}
-                          <div className="devstudio__tray-item-comment">
-                            {a.comment ||
-                              (a.tagChange ? (
-                                <em>
-                                  element → &lt;{a.tagChange.to}&gt;
-                                </em>
-                              ) : (
-                                <em>type change only</em>
-                              ))}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+            {notesButtonLabel}
+            {annotations.length > 0 && (
+              <span className="devstudio__badge" aria-hidden="true">
+                {annotations.length}
+              </span>
             )}
-          </div>
+          </button>
         </div>
       </div>
 
@@ -1693,7 +1884,7 @@ export default function DevStudio() {
       )}
 
       {/* ---- Picker ------------------------------------------------------ */}
-      {mode === "annotate" && !focusedEl && hoverRect && (
+      {mode === "annotate" && !focusedEl && !focusedRegion && hoverRect && (
         <div
           className="devstudio__highlight"
           style={{
@@ -1705,7 +1896,20 @@ export default function DevStudio() {
         />
       )}
 
-      {focusedEl && focusedRect && (
+      {/* A drag in progress — not yet a pick, just the live rectangle so far. */}
+      {mode === "annotate" && drawRect && (
+        <div
+          className="devstudio__highlight"
+          style={{
+            top: drawRect.top,
+            left: drawRect.left,
+            width: drawRect.width,
+            height: drawRect.height,
+          }}
+        />
+      )}
+
+      {(focusedEl || focusedRegion) && focusedRect && (
         <>
           <div
             className="devstudio__highlight"
@@ -1800,8 +2004,10 @@ export default function DevStudio() {
 
             {/* Scale and the element/type controls both hide behind this one
                 toggle — most notes are just a comment, and showing every
-                control up front made the panel look like it was about type. */}
-            {showType ? (
+                control up front made the panel look like it was about type.
+                Neither applies to a drawn rectangle — there's no element
+                behind it to restyle. */}
+            {focusedEl && (showType ? (
               <div className="devstudio__sliders">
                 {/* Ungated by hasOwnText: the elements whose size is usually
                     wrong are photos and figures, which have no text of their
@@ -1918,7 +2124,7 @@ export default function DevStudio() {
               >
                 Tweak
               </button>
-            )}
+            ))}
           </div>
         </>
       )}
@@ -1953,6 +2159,23 @@ export default function DevStudio() {
             };
             return (
               <div key={m.id}>
+                {/* A drawn rectangle shows as the rectangle itself, not just a
+                    dot at its corner — the whole point was marking an area,
+                    not a point. */}
+                {m.isRegion && (
+                  <button
+                    type="button"
+                    className={`devstudio__marker-region${isCopied ? " is-copied" : ""}`}
+                    style={{
+                      top: m.rect.top,
+                      left: m.rect.left,
+                      width: m.rect.width,
+                      height: m.rect.height,
+                    }}
+                    onClick={reopen}
+                    aria-label={`Reopen note: ${m.text}`}
+                  />
+                )}
                 <button
                   type="button"
                   className={`devstudio__marker-dot${isCopied ? " is-copied" : ""}`}

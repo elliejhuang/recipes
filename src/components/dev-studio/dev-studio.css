@@ -249,6 +249,23 @@
   background: #16a34a;
 }
 
+/* The drawn-rectangle counterpart of the dot — same reopen behaviour, but
+   outlines the actual area a freehand note was about instead of a point. */
+.devstudio__marker-region {
+  position: fixed;
+  padding: 0;
+  background: rgba(0, 153, 255, 0.05);
+  border: 1.5px dashed #0099ff;
+  border-radius: 2px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.devstudio__marker-region.is-copied {
+  background: rgba(22, 163, 74, 0.05);
+  border-color: #16a34a;
+}
+
 .devstudio__marker-label {
   position: fixed;
   max-width: 200px;
@@ -310,38 +327,30 @@
   line-height: 1;
 }
 
-/* Wraps the Copy brief/Clear button and its dropdown so hovering across the
-   gap between them (the dropdown sits above, not touching) never triggers a
-   mouseleave — both live inside this one relatively-positioned box, and
-   mouseenter/mouseleave only fire once the pointer leaves the whole subtree. */
-.devstudio__notes-wrap {
-  position: relative;
-  display: flex;
-}
-
-/* A dropup, not a side panel: anchored directly above the button it belongs
-   to, so it travels with the toolbar when the bar is dragged instead of
-   needing its own offset to track it. */
+/* Stacks as another row in the bar's own column flex, directly above
+   .devstudio__bar-row--main, instead of floating as a separate card above a
+   gap — so it shares the bar's exact background/blur/border/shadow rather
+   than reading as a second, heavier layer on a different plane. A border
+   line under it (not its own radius/shadow) is the only seam between "notes
+   open" and "notes closed". Rounded only on top, to follow the bar's own
+   corner; the bottom stays flush against the divider and the row below. */
 .devstudio__notes-dropdown {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  right: 0;
   width: 320px;
   max-height: 60vh;
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 14px;
-  /* Same shadow as .devstudio__bar — the dropdown reads as part of the same
-     glass pad rather than a heavier, separate layer floating above it. */
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-  /* No header to give the first row breathing room against the rounded top
-     corners now that there's no close button. */
-  padding-top: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border-radius: 20px 20px 0 0;
   animation: devstudio-popover-in 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  z-index: 2;
+}
+
+/* The seam itself — same line as .devstudio__bar-divider, just horizontal,
+   spanning the full width between the open dropdown and the button row. */
+.devstudio__bar-divider--h {
+  height: 1px;
+  width: 100%;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.09);
 }
 
 /* ---- Breakpoint preview ------------------------------------------------ */
@@ -786,7 +795,7 @@
    DevStudio.tsx), so green never implies a copy that's gone stale. */
 .devstudio__tray-item.is-copied {
   background: #f0fdf4;
-  border-color: #86efac;
+  border-color: transparent;
 }
 
 .devstudio__tray-item.is-copied .devstudio__tray-item-comment {
@@ -880,17 +889,10 @@
     overflow-y: auto;
   }
 
-  /* Hover doesn't exist on a touch screen, so the dropup is reached by tap
-     instead (see handleNotesButtonClick) — dock it edge to edge above the
-     bar rather than the narrow 320px dropdown, which would run off a phone
-     screen pinned to the button's own right edge. */
+  /* The bar itself is already docked full-width here (align-items: center,
+     not stretch), so its rows need their own width: 100% to fill it —
+     .devstudio__bar-row--main does this above; the dropdown needs the same. */
   .devstudio__notes-dropdown {
-    position: fixed;
-    left: 8px;
-    right: 8px;
-    bottom: calc(64px + env(safe-area-inset-bottom));
-    width: auto;
-    max-width: none;
-    max-height: 60vh;
+    width: 100%;
   }
 }

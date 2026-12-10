@@ -39,7 +39,7 @@ export function BottomNav() {
         >
           New
         </Link>
-        <span aria-hidden className="h-5 w-px rounded-full bg-black/10" />
+        <span aria-hidden className="hidden h-5 w-px rounded-full bg-black/10 sm:block" />
         <Link
           href={TODAY}
           aria-current={onToday ? "page" : undefined}

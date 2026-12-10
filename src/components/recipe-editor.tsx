@@ -66,6 +66,7 @@ export function RecipeEditor({
   mode,
   header,
   photoMenu,
+  belowPhoto,
   onClose,
   onSaved,
 }: {
@@ -86,6 +87,9 @@ export function RecipeEditor({
    * opens the box's own file picker without reaching for a ref.
    */
   photoMenu?: ReactNode;
+  /** Shown right under the photo box, before the title — on the New screen
+   *  (phone), the "Import recipe" link. */
+  belowPhoto?: ReactNode;
   onClose: () => void;
   onSaved: (id: number) => void;
 }) {
@@ -169,8 +173,11 @@ export function RecipeEditor({
     });
 
   return (
-    <div>
-      <div className="-mt-1 mb-3.5 flex items-center justify-between">
+    <div className={clsx(mode === "new" && "pt-5 sm:pt-0")}>
+      {/* Phone-only note: this whole row is redundant there (Close has no
+          other reason to exist and Save was already desktop-only) — dropped
+          on narrow screens instead of leaving an empty gap, kept on desktop. */}
+      <div className="hidden -mt-1 mb-3.5 items-center justify-between sm:flex">
         <button
           onClick={close}
           aria-label="Close"
@@ -181,7 +188,7 @@ export function RecipeEditor({
         <button
           onClick={save}
           disabled={pending}
-          className="hidden items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60 sm:flex"
+          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
@@ -227,6 +234,8 @@ export function RecipeEditor({
         </div>
       )}
 
+      {belowPhoto}
+
       {shownPhoto && (
         <CropCircle
           src={shownPhoto}
@@ -235,7 +244,7 @@ export function RecipeEditor({
         />
       )}
 
-      <div className="pt-5 pb-3">
+      <div className="pt-5 pb-4">
         <input
           value={draft.title}
           onChange={(e) => set("title", e.target.value)}
@@ -246,23 +255,30 @@ export function RecipeEditor({
         />
       </div>
 
-      <div className="-mx-5 mb-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Meals">
-        {MEALS.map(({ key, label }) => {
-          const meals = draft.mealPeriods ?? [];
-          const on = meals.includes(key);
-          return (
-            <button
-              key={key}
-              onClick={() =>
-                set("mealPeriods", on ? meals.filter((m) => m !== key) : [...meals, key])
-              }
-              aria-pressed={on}
-              className={clsx("chip", on && "chip-on")}
-            >
-              {label}
-            </button>
-          );
-        })}
+      <div className="-mx-5 mb-5 px-5">
+        <span className="eyebrow mb-2 block leading-4">Meal</span>
+        <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Meals">
+          {MEALS.map(({ key, label }) => {
+            const meals = draft.mealPeriods ?? [];
+            const on = meals.includes(key);
+            return (
+              <button
+                key={key}
+                onClick={() =>
+                  set("mealPeriods", on ? meals.filter((m) => m !== key) : [...meals, key])
+                }
+                aria-pressed={on}
+                // Phone-only note: same corner radius as .field (the text
+                // inputs), rather than .chip's own full pill — back to the
+                // pill shape at sm+, where .chip is also how the desktop
+                // header's Scan photo/Paste text/Paste link read.
+                className={clsx("chip rounded-[14px] sm:rounded-full", on && "chip-on")}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <IngredientsEditor
@@ -693,7 +709,7 @@ function IngredientsEditor({
                   <button
                     onClick={() => setTyping(`${s}:new`)}
                     aria-label={`Add a swap for ${food}`}
-                    className={clsx(PILL, "shrink-0 border-dashed border-strong px-[13px] py-[3px] font-semibold text-faint")}
+                    className="shrink-0 px-[13px] py-[3px] text-[15px] leading-[18px] font-semibold text-faint"
                   >
                     +
                   </button>
