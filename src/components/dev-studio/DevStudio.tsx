@@ -1978,6 +1978,15 @@ export default function DevStudio() {
               value={comment}
               rows={2}
               onChange={(e) => setComment(e.target.value)}
+              onKeyDown={(e) => {
+                // Cmd/Ctrl+Enter saves without reaching for the mouse — plain
+                // Enter stays a newline, since a note is often more than one
+                // line.
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  if (canSave) handleSave();
+                }
+              }}
             />
 
             {/* Names the context this note is about to be filed under, and
