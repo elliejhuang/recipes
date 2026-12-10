@@ -1134,7 +1134,7 @@ export default function DevStudio() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (focusedEl) {
+      if (focusedEl || focusedRegion) {
         handleCancel();
         return;
       }
@@ -1168,15 +1168,15 @@ export default function DevStudio() {
   }, []);
 
   /**
-   * Left/Right arrow toggles the phone-width preview on/off, in any mode — a
-   * quicker reach than hunting down the icon mid-review. Guarded against
-   * typing the same way "C" is, so an arrow key moving the caret inside a
-   * note doesn't also flip the preview; `preventDefault` stops the same key
-   * from scrolling the page when nothing's focused.
+   * Tab toggles the phone-width preview on/off, in any mode — a quicker reach
+   * than hunting down the icon mid-review. Guarded against typing the same
+   * way "C" is, so tabbing between fields in a note (or anywhere else on the
+   * page) doesn't also flip the preview; `preventDefault` stops the same key
+   * from moving focus when nothing's focused in a way that needs it.
    */
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.key !== "Tab") return;
       const active = document.activeElement;
       const isTyping =
         active instanceof HTMLElement &&
@@ -1765,13 +1765,15 @@ export default function DevStudio() {
             className={`devstudio__phone-toggle${breakpoint === "phone" ? " is-active" : ""}`}
             aria-pressed={breakpoint === "phone"}
             onClick={() => setBreakpoint((current) => (current === "phone" ? null : "phone"))}
-            title="Preview at phone width (390×844)"
-            aria-label="Toggle phone-width preview"
+            aria-label="Toggle phone-width preview (390×844)"
           >
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <rect x="4" y="1" width="8" height="14" rx="2" stroke="currentColor" strokeWidth="1.3" />
               <circle cx="8" cy="12.3" r="0.7" fill="currentColor" />
             </svg>
+            <span className="devstudio__hint" aria-hidden="true">
+              Tab
+            </span>
           </button>
 
           <span className="devstudio__bar-divider" aria-hidden="true" />
@@ -1791,6 +1793,9 @@ export default function DevStudio() {
               onClick={() => setModeSafely("view")}
             >
               View
+              <span className="devstudio__hint" aria-hidden="true">
+                Esc
+              </span>
             </button>
             <button
               type="button"
@@ -1799,6 +1804,9 @@ export default function DevStudio() {
               onClick={() => setModeSafely("annotate")}
             >
               Annotate
+              <span className="devstudio__hint" aria-hidden="true">
+                Esc
+              </span>
             </button>
           </div>
 
