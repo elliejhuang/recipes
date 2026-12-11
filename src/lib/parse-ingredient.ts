@@ -249,3 +249,34 @@ export function splitAmount(line: string): { amount: string; rest: string } {
 export function joinAmount(amount: string, rest: string): string {
   return [amount.trim(), rest.trim()].filter(Boolean).join(" ");
 }
+
+const DECIMAL_FRACTIONS: Record<string, string> = {
+  "5": "1/2",
+  "25": "1/4",
+  "75": "3/4",
+  "33": "1/3",
+  "333": "1/3",
+  "67": "2/3",
+  "667": "2/3",
+  "125": "1/8",
+  "375": "3/8",
+  "625": "5/8",
+  "875": "7/8",
+};
+
+/**
+ * A tighter spelling for a narrow column: "1-2 teaspoons" -> "1-2 tsp",
+ * "0.5 cup" -> "1/2 cup". Display-only — the stored line is never touched, so
+ * a fix sticks to however the recipe actually reads.
+ */
+export function shortenAmount(amount: string): string {
+  return amount
+    .replace(/\btablespoons?\b/gi, "tbsp")
+    .replace(/\bteaspoons?\b/gi, "tsp")
+    .replace(/(\d*)\.(\d+)/g, (match, whole: string, frac: string) => {
+      const fraction = DECIMAL_FRACTIONS[frac];
+      if (!fraction) return match;
+      // "0.5" is just "1/2" — a leading zero isn't a whole number to keep.
+      return whole && whole !== "0" ? `${whole} ${fraction}` : fraction;
+    });
+}

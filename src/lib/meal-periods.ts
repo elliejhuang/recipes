@@ -22,9 +22,14 @@ export function mealLabel(period: string | null | undefined) {
 
 /** "Breakfast · Snack" — one recipe is "a snack"; the plural names the tab. */
 export function mealsLabel(periods: string[]) {
-  return MEAL_PERIODS.filter((p) => periods.includes(p.key))
-    .map((p) => (p.key === "snack" ? "Snack" : p.label))
-    .join(" · ");
+  return mealsList(periods).join(" · ");
+}
+
+/** Same list, kept apart so a pill-per-period display can render each one. */
+export function mealsList(periods: string[]): string[] {
+  return MEAL_PERIODS.filter((p) => periods.includes(p.key)).map((p) =>
+    p.key === "snack" ? "Snack" : p.label,
+  );
 }
 
 /**

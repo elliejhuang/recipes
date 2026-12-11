@@ -96,6 +96,7 @@ export function RecipeEditor({
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -174,10 +175,17 @@ export function RecipeEditor({
 
   return (
     <div className={clsx(mode === "new" && "pt-5 sm:pt-0")}>
-      {/* Phone-only note: this whole row is redundant there (Close has no
-          other reason to exist and Save was already desktop-only) — dropped
-          on narrow screens instead of leaving an empty gap, kept on desktop. */}
-      <div className="hidden -mt-1 mb-3.5 items-center justify-between sm:flex">
+      {/* Phone-only note: redundant on the New screen, where Close has no
+          other reason to exist and Save was already a full-width button of
+          its own below — dropped there instead of leaving an empty gap. Kept
+          on phone for Edit too, now that Save there is this hugging button
+          rather than the bottom one. */}
+      <div
+        className={clsx(
+          "-mt-1 mb-3.5 items-center justify-between",
+          mode === "edit" ? "flex" : "hidden sm:flex",
+        )}
+      >
         <button
           onClick={close}
           aria-label="Close"
@@ -306,24 +314,44 @@ export function RecipeEditor({
 
         {error && <p className="text-sm font-semibold text-[#a33]">{error}</p>}
 
-        <button onClick={save} disabled={pending} className="btn btn-primary w-full sm:hidden">
+        <button
+          onClick={save}
+          disabled={pending}
+          className={clsx("btn btn-primary w-full", mode === "edit" ? "hidden" : "sm:hidden")}
+        >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
         </button>
 
-        {mode === "edit" && recipeId && (
-          <button
-            onClick={() => {
-              if (confirm(`Delete "${draft.title || "this recipe"}"? This can't be undone.`)) {
-                startTransition(() => void deleteRecipe(recipeId));
-              }
-            }}
-            disabled={pending}
-            className="self-start text-sm leading-[18px] font-semibold text-muted underline decoration-1 [text-underline-position:from-font]"
-          >
-            Delete recipe
-          </button>
-        )}
+        {mode === "edit" &&
+          recipeId &&
+          (confirmingDelete ? (
+            <div className="flex items-center gap-2">
+              <span className="text-sm leading-[18px] font-semibold text-warn">Delete this recipe?</span>
+              <button
+                onClick={() => startTransition(() => void deleteRecipe(recipeId))}
+                disabled={pending}
+                className="rounded-full bg-warn px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-60"
+              >
+                Yes, delete
+              </button>
+              <button
+                onClick={() => setConfirmingDelete(false)}
+                disabled={pending}
+                className="rounded-full bg-stone px-3.5 py-1.5 text-[13px] font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmingDelete(true)}
+              disabled={pending}
+              className="self-start text-sm leading-[18px] font-semibold text-warn underline decoration-1 [text-underline-position:from-font]"
+            >
+              Delete recipe
+            </button>
+          ))}
       </div>
     </div>
   );
