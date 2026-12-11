@@ -373,7 +373,10 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         placeholder="120 g salmon"
         disabled={pending}
-        className="w-44 rounded-full border-[1.5px] border-ink bg-white px-3.5 py-2 text-[15px] leading-[18px] font-medium outline-none"
+        // Plain inline text while it's being typed — a pill shape is what it
+        // becomes once it's saved, not what it looks like while it's still
+        // being written.
+        className="w-44 bg-transparent py-2 text-[15px] leading-[18px] font-medium text-ink outline-none placeholder:text-faint"
       />
       {pending && <Loader2 size={15} className="animate-spin text-muted" />}
     </form>

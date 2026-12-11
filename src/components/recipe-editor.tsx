@@ -770,6 +770,11 @@ function IngredientsEditor({
   );
 }
 
+/**
+ * Typing a swap in or retyping one: plain inline text, not yet the pill it
+ * becomes the moment it's done — a pill shape mid-edit reads as something
+ * already committed, when it's still just being written.
+ */
 function PillInput({
   initial,
   placeholder = "120 g salmon",
@@ -791,7 +796,7 @@ function PillInput({
         if (e.key === "Escape") onDone(initial);
       }}
       placeholder={placeholder}
-      className={clsx(PILL, "w-44 border-ink bg-white font-medium outline-none")}
+      className="w-44 bg-transparent py-[7px] text-[15px] leading-[18px] font-medium text-ink outline-none placeholder:text-faint"
     />
   );
 }
