@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { addOption, setServings, toggleOption, updateRecipeField } from "@/lib/actions";
-import { mealsLabel } from "@/lib/meal-periods";
+import { mealsLabel, mealsList } from "@/lib/meal-periods";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
-import { parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
+import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import type { FullRecipe } from "@/lib/queries";
 import { RecipeEditor } from "./recipe-editor";
 import { RecipeImage } from "./recipe-image";
@@ -89,6 +89,7 @@ export function RecipeView({
   const resplit = (v: number | null) => (v == null ? null : (v * recipe.servings) / servings);
   const calories = isEstimated ? live.calories : resplit(recipe.calories);
   const proteinG = isEstimated ? live.proteinG : resplit(recipe.proteinG);
+  const fatG = isEstimated ? live.fatG : resplit(recipe.fatG);
 
   const cover = recipe.photos.find((p) => p.isCover) ?? recipe.photos[0];
   const heroUrl = cover?.url ?? recipe.imageUrl;
@@ -178,7 +179,21 @@ export function RecipeView({
           {recipe.title}
         </h1>
         {subtitle && (
-          <p className="text-sm leading-[18px] font-semibold text-secondary">{subtitle}</p>
+          <>
+            <p className="hidden text-sm leading-[18px] font-semibold text-secondary sm:block">
+              {subtitle}
+            </p>
+            <div className="flex flex-wrap gap-1.5 sm:hidden">
+              {mealsList(recipe.mealPeriods).map((label) => (
+                <span
+                  key={label}
+                  className="rounded-full bg-stone px-2.5 py-1 text-xs leading-4 font-semibold text-secondary"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          </>
         )}
       </header>
 
@@ -186,14 +201,21 @@ export function RecipeView({
 
       <MethodBlock key={recipe.method ?? ""} recipeId={recipe.id} value={recipe.method ?? ""} />
 
-      <div className="no-print flex items-end justify-between gap-4 pt-[26px] pb-10">
+      {/* Phone-only note: this becomes a bottom sheet, pinned under the
+          content instead of just trailing off at the end of the scroll —
+          the spacer below reserves the room it takes up once it's fixed. */}
+      <div
+        className="no-print fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100"
+      >
         <CaloriesLine
           calories={calories}
           proteinG={proteinG}
+          fatG={fatG}
           onOpen={() => setShowCalories(true)}
         />
         <ServingsStepper value={servings} onChange={changeServings} />
       </div>
+      <div aria-hidden className="h-28 sm:hidden" />
 
       {showCalories && (
         <CaloriesSheet
@@ -282,7 +304,8 @@ function Ingredients({
                 )}
               >
                 <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">
-                  {amount}
+                  <span className="sm:hidden">{shortenAmount(amount)}</span>
+                  <span className="hidden sm:inline">{amount}</span>
                 </span>
                 <span className={clsx("font-semibold", !line.selected && "line-through")}>
                   {amount ? rest : (line.name ?? line.raw)}
@@ -350,7 +373,10 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         placeholder="120 g salmon"
         disabled={pending}
-        className="w-44 rounded-full border-[1.5px] border-ink bg-white px-3.5 py-2 text-[15px] leading-[18px] font-medium outline-none"
+        // Plain inline text while it's being typed — a pill shape is what it
+        // becomes once it's saved, not what it looks like while it's still
+        // being written.
+        className="w-44 bg-transparent py-2 text-[15px] leading-[18px] font-medium text-ink outline-none placeholder:text-faint"
       />
       {pending && <Loader2 size={15} className="animate-spin text-muted" />}
     </form>
@@ -399,21 +425,45 @@ function MethodBlock({ recipeId, value }: { recipeId: number; value: string }) {
 function CaloriesLine({
   calories,
   proteinG,
+  fatG,
   onOpen,
 }: {
   calories: number | null;
   proteinG: number | null;
+  fatG: number | null;
   onOpen: () => void;
 }) {
+  const macroLine = [
+    proteinG != null && `${Math.round(proteinG)} g protein`,
+    fatG != null && `${Math.round(fatG)} g fat`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div>
       <button onClick={onOpen} className="text-left" aria-label="Calories by ingredient">
         {calories != null ? (
           <>
-            <p className="text-[26px] leading-7 font-bold tabular-nums">{Math.round(calories)}</p>
-            <p className="text-xs leading-[14px] font-semibold text-secondary">
-              kcal{proteinG != null && ` · ${Math.round(proteinG)} g protein`}
-            </p>
+            {/* Phone: kcal rides the same line as the number, and fat joins
+                protein below. */}
+            <div className="sm:hidden">
+              <p className="flex items-baseline gap-1">
+                <span className="text-[26px] leading-7 font-bold tabular-nums">
+                  {Math.round(calories)}
+                </span>
+                <span className="text-xs leading-[14px] font-semibold text-secondary">kcal</span>
+              </p>
+              {macroLine && (
+                <p className="text-xs leading-[14px] font-semibold text-secondary">{macroLine}</p>
+              )}
+            </div>
+            <div className="hidden sm:block">
+              <p className="text-[26px] leading-7 font-bold tabular-nums">{Math.round(calories)}</p>
+              <p className="text-xs leading-[14px] font-semibold text-secondary">
+                kcal{proteinG != null && ` · ${Math.round(proteinG)} g protein`}
+              </p>
+            </div>
           </>
         ) : (
           <p className="text-sm leading-[18px] font-semibold text-faint">Add calories</p>

@@ -161,47 +161,52 @@ export function NewRecipe({
         initial={EMPTY_DRAFT}
         uploadsEnabled={uploadsEnabled}
         learnedFoods={learnedFoods}
-        // On a wide screen, a row above the (empty) photo box; on a phone, a
-        // single "Import recipe" link in the same spot, top right.
+        // On a wide screen only — a phone gets "Import recipe" right under
+        // the (empty) photo box instead (see belowPhoto below).
         header={
-          <>
-            <div className="mb-3.5 hidden grid-cols-3 gap-1.5 sm:grid">
-              <label
-                htmlFor={DESKTOP_SCAN_INPUT_ID}
-                className="chip cursor-pointer justify-center gap-1.5 !px-2 !text-[13px]"
-              >
-                <Camera size={14} strokeWidth={2.2} />
-                Scan photo
-              </label>
-              <Link href="/recipes/import?mode=text" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
-                <Type size={14} strokeWidth={2.2} />
-                Paste text
-              </Link>
-              <Link href="/recipes/import" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
-                <Link2 size={14} strokeWidth={2.2} />
-                Paste link
-              </Link>
-            </div>
-            <div className="mb-2 flex justify-end sm:hidden">
-              <button
-                type="button"
-                onClick={() => setStep("menu")}
-                className="text-[13px] leading-4 font-medium text-muted underline decoration-1 [text-underline-position:from-font]"
-              >
-                Import recipe
-              </button>
-            </div>
-          </>
+          <div className="mb-3.5 hidden grid-cols-3 gap-1.5 sm:grid">
+            <label
+              htmlFor={DESKTOP_SCAN_INPUT_ID}
+              className="chip cursor-pointer justify-center gap-1.5 !px-2 !text-[13px]"
+            >
+              <Camera size={14} strokeWidth={2.2} />
+              Scan photo
+            </label>
+            <Link href="/recipes/import?mode=text" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
+              <Type size={14} strokeWidth={2.2} />
+              Paste text
+            </Link>
+            <Link href="/recipes/import" className="chip justify-center gap-1.5 !px-2 !text-[13px]">
+              <Link2 size={14} strokeWidth={2.2} />
+              Paste link
+            </Link>
+          </div>
         }
         // On a phone, the box itself is "Add photo" — tap anywhere in it.
-        // "Import recipe" lives above the box now, not inside it.
+        // "Import recipe" lives right under it now, not inside it.
         photoMenu={
           <label
             htmlFor={COVER_PHOTO_INPUT_ID}
             className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 sm:hidden"
           >
-            <ImageIcon size={26} strokeWidth={1.75} className="text-faint" />
-            <span className="text-[14px] leading-[18px] font-medium text-faint">Add photo</span>
+            <ImageIcon size={26} strokeWidth={0.75} className="text-faint" />
+            <span className="flex flex-col items-center text-[14px] leading-[18px] font-medium text-faint">
+              <span>Add photo</span>
+              <span>
+                or{" "}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setStep("menu");
+                  }}
+                  className="underline decoration-1 [text-underline-position:from-font]"
+                >
+                  Import recipe
+                </button>
+              </span>
+            </span>
           </label>
         }
         onClose={() => (window.history.length > 1 ? router.back() : router.push("/"))}

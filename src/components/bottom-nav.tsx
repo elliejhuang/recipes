@@ -33,18 +33,18 @@ export function BottomNav() {
           href={NEW}
           aria-current={onNew ? "page" : undefined}
           className={clsx(
-            "rounded-full px-[18px] py-2.5 text-sm leading-[18px] font-semibold transition-colors",
+            "w-[88px] rounded-full py-2.5 text-center text-sm leading-[18px] font-semibold transition-colors sm:w-auto sm:px-[18px]",
             onNew ? "bg-ink text-white" : "bg-placeholder text-ink hover:bg-pill",
           )}
         >
           New
         </Link>
-        <span aria-hidden className="h-5 w-px rounded-full bg-black/10" />
+        <span aria-hidden className="hidden h-5 w-px rounded-full bg-black/10 sm:block" />
         <Link
           href={TODAY}
           aria-current={onToday ? "page" : undefined}
           className={clsx(
-            "rounded-full px-5 py-2.5 text-sm leading-[18px] transition-colors",
+            "w-[88px] rounded-full py-2.5 text-center text-sm leading-[18px] transition-colors sm:w-auto sm:px-5",
             onToday ? "bg-ink font-semibold text-white" : "font-semibold text-muted hover:text-ink",
           )}
         >

@@ -84,7 +84,7 @@ export function CaloriesSheet({
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
           <div>
             <h2 className="text-[22px] leading-7 font-semibold">Calories</h2>
-            <p className="text-[13px] leading-[18px] font-medium text-secondary">
+            <p className="hidden text-[13px] leading-[18px] font-medium text-secondary sm:block">
               Each number is for the whole amount on the line
               {servings > 1 ? `, split across ${servings} servings` : ""} — or one portion per
               serving when there&apos;s no amount. A fix sticks for that ingredient in every
@@ -212,26 +212,28 @@ function CalorieRow({
               status === "unknown" ? "text-warn" : "text-faint",
             )}
           >
-            {status === "yours" && "Your number"}
-            {status === "learned" && "From a number you set before"}
-            {status === "estimated" && "Estimated"}
-            {status === "unknown" && "Not in the food table — add it"}
-            {status === "optional" && "Optional, so not counted — add a number to count it"}
-            {perServing && status !== "optional" && " · one portion"}
-            {override && (
-              <>
-                {" · "}
-                <button
-                  onClick={() =>
-                    startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null))
-                  }
-                  className="underline underline-offset-2"
-                >
-                  reset
-                </button>
-              </>
-            )}
-            {" · "}
+            <span className="hidden sm:inline">
+              {status === "yours" && "Your number"}
+              {status === "learned" && "From a number you set before"}
+              {status === "estimated" && "Estimated"}
+              {status === "unknown" && "Not in the food table — add it"}
+              {status === "optional" && "Optional, so not counted — add a number to count it"}
+              {perServing && status !== "optional" && " · one portion"}
+              {override && (
+                <>
+                  {" · "}
+                  <button
+                    onClick={() =>
+                      startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null))
+                    }
+                    className="underline underline-offset-2"
+                  >
+                    reset
+                  </button>
+                </>
+              )}
+              {" · "}
+            </span>
             <button
               onClick={() => fileRef.current?.click()}
               disabled={scanning !== null}
@@ -371,7 +373,12 @@ function TotalRow({
     <div className="mx-5 flex items-center gap-3 rounded-[18px] bg-card p-3.5">
       <div className="min-w-0 flex-1">
         <p className="text-[15px] leading-5 font-semibold">Per serving</p>
-        <p className="text-xs leading-4 font-semibold text-secondary">
+        <p
+          className={clsx(
+            "text-xs leading-4 font-semibold text-secondary",
+            source === "ingredients" && "hidden sm:block",
+          )}
+        >
           {note}
           {source !== "ingredients" && (
             <>
