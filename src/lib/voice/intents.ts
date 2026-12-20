@@ -12,6 +12,8 @@ import { formatQuantity, normalizeUnit, toBase, unitFamily } from "@/lib/units";
 export type Answer =
   | { kind: "say"; text: string }
   | { kind: "timer"; text: string; seconds: number }
+  | { kind: "cancel-timer"; text: string }
+  | { kind: "time-left"; text: string }
   | { kind: "unknown"; text: string };
 
 const ML_PER_CUP = 236.588;
@@ -37,7 +39,7 @@ const WORDS: Record<string, string> = {
 };
 
 export function normalize(input: string): string {
-  let s = ` ${input.toLowerCase().replace(/[?,!.]/g, " ").replace(/-/g, " ")} `;
+  let s = ` ${input.toLowerCase().replace(/[’']/g, "").replace(/[?,!.]/g, " ").replace(/-/g, " ")} `;
   for (const [pattern, replacement] of SPOKEN) s = s.replace(pattern, replacement);
   s = s.replace(/FRAC:(\d+):(\d+)/g, (_, a, b) => String(Number(a) / Number(b)));
   s = s.replace(/\b[a-z]+\b/g, (w) => WORDS[w] ?? w);
@@ -147,14 +149,21 @@ export function answer(input: string): Answer {
     return { kind: "timer", seconds, text: `Timer set for ${label}${n === 1 ? "" : "s"}.` };
   }
 
-  // "how many grams is/in 0.25 cup of oats", "how many cups is 150 grams of rice"
+  if (/\b(cancel|stop|clear|kill)\b.*\btimer\b|\btimer\b.*\b(off|cancel|stop)\b/.test(s)) {
+    return { kind: "cancel-timer", text: "Timer cancelled." };
+  }
+  if (/\b(time left|how long left|how much time|timer at)\b/.test(s)) {
+    return { kind: "time-left", text: "" };
+  }
+
+  // "how many grams is in a cup of rice", "how many cups are there in 150 grams of rice"
   m = s.match(
-    new RegExp(`how many ${UNIT_WORD} (?:is|are|in|of)? ?(?:there in )?${num} ${UNIT_WORD}(?: of)?(?: (.+))?$`),
+    new RegExp(`how many ${UNIT_WORD} (?:(?:is|are|in|of|there|does|do|make|makes|it|would|be)\\s)*${num} ${UNIT_WORD}(?: of)?(?: (.+))?$`),
   );
   if (m) return convert(Number(m[2]), m[3], m[1], m[4]?.trim() || null);
 
   // "convert 150 grams of oats to cups", "150 grams of oats in cups"
-  m = s.match(new RegExp(`(?:convert |what is |whats )?${num} ${UNIT_WORD}(?: of)? ?(.*?) (?:to|in|into) ${UNIT_WORD}$`));
+  m = s.match(new RegExp(`(?:convert |what is |whats |how much is )?${num} ${UNIT_WORD}(?: of)? ?(.*?) (?:to|in|into) ${UNIT_WORD}$`));
   if (m) return convert(Number(m[1]), m[2], m[4], m[3]?.trim() || null);
 
   return {
