@@ -22,6 +22,8 @@ export function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   if (pathname === "/unlock") return;
+  // Vercel Cron can't hold the passcode cookie; the route checks CRON_SECRET.
+  if (pathname === "/api/keepalive") return;
 
   if (request.cookies.get(COOKIE)?.value === passcode) return;
 
