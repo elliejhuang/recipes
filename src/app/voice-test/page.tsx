@@ -70,6 +70,8 @@ export default function VoiceTest() {
   const rec = useRef<Recognition | null>(null);
   const handsFreeRef = useRef(false);
   const speaking = useRef(false);
+  // Recognition callbacks outlive renders, so they read the timer from here.
+  const timerEndRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (timerEnd === null) return;
@@ -78,6 +80,7 @@ export default function VoiceTest() {
       setNow(t);
       if (t >= timerEnd) {
         say("Timer's done.");
+        timerEndRef.current = null;
         setTimerEnd(null);
       }
     }, 250);
@@ -103,12 +106,26 @@ export default function VoiceTest() {
 
   function handle(heard: string) {
     const result = answer(heard);
-    setLog((l) => [{ heard, reply: result.text, ok: result.kind !== "unknown" }, ...l]);
+    let reply = result.text;
     if (result.kind === "timer") {
+      timerEndRef.current = Date.now() + result.seconds * 1000;
       setNow(Date.now());
-      setTimerEnd(Date.now() + result.seconds * 1000);
+      setTimerEnd(timerEndRef.current);
+    } else if (result.kind === "cancel-timer") {
+      if (timerEndRef.current === null) reply = "There's no timer running.";
+      timerEndRef.current = null;
+      setTimerEnd(null);
+    } else if (result.kind === "time-left") {
+      const left = timerEndRef.current === null ? 0 : Math.ceil((timerEndRef.current - Date.now()) / 1000);
+      const m = Math.floor(left / 60);
+      const sec = left % 60;
+      reply =
+        left <= 0
+          ? "There's no timer running."
+          : `${m ? `${m} minute${m === 1 ? "" : "s"}${sec ? " and " : ""}` : ""}${sec ? `${sec} second${sec === 1 ? "" : "s"}` : ""} left.`;
     }
-    say(result.text);
+    setLog((l) => [{ heard, reply, ok: result.kind !== "unknown" }, ...l]);
+    say(reply);
   }
 
   function startListening() {
