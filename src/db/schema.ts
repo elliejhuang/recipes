@@ -8,6 +8,8 @@ import {
   timestamp,
   index,
   primaryKey,
+  date,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -226,6 +228,62 @@ export const cooks = pgTable(
   (t) => [index("cooks_recipe_idx").on(t.recipeId)],
 );
 
+/** One imported weekly plan from Claude (format recipe-box/week@1). */
+export const planWeeks = pgTable("plan_weeks", {
+  id: serial("id").primaryKey(),
+  weekOf: date("week_of", { mode: "string" }).notNull(),
+  targets: jsonb("targets").$type<{ calories?: number; protein_g?: number; fat_g?: number; fiber_g?: number }>()
+    .default({})
+    .notNull(),
+  notes: text("notes"),
+  // The pasted reply, kept so a bad import can be looked at or redone.
+  raw: text("raw").notNull(),
+  groceryListId: integer("grocery_list_id").references(() => groceryLists.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/**
+ * One card in the deck. Claude's alternates are rows too (status
+ * "alternate", alternate_of → the meal), so swapping one in is a status
+ * change, and every row has a real recipe behind it for cook mode.
+ */
+export const planMeals = pgTable(
+  "plan_meals",
+  {
+    id: serial("id").primaryKey(),
+    weekId: integer("week_id")
+      .notNull()
+      .references(() => planWeeks.id, { onDelete: "cascade" }),
+    recipeId: integer("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    planKey: text("plan_key").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    period: text("period").notNull(),
+    position: integer("position").notNull().default(0),
+    title: text("title").notNull(),
+    servings: real("servings").default(1).notNull(),
+    minutes: integer("minutes"),
+    leftoverOfKey: text("leftover_of_key"),
+    // queued | done | skipped | swapped | alternate
+    status: text("status").default("queued").notNull(),
+    alternateOf: integer("alternate_of"),
+    // Where a swapped-out meal went, so undo can put it back.
+    swappedTo: integer("swapped_to"),
+    actedAt: timestamp("acted_at"),
+    // Claude's per-serving numbers at import, kept even if the recipe is edited.
+    calories: real("calories"),
+    proteinG: real("protein_g"),
+    carbsG: real("carbs_g"),
+    fatG: real("fat_g"),
+    fiberG: real("fiber_g"),
+    note: text("note"),
+    rating: integer("rating"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("plan_meals_week_idx").on(t.weekId, t.date, t.position)],
+);
+
 export const recipesRelations = relations(recipes, ({ many }) => ({
   ingredients: many(ingredients),
   photos: many(photos),
@@ -273,3 +331,5 @@ export type Photo = typeof photos.$inferSelect;
 export type RecipeList = typeof lists.$inferSelect;
 export type GroceryList = typeof groceryLists.$inferSelect;
 export type GroceryItem = typeof groceryItems.$inferSelect;
+export type PlanWeekRow = typeof planWeeks.$inferSelect;
+export type PlanMealRow = typeof planMeals.$inferSelect;

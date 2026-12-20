@@ -140,8 +140,10 @@ export function answer(input: string): Answer {
   const s = normalize(input);
   const num = "(\\d+(?:\\.\\d+)?)";
 
-  // "set a timer for 8 minutes", "timer 90 seconds"
-  let m = s.match(new RegExp(`timer (?:for )?${num} (minutes?|mins?|seconds?|secs?)`));
+  // "set a timer for 8 minutes", "set a 40 second timer", "timer 90 seconds"
+  let m =
+    s.match(new RegExp(`timer (?:for )?${num} (minutes?|mins?|seconds?|secs?)`)) ??
+    s.match(new RegExp(`${num} (minutes?|mins?|seconds?|secs?) timer`));
   if (m) {
     const n = Number(m[1]);
     const seconds = /^s/.test(m[2]) ? n : n * 60;
