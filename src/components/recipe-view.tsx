@@ -276,13 +276,15 @@ function Ingredients({
                       aria-pressed={option.selected}
                       title={option.raw}
                       className={clsx(
-                        "inline-flex min-h-11 max-w-full items-center truncate rounded-full border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
+                        "inline-flex min-h-11 max-w-full items-center rounded-full border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
                         option.selected
                           ? "border-ink bg-ink font-semibold text-white"
                           : "border-rule font-medium hover:border-faint",
                       )}
                     >
-                      <OptionLabel raw={option.raw} name={option.name} />
+                      <span className="min-w-0 truncate">
+                        <OptionLabel raw={option.raw} name={option.name} />
+                      </span>
                     </button>
                   ))}
                   <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
