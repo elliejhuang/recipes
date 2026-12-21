@@ -1,6 +1,15 @@
 import { execSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 
+/** The day the sandbox week is seeded around (a Wednesday). Matches tests/sandbox/seed.mts. */
+export const SANDBOX_TODAY = "2026-12-16";
+
+/** Freeze the browser clock at noon on SANDBOX_TODAY, before any navigation. */
+export async function pinClock(page: Page, iso = SANDBOX_TODAY, hour = 12) {
+  const [y, m, d] = iso.split("-").map(Number);
+  await page.clock.setFixedTime(new Date(y, m - 1, d, hour));
+}
+
 /** Put the sandbox back to the seeded state (truncate + reseed). */
 export function reseed() {
   execSync("bash -c 'source tests/sandbox/env.sh && npx tsx tests/sandbox/seed.mts'", { stdio: "ignore" });

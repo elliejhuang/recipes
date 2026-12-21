@@ -21,7 +21,10 @@ await db.execute(sql`
 
 const p = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-const monday = new Date();
+// Pinned so tests don't change meaning at midnight or on a new week. E2E tests
+// set the browser clock to the same day (tests/e2e/helpers.ts SANDBOX_TODAY).
+const [ty, tm, td] = (process.env.SANDBOX_TODAY ?? "2026-12-16").split("-").map(Number);
+const monday = new Date(ty, tm - 1, td, 12);
 monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
 const day = (i: number) => { const d = new Date(monday); d.setDate(d.getDate() + i); return iso(d); };
 
