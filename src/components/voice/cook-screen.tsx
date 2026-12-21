@@ -298,7 +298,7 @@ export function CookScreen({
     <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-col">
         {/* Header: the one way out, a quiet label, the timer. */}
-        <header className="flex items-center gap-3 px-4 pt-[calc(8px+env(safe-area-inset-top))]">
+        <header className="flex items-center gap-3 px-6 pt-[calc(8px+env(safe-area-inset-top))]">
           <Link
             href="/"
             aria-label="Close voice mode"
