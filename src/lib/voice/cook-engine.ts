@@ -179,6 +179,11 @@ const ORDINAL: Record<string, number> = {
 };
 const ORDINAL_STEP = new RegExp(`\\b(${Object.keys(ORDINAL).join("|")}|final) step\\b`);
 
+/** Words a plain "yes, mark it made" is built from; anything else is a new request. */
+const CONFIRM_WORDS = new Set(
+  "yes yeah yep yup sure ok okay confirm please thanks thank you do it go ahead mark as made finish finished up done im its i did thats sounds good thing right".split(" "),
+);
+
 /* ----------------------------------------------------------- the intents --- */
 
 export function interpret(input: string, ctx: CookCtx): Outcome {
@@ -190,8 +195,9 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
 
   /* Confirming the finish. */
   if (ctx.pendingFinish) {
-    // A whole short "yes", not a sentence that merely starts with one ("okay next step").
-    if (/^(?:(?:yes|yeah|yep|yup|sure|ok|okay|confirm)(?: (?:please|thanks|do it|mark it|mark it made|finish|its done|im done))?|do it|finish|finish up|im done|mark it|mark it made)$/.test(s)) {
+    // A short "yes" ("yes mark it as made", "yeah sure"), not a sentence that
+    // merely starts with one ("okay next step"): every word has to be a yes word.
+    if (/^(?:yes|yeah|yep|yup|sure|ok|okay|confirm|do it|finish|im done|im finished|mark it)\b/.test(s) && s.split(" ").every((w) => CONFIRM_WORDS.has(w))) {
       return done("Nice. Marking it made.", [{ type: "finish" }]);
     }
     if (/^(no|nope|nah|cancel|not yet|wait|keep cooking|go back)\b/.test(s)) {

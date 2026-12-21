@@ -136,7 +136,7 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["zucchini", "courgette", "summer squash"], kcal: 17, protein: 1.2, carbs: 3.1, fat: 0.3, fiber: 1, sodium: 8, gramsPerCup: 124, gramsPerUnit: { piece: 196 } },
   { keywords: ["butternut squash", "squash", "pumpkin"], kcal: 45, protein: 1, carbs: 12, fat: 0.1, fiber: 2, gramsPerCup: 140 },
   { keywords: ["eggplant", "aubergine"], kcal: 25, protein: 1, carbs: 6, fat: 0.2, fiber: 3, gramsPerCup: 82, gramsPerUnit: { piece: 458 } },
-  { keywords: ["broccoli"], kcal: 34, protein: 2.8, carbs: 6.6, fat: 0.4, fiber: 2.6, sodium: 33, gramsPerCup: 91, gramsPerUnit: { head: 550 } },
+  { keywords: ["broccoli", "broccolini"], kcal: 34, protein: 2.8, carbs: 6.6, fat: 0.4, fiber: 2.6, sodium: 33, gramsPerCup: 91, gramsPerUnit: { head: 550 } },
   { keywords: ["cauliflower"], kcal: 25, protein: 1.9, carbs: 5, fat: 0.3, fiber: 2, sodium: 30, gramsPerCup: 107, gramsPerUnit: { head: 588 } },
   { keywords: ["spinach"], kcal: 23, protein: 2.9, carbs: 3.6, fat: 0.4, fiber: 2.2, sodium: 79, gramsPerCup: 30 },
   { keywords: ["kale", "chard", "arugula", "arugala", "rocket", "lettuce", "romaine", "salad green", "mixed green"], kcal: 25, protein: 2.2, carbs: 4.4, fat: 0.4, fiber: 2, sodium: 30, gramsPerCup: 30 },
@@ -157,7 +157,7 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["lemon", "lime"], kcal: 29, protein: 1.1, carbs: 9.3, fat: 0.3, fiber: 2.8, gramsPerUnit: { piece: 84 } },
   { keywords: ["watermelon"], kcal: 30, protein: 0.6, carbs: 7.6, fat: 0.2, fiber: 0.4, sugar: 6.2, gramsPerCup: 152 },
   { keywords: ["orange"], kcal: 47, protein: 0.9, carbs: 12, fat: 0.1, fiber: 2.4, sugar: 9.4, gramsPerUnit: { piece: 131 } },
-  { keywords: ["apple"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
+  { keywords: ["apple", "applesauce"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
   { keywords: ["kiwi"], kcal: 61, protein: 1.1, carbs: 15, fat: 0.5, fiber: 3, sugar: 9, gramsPerUnit: { piece: 75 } },
   { keywords: ["banana"], kcal: 89, protein: 1.1, carbs: 23, fat: 0.3, fiber: 2.6, sugar: 12, gramsPerCup: 150, gramsPerUnit: { piece: 118 } },
   { keywords: ["strawberr", "raspberr", "blueberr", "blackberr", "berry", "berries"], kcal: 50, protein: 0.9, carbs: 12, fat: 0.4, fiber: 3.5, sugar: 7, gramsPerCup: 145 },
@@ -197,7 +197,7 @@ export const FOODS: FoodEntry[] = [
 
   // ---- Seasoning ---------------------------------------------------------
   { keywords: ["salt"], kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 38758, gramsPerCup: 273 },
-  { keywords: ["black pepper", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
+  { keywords: ["black pepper", "peppercorn", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
 ];
 
 /** Names that contain a food's word without being that food. */
