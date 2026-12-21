@@ -6,6 +6,8 @@ import { isPrivateHost, readCapped } from "@/lib/safe-fetch";
 import { importRecipeFromUrl, recipeFromHtml } from "@/lib/import-recipe";
 import { checkPhotoBatch, sniffImageType } from "@/lib/photo-validate";
 import { escapeLike } from "@/lib/like";
+import { leaveAfterSave, uploadCoverPhoto } from "@/lib/photo-upload";
+import { singleFlight } from "@/lib/once";
 
 const page = (json: object) =>
   `<html><script type="application/ld+json">${JSON.stringify(json)}</script></html>`;
@@ -136,4 +138,26 @@ test("D19: % and _ in a search are literal", () => {
   assert.equal(escapeLike("a_b"), "a\\_b");
   assert.equal(escapeLike("a\\b"), "a\\\\b");
   assert.equal(escapeLike("plain"), "plain");
+});
+
+test("D17: a failed cover upload is reported and keeps the editor open", async () => {
+  const file = new File([new Uint8Array(4)], "p.jpg", { type: "image/jpeg" });
+  const bad = (async () => Response.json({ error: "Storage is full." }, { status: 502 })) as typeof fetch;
+  const down = (async () => { throw new Error("offline"); }) as typeof fetch;
+  const ok = (async () => Response.json({ photos: [] })) as typeof fetch;
+  assert.equal(await uploadCoverPhoto(1, file, bad), "Storage is full.");
+  assert.match((await uploadCoverPhoto(1, file, down)) ?? "", /photo didn't upload/);
+  assert.equal(await uploadCoverPhoto(1, file, ok), null);
+  assert.equal(leaveAfterSave("Storage is full."), false);
+  assert.equal(leaveAfterSave(null), true);
+});
+
+test("D18: a second submit while the first is in flight is ignored", async () => {
+  const run = singleFlight();
+  let calls = 0;
+  const slow = async () => { calls++; await new Promise((r) => setTimeout(r, 10)); };
+  await Promise.all([run(slow), run(slow)]); // Enter, then the blur it causes
+  assert.equal(calls, 1);
+  await run(slow); // and it works again afterwards
+  assert.equal(calls, 2);
 });
