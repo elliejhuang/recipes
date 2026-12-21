@@ -1,4 +1,6 @@
 {
   "tests/lock.mjs": "ebfb9d4e62bda21dcf0f791b009683c2d125858b1a7b1a514acc7d6130e5feef",
+  "tests/unit/grader-parsers.test.ts": "b263c72aecaffeee7457119f7fffa70f4b165a763d259caed743024d80893b33",
+  "tests/unit/parsers.test.ts": "b6bfdb2fc495d29104cc4d98db9eab15ba89c4f73eb75bae5b3267dc3821cabe",
   "tests/unit/plan-format.test.ts": "34dd47b7d0e581ae8069c860336f7be582e88d90df6496becf4bbb07b44d01e5"
 }
