@@ -24,6 +24,11 @@ export function proxy(request: NextRequest) {
   if (pathname === "/unlock") return;
   // Vercel Cron can't hold the passcode cookie; the route checks CRON_SECRET.
   if (pathname === "/api/keepalive") return;
+  // The MCP endpoint is called by Claude, not a browser, so it can't hold the
+  // cookie either; the route checks MCP_TOKEN and refuses everything without it.
+  if (pathname === "/api/mcp") return;
+  // Connectors probe /.well-known/* for OAuth metadata; a plain 404 beats a redirect to HTML.
+  if (pathname.startsWith("/.well-known/")) return;
 
   if (request.cookies.get(COOKIE)?.value === passcode) return;
 

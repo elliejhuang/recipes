@@ -317,6 +317,81 @@ export async function getDeckData(): Promise<DeckData | null> {
   };
 }
 
+/* ------------------------------------------------------------ read back --- */
+
+/**
+ * A saved week as plain data (the MCP get_week_plan tool): the newest week, or
+ * the newest import for `weekOf`. Unlike the deck it includes every meal,
+ * whatever its status, with the recipe's ingredients and steps.
+ */
+export async function getWeekPlan(weekOf?: string) {
+  const [week] = await db
+    .select()
+    .from(planWeeks)
+    .where(weekOf ? eq(planWeeks.weekOf, weekOf) : undefined)
+    .orderBy(desc(planWeeks.id))
+    .limit(1);
+  if (!week) return null;
+
+  const rows = await db
+    .select({ meal: planMeals, method: recipes.method })
+    .from(planMeals)
+    .innerJoin(recipes, eq(planMeals.recipeId, recipes.id))
+    .where(eq(planMeals.weekId, week.id))
+    .orderBy(asc(planMeals.date), asc(planMeals.position), asc(planMeals.id));
+
+  const recipeIds = [...new Set(rows.map((r) => r.meal.recipeId))];
+  const ingRows = recipeIds.length
+    ? await db
+        .select({ recipeId: ingredients.recipeId, raw: ingredients.raw })
+        .from(ingredients)
+        .where(and(inArray(ingredients.recipeId, recipeIds), eq(ingredients.selected, true)))
+        .orderBy(asc(ingredients.position), asc(ingredients.id))
+    : [];
+  const ingByRecipe = new Map<number, string[]>();
+  for (const r of ingRows) ingByRecipe.set(r.recipeId, [...(ingByRecipe.get(r.recipeId) ?? []), r.raw]);
+
+  const keyById = new Map(rows.map((r) => [r.meal.id, r.meal.planKey]));
+  const groceries = week.groceryListId
+    ? await db
+        .select({ name: groceryItems.name, aisle: groceryItems.detail })
+        .from(groceryItems)
+        .where(eq(groceryItems.listId, week.groceryListId))
+        .orderBy(asc(groceryItems.position), asc(groceryItems.id))
+    : [];
+
+  return {
+    id: week.id,
+    week_of: week.weekOf,
+    targets: week.targets,
+    notes: week.notes,
+    saved_at: week.createdAt.toISOString(),
+    meals: rows.map(({ meal, method }) => ({
+      id: meal.planKey,
+      date: meal.date,
+      period: meal.period,
+      title: meal.title,
+      servings: meal.servings,
+      minutes: meal.minutes,
+      status: meal.status,
+      leftover_of: meal.leftoverOfKey,
+      alternate_of: meal.alternateOf ? keyById.get(meal.alternateOf) ?? null : null,
+      macros: {
+        calories: meal.calories,
+        protein_g: meal.proteinG,
+        carbs_g: meal.carbsG,
+        fat_g: meal.fatG,
+        fiber_g: meal.fiberG,
+      },
+      ingredients: ingByRecipe.get(meal.recipeId) ?? [],
+      steps: method ? method.split("\n") : [],
+      rating: meal.rating,
+      note: meal.note,
+    })),
+    groceries,
+  };
+}
+
 /* --------------------------------------------------------------- actions --- */
 
 async function getMeal(id: number) {
