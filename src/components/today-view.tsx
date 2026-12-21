@@ -355,7 +355,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
                   crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
                 />
               ) : (
-                <span className="flex h-full items-center justify-center text-base font-medium text-faint">
+                <span aria-hidden className="flex h-full items-center justify-center text-[20px] font-semibold text-secondary">
                   {recipe.title.slice(0, 1).toUpperCase()}
                 </span>
               )}
