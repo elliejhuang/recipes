@@ -327,7 +327,7 @@ function OptionLabel({ raw, name }: { raw: string; name: string | null }) {
   const { amount, rest } = splitAmount(raw);
   return (
     <>
-      {amount && <span className="mr-1 font-medium opacity-60">{amount}</span>}
+      {amount && <span className="mr-1 font-medium opacity-70">{amount}</span>}
       {amount ? rest : (name ?? raw)}
     </>
   );
