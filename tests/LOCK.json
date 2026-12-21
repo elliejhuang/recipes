@@ -1,9 +1,15 @@
 {
+  "tests/e2e/deck-race.spec.ts": "0321e9d3eefa0bc13a1b160ade9edfc39d7450bc70f8b51e3f2e03b06f4e34d6",
+  "tests/e2e/deck-sheets.spec.ts": "8be2fec07191c539e248218331da9c3509b53e397fe4b479f04489298446df6b",
   "tests/e2e/deck-today.spec.ts": "a3c92756ec5382b9b96cf47389a7a058efa7924fbc0c307aad3dca00c2c0278b",
+  "tests/e2e/groceries.spec.ts": "ba14be0fe7ca8c05ffef51096484e74098d75b019b8238f66b623cfbfbe54627",
+  "tests/e2e/smoke.spec.ts": "4b245836c4c3eb8d2f0e08c6091e6aae80697881547bf622d93cc4d33b6563b5",
   "tests/lock.mjs": "ebfb9d4e62bda21dcf0f791b009683c2d125858b1a7b1a514acc7d6130e5feef",
   "tests/unit/grader-parsers.test.ts": "b263c72aecaffeee7457119f7fffa70f4b165a763d259caed743024d80893b33",
   "tests/unit/grader-voice.test.ts": "78c110b38a07da729b6bf6f7d7b35b31a3daecdb4e758707eb683721644279aa",
   "tests/unit/parsers.test.ts": "b6bfdb2fc495d29104cc4d98db9eab15ba89c4f73eb75bae5b3267dc3821cabe",
   "tests/unit/plan-format.test.ts": "34dd47b7d0e581ae8069c860336f7be582e88d90df6496becf4bbb07b44d01e5",
+  "tests/unit/recipes-db.test.ts": "3b8fa78507d12ce565f04ac065e7cdf51d55018bab24d108de12d660d85781a6",
+  "tests/unit/recipes.test.ts": "bf0ec6f1ec3b0a61d8536c398a1dc51b8d0faf8f4c83e190a0a9b0dd3e6a193f",
   "tests/unit/voice.test.ts": "ba9ad31b27537cebda942c7a6a106b5f28364203d3f90d489fd30b0da8d15b97"
 }
