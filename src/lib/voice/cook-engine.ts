@@ -173,7 +173,11 @@ function matchGroceries(part: string, rows: GroceryRow[]): GroceryRow[] {
 const list = (items: string[]) =>
   items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
-const ORDINAL: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, last: -1 };
+const ORDINAL: Record<string, number> = {
+  first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5,
+  sixth: 6, "6th": 6, seventh: 7, "7th": 7, eighth: 8, "8th": 8, ninth: 9, "9th": 9, tenth: 10, "10th": 10, last: -1,
+};
+const ORDINAL_STEP = new RegExp(`\\b(${Object.keys(ORDINAL).join("|")}|final) step\\b`);
 
 /* ----------------------------------------------------------- the intents --- */
 
@@ -181,10 +185,13 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   const s = normalize(input);
   const wordCount = s ? s.split(" ").length : 0;
   if (!s) return { reply: "", ok: true, ignore: true, effects: [] };
+  // Minutes, hours and oven temperatures are numbers, but not amounts.
+  const sa = s.replace(/\b\d+(?:\.\d+)? (?:minutes?|mins?|seconds?|secs?|hours?|hrs?|degrees?|celsius|fahrenheit)\b(?: [cf]\b)?/g, " ").replace(/\s+/g, " ").trim();
 
   /* Confirming the finish. */
   if (ctx.pendingFinish) {
-    if (/^(yes|yeah|yep|yup|sure|ok|okay|confirm|do it|finish|im done|mark it)\b/.test(s)) {
+    // A whole short "yes", not a sentence that merely starts with one ("okay next step").
+    if (/^(?:(?:yes|yeah|yep|yup|sure|ok|okay|confirm)(?: (?:please|thanks|do it|mark it|mark it made|finish|its done|im done))?|do it|finish|finish up|im done|mark it|mark it made)$/.test(s)) {
       return done("Nice. Marking it made.", [{ type: "finish" }]);
     }
     if (/^(no|nope|nah|cancel|not yet|wait|keep cooking|go back)\b/.test(s)) {
@@ -239,24 +246,29 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     if (/next/.test(s)) return nextStep();
     return steps.length ? readStep(ctx.step) : done("This recipe doesn't have steps saved.");
   }
+  const stepBack = () => (steps.length ? readStep(Math.max(0, ctx.step - 1)) : done("This recipe doesn't have steps saved."));
+  // "what was the last step" asks about the one just done, not the final one.
+  if (/\b(was|were)\b.*\b(last|previous|prior) step\b|\bstep before\b/.test(s)) return stepBack();
+  if (/\b(start over|from the top|from the start|restart|begin again|beginning)\b|\b(back|go) to (the )?(start|beginning|top)\b/.test(s)) return readStep(0);
   const stepNum = s.match(/\bstep (?:number )?(\d+)\b/);
   if (stepNum && !/\bhow many\b/.test(s)) {
     const n = Number(stepNum[1]);
     if (n < 1 || n > steps.length) return done(`There ${steps.length === 1 ? "is only 1 step" : `are only ${steps.length} steps`}.`, [], false);
     return readStep(n - 1);
   }
-  const ordinal = s.match(/\b(first|1st|second|2nd|third|3rd|fourth|last|final) step\b/);
+  const ordinal = s.match(ORDINAL_STEP);
   if (ordinal) {
     const n = ordinal[1] === "final" ? -1 : ORDINAL[ordinal[1]];
+    if (n > steps.length) return done(`There ${steps.length === 1 ? "is only 1 step" : `are only ${steps.length} steps`}.`, [], false);
     return readStep(n === -1 ? steps.length - 1 : n - 1);
   }
+  if (/^skip( this| it| that)?( step)?$|^skip ahead$/.test(s)) return nextStep();
   if (/^(next|next one|continue|go on|keep going|move on|go next)$|\bnext step\b|\b(go|move|skip) (to |on to )?(the )?next\b|\bwhats next\b/.test(s)) {
     return nextStep();
   }
   if (/^(back|go back|previous|previous one|last one|before)$|\b(previous|last|go back|back a|one back)( a)? ?steps?\b|\bgo back\b/.test(s) && !/\bgrocer/.test(s)) {
-    return steps.length ? readStep(Math.max(0, ctx.step - 1)) : done("This recipe doesn't have steps saved.");
+    return stepBack();
   }
-  if (/\b(start over|from the top|from the start|restart|begin again|beginning)\b/.test(s)) return readStep(0);
   if (/^(repeat|again|repeat that|say that again|say again|what was that|come again|pardon|sorry what|read (it|that) (again|back))$|\b(repeat|say) (that|it)( again)?\b/.test(s) || (hasStepWord && /\b(repeat|again|read)\b/.test(s))) {
     if (hasStepWord || !ctx.lastReply) return readStep(ctx.step);
     return done(ctx.lastReply);
@@ -274,7 +286,9 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     /\b(?:i (?:just |already )?(?:got|bought|grabbed|picked up|have)|got|bought|grabbed|picked up|check off|checked off|cross off|crossed off|tick off|mark off|marked off|uncheck|un check|put back|i didnt get|i dont have)\b ?(.*)/,
   );
   const markWord = s.match(/^mark (.+?)(?: as)? (?:got|bought|done|checked|off|purchased)$/);
-  if ((isMarking || markWord) && !/\b(left|remaining|still need|what)\b/.test(s)) {
+  // "i have 3 eggs" / "i have 150 grams of chicken" is what's on the counter, not the store.
+  const onCounter = /\b(i have|ive got|i weighed|i measured)\b/.test(s) && /\d/.test(sa) && findIngredient(sa, ctx.ingredients) !== null;
+  if ((isMarking || markWord) && !onCounter && !/\b(left|remaining|still need|what)\b/.test(s)) {
     const un = /\b(uncheck|un check|put back|i didnt get|i dont have)\b/.test(s);
     const rest = (markWord?.[1] ?? isMarking?.[1] ?? "")
       .replace(/\b(off|from|on|the|my|some|already|please|grocery|groceries|shopping|list|at the store|today)\b/g, " ")
@@ -341,7 +355,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   /* Swaps. */
   const swapVerb = /\b(swap|swaps|substitute|substitutes|substitution|substitutions|replace|replacement|alternative|alternatives|instead|switch|swapped)\b/.test(s);
   const useVerb = /\b(use|using|go with|pick|choose|take|ill have|lets do)\b|\bswitch to\b|\bswap (it )?(to|for|with)\b/.test(s);
-  const hasNumber = /\d/.test(s);
+  const hasNumber = /\d/.test(sa);
 
   const optionMatch = (candidates: CookIngredient[]): { ing: CookIngredient; line: string } | null => {
     const sentence = new Set(tokens(s));
@@ -409,8 +423,26 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     const factor = scaleWord[1] === "double" ? 2 : scaleWord[1] === "triple" ? 3 : 0.5;
     if (target.quantity !== null) return amountChange(target, target.quantity * factor, target.unit);
   }
+  if (hasNumber && changeVerb && !/\bhow (much|many)\b/.test(s)) {
+    // "make the chicken 300 grams and the eggs 3": each clause edits its own ingredient.
+    const edits: Effect[] = [];
+    for (const clause of sa.split(" and ")) {
+      const ing = findIngredient(clause, ctx.ingredients);
+      const m = clause.match(new RegExp(`(\\d+(?:\\.\\d+)?)(?: (${unitsRe}|[a-z]+))?`));
+      if (!ing || !m || edits.some((e) => e.type === "set-amount" && e.id === ing.id)) continue;
+      edits.push({ type: "set-amount", id: ing.id, quantity: Number(m[1]), unit: (m[2] && normalizeUnit(m[2])) || ing.unit });
+    }
+    if (edits.length > 1) {
+      const next = edits.reduce(applyEffect, ctx);
+      const said = edits.map((e) => {
+        const ing = next.ingredients.find((i) => e.type === "set-amount" && i.id === e.id)!;
+        return `${ing.name} set to ${describeAmount(ing).spoken}`;
+      });
+      return done(`${macroAfter(ctx, edits)} ${list(said)}.`, [...edits, { type: "focus", id: (edits[edits.length - 1] as { id: string }).id }]);
+    }
+  }
   if (target && hasNumber && changeVerb && !/\bhow (much|many)\b/.test(s)) {
-    const m = s.match(new RegExp(`(\\d+(?:\\.\\d+)?)(?: (${unitsRe}|[a-z]+))?`));
+    const m = sa.match(new RegExp(`(\\d+(?:\\.\\d+)?)(?: (${unitsRe}|[a-z]+))?`));
     if (m) {
       const q = Number(m[1]);
       const u = m[2] && normalizeUnit(m[2]) ? normalizeUnit(m[2]) : null;
@@ -476,8 +508,9 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
 }
 
 /** "625 calories, 55 grams of protein, 28 of fat and 6 of fiber per serving." after an effect. */
-function macroAfter(ctx: CookCtx, e: Effect): string {
-  const r = computeMacros(ctx.baseMacros, applyEffect(ctx, e).ingredients, ctx.recipeServings);
+function macroAfter(ctx: CookCtx, e: Effect | Effect[]): string {
+  const next = Array.isArray(e) ? e.reduce(applyEffect, ctx) : applyEffect(ctx, e);
+  const r = computeMacros(ctx.baseMacros, next.ingredients, ctx.recipeServings);
   const m = r.macros;
   return `${r.approximate ? "Roughly " : ""}${say(m.calories, "calories")}, ${say(m.proteinG, "grams of protein")}, ${say(m.fatG, "of fat")} and ${say(m.fiberG, "of fiber")} per serving.`.replace(/^Roughly (\d)/, "Roughly $1");
 }

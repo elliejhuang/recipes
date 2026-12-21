@@ -8,10 +8,10 @@ import { groceryItems, ingredients, planMeals, planWeeks, recipes } from "@/db/s
 import { groupSlots } from "@/lib/slots";
 import type { CookData } from "./types";
 
-const stepsOf = (method: string | null) =>
+export const stepsOf = (method: string | null) =>
   (method ?? "")
     .split(/\n+/)
-    .map((l) => l.replace(/^\s*(?:step\s*)?\d+\s*[.):-]\s*/i, "").trim())
+    .map((l) => l.replace(/^\s*(?:step\s*)?\d+\s*(?:[.)](?=\s|[a-z])|[:\-–—](?=\s))\s*/i, "").trim())
     .filter(Boolean);
 
 export async function getCookData(mealId: number): Promise<CookData | null> {
