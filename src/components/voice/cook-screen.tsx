@@ -200,10 +200,14 @@ export function CookScreen({
   /* Keep the screen on while cooking. */
   useEffect(() => {
     let lock: { release(): Promise<void> } | null = null;
+    let gone = false;
     const request = async () => {
       try {
         const nav = navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } };
-        lock = (await nav.wakeLock?.request("screen")) ?? null;
+        const got = (await nav.wakeLock?.request("screen")) ?? null;
+        // Unmounted while the request was pending: nothing will release it later.
+        if (gone) void got?.release();
+        else lock = got;
       } catch {
         /* Not allowed, or not supported: the screen may dim, nothing breaks. */
       }
@@ -212,6 +216,7 @@ export function CookScreen({
     const again = () => document.visibilityState === "visible" && void request();
     document.addEventListener("visibilitychange", again);
     return () => {
+      gone = true;
       document.removeEventListener("visibilitychange", again);
       void lock?.release();
     };
