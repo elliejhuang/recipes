@@ -1,5 +1,6 @@
 {
   "tests/e2e/card-spacing.spec.ts": "961b7fe020b34e29af962c69e054307c36e6794de2aca6bc7ebf9961ae0a6e1b",
+  "tests/e2e/cook-alignment.spec.ts": "beae509b56e7a2dae1a8eec52c9b45fccdde7e2e8d5bd5f47bbd477c66445fdf",
   "tests/e2e/cook-voice.spec.ts": "44eb11aae676a9630799acaff41cc73d059e6aafce127d98a6a9cc7cbecad697",
   "tests/e2e/deck-race.spec.ts": "0321e9d3eefa0bc13a1b160ade9edfc39d7450bc70f8b51e3f2e03b06f4e34d6",
   "tests/e2e/deck-sheets.spec.ts": "8be2fec07191c539e248218331da9c3509b53e397fe4b479f04489298446df6b",
