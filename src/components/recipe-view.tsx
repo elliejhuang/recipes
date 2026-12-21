@@ -151,13 +151,13 @@ export function RecipeView({
         <button
           onClick={() => router.push("/")}
           aria-label="Back"
-          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-stone"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-stone"
         >
           <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
         <button
           onClick={() => setEditing(true)}
-          className="rounded-full bg-stone px-4 py-2.5 text-sm leading-[18px] font-semibold"
+          className="inline-flex min-h-11 items-center rounded-full bg-stone px-5 text-sm leading-[18px] font-semibold"
         >
           Edit
         </button>
@@ -485,14 +485,16 @@ function CaloriesLine({
 /** How many servings it makes — the calories above are one of them. */
 function ServingsStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center gap-1 rounded-full bg-stone p-1" role="group" aria-label="Servings">
+    <div className="flex items-center rounded-full bg-stone" role="group" aria-label="Servings">
       <button
         onClick={() => onChange(value - 1)}
         disabled={value <= 1}
         aria-label="Fewer servings"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+        className="group flex size-11 items-center justify-center rounded-full disabled:opacity-35"
       >
-        <Minus size={16} strokeWidth={2.4} />
+        <span className="flex size-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)]">
+          <Minus size={16} strokeWidth={2.4} />
+        </span>
       </button>
       <span aria-live="polite" className="min-w-[5.5rem] text-center text-sm leading-[18px] font-semibold tabular-nums">
         {value === 1 ? "1 serving" : `${value} servings`}
@@ -501,9 +503,11 @@ function ServingsStepper({ value, onChange }: { value: number; onChange: (n: num
         onClick={() => onChange(value + 1)}
         disabled={value >= 99}
         aria-label="More servings"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+        className="group flex size-11 items-center justify-center rounded-full disabled:opacity-35"
       >
-        <Plus size={16} strokeWidth={2.4} />
+        <span className="flex size-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)]">
+          <Plus size={16} strokeWidth={2.4} />
+        </span>
       </button>
     </div>
   );
