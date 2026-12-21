@@ -5,6 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // e2e specs stub browser APIs (SpeechRecognition, wakeLock…) that have no
+  // types in lib.dom; `any` there is the honest type for a hand-made mock.
+  {
+    files: ["tests/e2e/**/*.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
