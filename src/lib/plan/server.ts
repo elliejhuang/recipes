@@ -495,10 +495,10 @@ export async function getCookedMeal(mealId: number): Promise<CookedMeal | null> 
   };
 }
 
-/** Writes. Rating is 1 to 5; the note is trimmed, empty means none. */
-export async function rateMealRow(mealId: number, rating: number, note: string) {
-  const r = Math.round(rating);
-  if (!Number.isInteger(r) || r < 1 || r > 5) throw new Error("Rating is 1 to 5.");
+/** Writes. Rating is 1 to 5, or null for none; the note is trimmed, empty means none. */
+export async function rateMealRow(mealId: number, rating: number | null, note: string) {
+  const r = rating === null ? null : Math.round(rating);
+  if (r !== null && (!Number.isInteger(r) || r < 1 || r > 5)) throw new Error("Rating is 1 to 5.");
   await db
     .update(planMeals)
     .set({ rating: r, note: note.trim() || null })

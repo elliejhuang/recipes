@@ -41,7 +41,7 @@ export async function deckUndo(mealId: number) {
   revalidatePath("/");
 }
 
-export async function rateMeal(mealId: number, rating: number, note: string) {
+export async function rateMeal(mealId: number, rating: number | null, note: string) {
   await rateMealRow(mealId, rating, note);
   revalidatePath("/");
 }
