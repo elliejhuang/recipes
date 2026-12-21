@@ -171,9 +171,8 @@ export default function ImportWeekPage() {
                           : "text-[13px] leading-5 text-warn tabular-nums"
                       }
                     >
-                      {Math.round(d.calories)} cal · {Math.round(d.protein)}g
-                      protein · {Math.round(d.fat)}g fat · {Math.round(d.fiber)}
-                      g fiber
+                      {Math.round(d.calories)} kcal · {Math.round(d.protein)} g protein ·{" "}
+                      {Math.round(d.fat)} g fat · {Math.round(d.fiber)} g fiber
                     </span>
                   </div>
                   <p className="mt-1 text-[13px] leading-5 text-secondary">

@@ -157,7 +157,7 @@ export function SwapSheet({
                             {o.title}
                           </span>
                           <span className="block truncate text-[13px] leading-[18px] text-secondary">
-                            {num(o.macros.calories)} cal · {grams(o.macros.proteinG)} protein
+                            {num(o.macros.calories)} kcal · {grams(o.macros.proteinG)} protein
                             {o.minutes ? ` · ${o.minutes} min` : ""}
                           </span>
                         </span>
