@@ -12,7 +12,12 @@
     "db:studio": "drizzle-kit studio",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx scripts/setup-db.mts",
-    "db:backfill-nutrition": "tsx scripts/backfill-nutrition.mts"
+    "db:backfill-nutrition": "tsx scripts/backfill-nutrition.mts",
+    "test": "tsx --test \"src/**/*.test.ts\" \"tests/unit/**/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "test:lock": "node tests/lock.mjs check",
+    "sandbox": "bash tests/sandbox/up.sh",
+    "verify": "npm run test:lock && tsc --noEmit && eslint && npm test && npm run test:e2e"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
@@ -31,6 +36,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
