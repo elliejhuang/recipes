@@ -64,7 +64,7 @@ export function applyEffect(ctx: CookCtx, e: Effect): CookCtx {
         ...i,
         quantity: e.quantity,
         unit: e.unit,
-        line: lineFor(i.name, e.quantity, e.unit),
+        line: lineFor(i.name, e.quantity, e.unit, i.line),
       }));
     case "swap":
       return edit(e.id, (i) => {

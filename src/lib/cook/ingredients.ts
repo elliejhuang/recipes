@@ -52,8 +52,11 @@ export function buildIngredients(slots: CookSlot[]): CookIngredient[] {
 
 export const swapsOf = (ing: CookIngredient) => ing.options.filter((l) => l !== ing.base);
 
-export function lineFor(name: string, quantity: number | null, unit: string | null): string {
-  return `${formatMeasure(quantity, unit)} ${midSentence(name)}`.trim();
+/** `written` is the line the name came from: when given, the name keeps that line's casing. */
+export function lineFor(name: string, quantity: number | null, unit: string | null, written?: string): string {
+  const at = written ? written.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  const shown = at >= 0 ? written!.slice(at, at + name.length) : midSentence(name);
+  return `${formatMeasure(quantity, unit)} ${shown}`.trim();
 }
 
 const asInput = (ing: Pick<CookIngredient, "name" | "line" | "quantity" | "unit">): EstimateInput => ({
