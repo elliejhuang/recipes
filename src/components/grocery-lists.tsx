@@ -222,7 +222,8 @@ function SingleList({
   const checked = items.filter(isChecked).length;
   const left = items.length - checked;
 
-  const add = () => {
+  /** `keepTyping` only from return: after a tap elsewhere, pulling focus back would raise the keyboard again. */
+  const add = (keepTyping: boolean) => {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
@@ -230,7 +231,7 @@ function SingleList({
     startTransition(async () => {
       await actions.add(list.id, text);
       setAdded((a) => a.filter((x) => x !== text));
-      inputRef.current?.focus();
+      if (keepTyping) inputRef.current?.focus();
     });
   };
 
@@ -373,7 +374,9 @@ function SingleList({
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
-            if (name.trim() && name !== shownName) startTransition(() => void actions.renameList(list.id, name));
+            // A blank name isn't saved, so don't leave a blank title on screen either.
+            if (!name.trim()) setName(shownName);
+            else if (name !== shownName) startTransition(() => void actions.renameList(list.id, name));
           }}
           aria-label="List name"
           className="mt-4 h-11 w-full border-none bg-transparent p-0 text-[28px] leading-9 font-medium tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
@@ -414,9 +417,9 @@ function SingleList({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") add();
+            if (e.key === "Enter") add(true);
           }}
-          onBlur={add}
+          onBlur={() => add(false)}
           placeholder="Add an item"
           className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
         />
@@ -497,7 +500,8 @@ function Row({
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
-            if (name.trim() && name !== item.name) onRename(name);
+            if (!name.trim()) setName(item.name);
+            else if (name !== item.name) onRename(name);
           }}
           aria-label="Item"
           className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"

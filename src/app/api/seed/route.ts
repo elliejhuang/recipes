@@ -21,6 +21,8 @@ export async function POST(request: Request) {
     prepMinutes: recipe.prepMinutes,
     cookMinutes: recipe.cookMinutes,
     tags: recipe.tags,
+    // saveRecipe refuses a recipe with no meal; a seeded one goes under Lunch & Dinner unless it says otherwise.
+    mealPeriods: (recipe as ImportedRecipe & { mealPeriods?: string[] }).mealPeriods ?? ["main"],
     ingredientLines: recipe.ingredientLines,
     method: recipe.stepLines.join("\n"),
     notes: null,
