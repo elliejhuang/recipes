@@ -22,6 +22,7 @@ import {
   PORTION_UNIT,
   toLearnedEntry,
   type MacroOverride,
+  EMPTY_MACROS,
 } from "./nutrition";
 import { isMealPeriod } from "./meal-periods";
 import { parseIngredientLine } from "./parse-ingredient";
@@ -733,8 +734,16 @@ async function refreshEstimate(recipeId: number) {
     recipe.servings,
     learned,
   );
-  // Nothing picked at all is a real (empty) answer; picks that match nothing aren't.
-  if (!estimate.matched && rows.length) return;
+  // Nothing picked at all is a real (empty) answer. Picks that match nothing
+  // aren't an answer either way: clear the old number rather than show the
+  // last selection's calories as this one's.
+  if (!estimate.matched && rows.length) {
+    await db
+      .update(recipes)
+      .set({ ...EMPTY_MACROS, nutritionSource: null })
+      .where(eq(recipes.id, recipeId));
+    return;
+  }
   await db
     .update(recipes)
     .set({ ...estimate.perServing, nutritionSource: "estimated" })
