@@ -97,7 +97,7 @@ t("D12: concurrent grocery rebuilds don't duplicate items", async () => {
   const r = await save({ title: "D12", ingredientLines: ["2 eggs", "1 cup flour", "1 lemon"] });
   const list = await m.q.ensureDefaultList();
   await m.db.insert(m.s.listMembers).values({ listId: list.id, recipeId: r.id });
-  await Promise.all(Array.from({ length: 6 }, () => quiet(() => m.a.rebuildAutoList())));
+  await Promise.all(Array.from({ length: 12 }, () => quiet(() => m.a.rebuildAutoList())));
   const auto = await m.q.ensureAutoList();
   const items = await m.db.select().from(m.s.groceryItems).where(m.eq(m.s.groceryItems.listId, auto.id));
   const names = items.map((i) => i.name);

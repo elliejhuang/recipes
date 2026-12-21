@@ -87,6 +87,18 @@ function clamp(value: number, min: number, max: number) {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
 }
 
+/** Minutes as a whole number, or null for NaN, negatives and nonsense. */
+function cleanMinutes(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value < 0) return null;
+  return Math.min(Math.round(value), 100_000);
+}
+
+/** One nutrition figure, or null when it isn't a sane non-negative number. */
+function cleanMacro(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value < 0) return null;
+  return Math.min(value, 1_000_000);
+}
+
 /** A slot named after what's in it, for lines that arrive without one. */
 function defaultSlotName(line: string) {
   return parseIngredientLine(line).name || line;
@@ -97,11 +109,19 @@ function toSlots(input: Pick<RecipeInput, "slots" | "ingredientLines">): DraftSl
 }
 
 async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
+  // Delete-then-insert has to be one step: if the insert fails, the recipe
+  // must keep the ingredients it had rather than end up with none.
+  await db.transaction(async (tx) => writeIngredientRows(tx, recipeId, slots));
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function writeIngredientRows(tx: Tx, recipeId: number, slots: DraftSlot[]) {
   // A hand-entered nutrition override lives on the ingredient row, but every
   // save deletes and reinserts every row for the recipe. Carry overrides
   // forward by matching on the raw line text — exact rewordings lose the
   // override, but an untouched line keeps it.
-  const previous = await db
+  const previous = await tx
     .select({
       raw: ingredients.raw,
       caloriesOverride: ingredients.caloriesOverride,
@@ -119,7 +139,7 @@ async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
       .map((p) => [p.raw, p]),
   );
 
-  await db.delete(ingredients).where(eq(ingredients.recipeId, recipeId));
+  await tx.delete(ingredients).where(eq(ingredients.recipeId, recipeId));
 
   const rows = withUniqueNames(slots, defaultSlotName)
     .flatMap((slot) => slot.options.map((option) => ({ slot: slot.name, ...option })))
@@ -146,7 +166,7 @@ async function writeIngredients(recipeId: number, slots: DraftSlot[]) {
       };
     });
 
-  if (rows.length) await db.insert(ingredients).values(rows);
+  if (rows.length) await tx.insert(ingredients).values(rows);
 }
 
 export async function saveRecipe(input: RecipeInput): Promise<number> {
@@ -161,7 +181,17 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   // from the ingredients, so a recipe never shows nothing while its ingredient
   // list says plenty.
   const slots = toSlots(input);
-  let nutrition = input.nutrition ?? null;
+  let nutrition = input.nutrition
+    ? {
+        calories: cleanMacro(input.nutrition.calories),
+        proteinG: cleanMacro(input.nutrition.proteinG),
+        carbsG: cleanMacro(input.nutrition.carbsG),
+        fatG: cleanMacro(input.nutrition.fatG),
+        fiberG: cleanMacro(input.nutrition.fiberG),
+        sugarG: cleanMacro(input.nutrition.sugarG),
+        sodiumMg: cleanMacro(input.nutrition.sodiumMg),
+      }
+    : null;
   let nutritionSource = input.nutritionSource ?? null;
 
   const hasNutrition =
@@ -181,6 +211,11 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
     if (estimate.matched > 0) {
       nutrition = estimate.perServing;
       nutritionSource = "estimated";
+    } else if (nutritionSource === "estimated") {
+      // The old estimate was for ingredients that are gone; showing it now
+      // would be a number about a different recipe.
+      nutrition = null;
+      nutritionSource = null;
     }
   }
 
@@ -189,9 +224,9 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
     imageUrl: input.imageUrl?.trim() || null,
     sourceUrl: input.sourceUrl?.trim() || null,
     sourceName: input.sourceName?.trim() || null,
-    servings: Math.max(1, Math.round(input.servings || 1)),
-    prepMinutes: input.prepMinutes ?? null,
-    cookMinutes: input.cookMinutes ?? null,
+    servings: Math.min(99, Math.max(1, Math.round(input.servings || 1))),
+    prepMinutes: cleanMinutes(input.prepMinutes),
+    cookMinutes: cleanMinutes(input.cookMinutes),
     tags: (input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
     method: input.method?.trim() || null,
     notes: input.notes?.trim() || null,
@@ -278,7 +313,8 @@ export async function setIngredientNutrition(
       fiberOverride: macros?.fiberG ?? null,
       sugarOverride: macros?.sugarG ?? null,
     })
-    .where(eq(ingredients.id, ingredientId))
+    // Scoped to the recipe, so an id from another recipe can't be written to.
+    .where(and(eq(ingredients.id, ingredientId), eq(ingredients.recipeId, recipeId)))
     .returning();
 
   // A filled-in override is a lesson, not just a fix for this one line — it's
@@ -443,37 +479,46 @@ export async function clearList(listId: number) {
  * about dinner shouldn't cost you the aisles you already walked.
  */
 export async function rebuildAutoList() {
-  const list = await ensureAutoList();
-  const rows = await getPlanIngredients();
+  // Two rebuilds at once (a fast double-tap, two tabs) would both delete and
+  // then both insert, doubling the list. One at a time, via a lock that
+  // lasts until the transaction commits, so the second reads the first's result.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${AUTO_LIST_LOCK})`);
 
-  const existing = await db
-    .select()
-    .from(groceryItems)
-    .where(eq(groceryItems.listId, list.id));
+    const list = await ensureAutoList(tx);
+    const rows = await getPlanIngredients(tx);
 
-  const previouslyChecked = new Set(
-    existing.filter((item) => item.checked).map((item) => item.name.toLowerCase()),
-  );
+    const existing = await tx
+      .select()
+      .from(groceryItems)
+      .where(eq(groceryItems.listId, list.id));
 
-  const generated = aggregateGroceries(rows).map((item, index) => ({
-    listId: list.id,
-    name: item.name,
-    quantity: item.quantity,
-    unit: item.unit,
-    detail: item.detail,
-    position: index,
-    checked: previouslyChecked.has(item.name.toLowerCase()),
-    isManual: false,
-  }));
+    const previouslyChecked = new Set(
+      existing.filter((item) => item.checked).map((item) => item.name.toLowerCase()),
+    );
 
-  await db
-    .delete(groceryItems)
-    .where(and(eq(groceryItems.listId, list.id), eq(groceryItems.isManual, false)));
+    const generated = aggregateGroceries(rows).map((item, index) => ({
+      listId: list.id,
+      name: item.name,
+      quantity: item.quantity,
+      unit: item.unit,
+      detail: item.detail,
+      position: index,
+      checked: previouslyChecked.has(item.name.toLowerCase()),
+      isManual: false,
+    }));
 
-  if (generated.length) await db.insert(groceryItems).values(generated);
+    await tx
+      .delete(groceryItems)
+      .where(and(eq(groceryItems.listId, list.id), eq(groceryItems.isManual, false)));
+
+    if (generated.length) await tx.insert(groceryItems).values(generated);
+  });
 
   revalidatePath("/groceries");
 }
+
+const AUTO_LIST_LOCK = 7_302_001;
 
 export async function createGroceryList(name: string): Promise<number> {
   const trimmed = name.trim() || "New list";
@@ -563,7 +608,10 @@ export async function setCoverPhoto(photoId: number, recipeId: number) {
     .update(photos)
     .set({ isCover: false })
     .where(and(eq(photos.recipeId, recipeId), eq(photos.isCover, true)));
-  await db.update(photos).set({ isCover: true }).where(eq(photos.id, photoId));
+  await db
+    .update(photos)
+    .set({ isCover: true })
+    .where(and(eq(photos.id, photoId), eq(photos.recipeId, recipeId)));
 
   revalidatePath("/");
   revalidatePath(`/recipes/${recipeId}`);
@@ -577,7 +625,7 @@ export async function updatePhotoCaption(
   await db
     .update(photos)
     .set({ caption: caption.trim() || null })
-    .where(eq(photos.id, photoId));
+    .where(and(eq(photos.id, photoId), eq(photos.recipeId, recipeId)));
   revalidatePath(`/recipes/${recipeId}`);
 }
 
@@ -734,6 +782,10 @@ export async function addOption(recipeId: number, slot: string, line: string) {
     // The first option in a brand-new slot is the chosen one by definition.
     selected: inSlot === 0,
   });
-  if (inSlot === 0) await refreshEstimate(recipeId);
+  if (inSlot === 0) {
+    await refreshEstimate(recipeId);
+    // It's selected, so it's something to buy if the recipe is in To Make.
+    await rebuildAutoList();
+  }
   revalidatePath(`/recipes/${recipeId}`);
 }
