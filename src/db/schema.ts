@@ -12,6 +12,7 @@ import {
   jsonb,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
+import type { PlanInputs } from "@/lib/plan/inputs";
 
 export const recipes = pgTable(
   "recipes",
@@ -238,8 +239,18 @@ export const planWeeks = pgTable("plan_weeks", {
   notes: text("notes"),
   // The pasted reply, kept so a bad import can be looked at or redone.
   raw: text("raw").notNull(),
+  // The inputs this week was planned from (season, cycle week, weight, goal, targets, preferences).
+  inputs: jsonb("inputs").$type<PlanInputs>(),
   groceryListId: integer("grocery_list_id").references(() => groceryLists.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** The one editable set of plan inputs (row id 1), as of the week it describes. */
+export const planInputs = pgTable("plan_inputs", {
+  id: serial("id").primaryKey(),
+  data: jsonb("data").$type<PlanInputs>().default({}).notNull(),
+  asOf: date("as_of", { mode: "string" }),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 /**

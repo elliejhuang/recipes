@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { PLAN_PERIODS } from "./types";
+import { inputsSchema } from "./inputs";
 
 const num = z.coerce.number({ error: "is missing or not a number" }).finite();
 
@@ -60,6 +61,8 @@ export const weekSchema = z.object({
     .optional()
     .default({}),
   notes: z.string().optional().nullable(),
+  /** What this plan was based on: season, cycle week, weight, goal, targets, preferences. Saved to the profile. */
+  inputs: inputsSchema.optional(),
   meals: z.array(meal).min(1, "has no meals"),
   groceries: z
     .array(
