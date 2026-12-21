@@ -52,10 +52,15 @@ export function buildIngredients(slots: CookSlot[]): CookIngredient[] {
 
 export const swapsOf = (ing: CookIngredient) => ing.options.filter((l) => l !== ing.base);
 
-/** `written` is the line the name came from: when given, the name keeps that line's casing. */
+/**
+ * `written` is the line the name came from: when given, the name keeps that line's casing,
+ * except a capital that only starts the line ("Salt, to taste"), which drops mid-sentence.
+ */
 export function lineFor(name: string, quantity: number | null, unit: string | null, written?: string): string {
-  const at = written ? written.toLowerCase().indexOf(name.toLowerCase()) : -1;
-  const shown = at >= 0 ? written!.slice(at, at + name.length) : midSentence(name);
+  const from = written?.trimStart() ?? "";
+  const at = from ? from.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  const asWrote = at >= 0 ? from.slice(at, at + name.length) : name;
+  const shown = at > 0 ? asWrote : midSentence(asWrote);
   return `${formatMeasure(quantity, unit)} ${shown}`.trim();
 }
 
