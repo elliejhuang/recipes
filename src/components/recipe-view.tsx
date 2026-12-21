@@ -453,7 +453,7 @@ function CaloriesLine({
 
   return (
     <div>
-      <button onClick={onOpen} className="text-left" aria-label="Calories by ingredient">
+      <button onClick={onOpen} className="min-h-11 text-left" aria-label="Calories by ingredient">
         {calories != null ? (
           <>
             {/* Phone: kcal rides the same line as the number, and fat joins
