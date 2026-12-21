@@ -61,9 +61,12 @@ export function GroceryLists({
   const [query, setQuery] = useState("");
   const [, startTransition] = useTransition();
 
-  const visible = query.trim()
+  const matching = query.trim()
     ? lists.filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()))
     : lists;
+  // Lists with something left to buy first; finished or empty ones after. Stable otherwise.
+  const toBuy = (l: (typeof lists)[number]) => l.items.some((i) => !i.checked);
+  const visible = [...matching.filter(toBuy), ...matching.filter((l) => !toBuy(l))];
   const open = lists.find((l) => l.id === openId);
 
   if (open) {
