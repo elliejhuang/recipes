@@ -9,6 +9,7 @@
   "tests/e2e/groceries.spec.ts": "ba14be0fe7ca8c05ffef51096484e74098d75b019b8238f66b623cfbfbe54627",
   "tests/e2e/recipe-a11y.spec.ts": "7671a5240962bf3a7c8856e80a774326eb6870c321a7eaa5976d7abc4172795e",
   "tests/e2e/recipe-calories-target.spec.ts": "6d1d29da4ac93c8e62f6b6ea9901448f6341b40cbe8dfe673baea4d2af4e207c",
+  "tests/e2e/recipe-pill-amount.spec.ts": "a7579647cac7ef704e54d076e5f7603bcd4d7dbd86019c8532b8f5460c1bd296",
   "tests/e2e/recipe-targets.spec.ts": "2430691371a8f7279a257a7593d3df45b6b54398248f2ccfb48da20951c570a2",
   "tests/e2e/smoke.spec.ts": "4b245836c4c3eb8d2f0e08c6091e6aae80697881547bf622d93cc4d33b6563b5",
   "tests/e2e/ui-consistency.spec.ts": "e4b6c9deacc92942a8902a608989dabcd18fff09403c0b76a0ba00600a7f7f8c",
