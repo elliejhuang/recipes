@@ -9,34 +9,56 @@
 import { z } from "zod";
 import { PLAN_PERIODS } from "./types";
 
-const num = z.coerce.number({ error: "is missing or not a number" }).finite();
+// A number, or a string of one ("460"). Not z.coerce on its own: that turns
+// null, "" and false into 0, so a field Claude left out read as "0 g protein".
+const MISSING = "is missing or not a number";
+const num = z
+  .union([z.number(), z.string().trim().min(1)], { error: MISSING })
+  .transform(Number)
+  .refine(Number.isFinite, MISSING);
+const amount = num.refine((n) => n >= 0, "can't be negative");
+const positive = num.refine((n) => n > 0, "should be more than 0");
+/** Left out or null both mean "none", never 0. */
+const optionalAmount = amount.optional().nullable();
+const target = z.preprocess((v) => (v === null ? undefined : v), amount.optional());
 
 const macros = z.object({
-  calories: num,
-  protein_g: num,
-  carbs_g: num.optional().nullable(),
-  fat_g: num,
-  fiber_g: num.optional().nullable(),
+  calories: amount,
+  protein_g: amount,
+  carbs_g: optionalAmount,
+  fat_g: amount,
+  fiber_g: optionalAmount,
 });
 
-const ingredient = z.union([
-  z.string().min(1).transform((item) => ({ item, swaps: [] as string[] })),
+// A bare string is shorthand for { item }. Preprocess rather than a union, so
+// an object missing its item says "needs an item" instead of "Invalid input".
+const ingredient = z.preprocess(
+  (v) => (typeof v === "string" ? { item: v } : v),
   z.object({
-    item: z.string().min(1),
+    item: z.string({ error: "needs an item" }).trim().min(1, "needs an item"),
     swaps: z.array(z.string().min(1)).optional().default([]),
   }),
-]);
+);
 
 const dish = z.object({
   title: z.string().min(1),
-  servings: num.optional().default(1),
-  minutes: num.optional().nullable(),
+  servings: positive.optional().default(1),
+  minutes: optionalAmount,
   ingredients: z.array(ingredient).default([]),
   steps: z.array(z.string()).default([]),
   macros,
 });
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "should be a date like 2026-12-21");
+const DATE_HINT = "should be a date like 2026-12-21";
+// The regex alone lets 2026-02-31 through, and Postgres then refuses it with a raw SQL error at save.
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, DATE_HINT)
+  .refine((s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+  }, DATE_HINT);
 
 const meal = dish.extend({
   id: z.string().min(1),
@@ -52,10 +74,10 @@ export const weekSchema = z.object({
   week_of: isoDate,
   targets: z
     .object({
-      calories: num.optional(),
-      protein_g: num.optional(),
-      fat_g: num.optional(),
-      fiber_g: num.optional(),
+      calories: target,
+      protein_g: target,
+      fat_g: target,
+      fiber_g: target,
     })
     .optional()
     .default({}),
@@ -125,9 +147,24 @@ export function parseWeek(text: string): ParseResult {
   const week = result.data;
   const warnings: string[] = [];
   const ids = new Set<string>();
+  const shared = new Set<string>();
   for (const m of week.meals) {
-    if (ids.has(m.id)) warnings.push(`Two meals share the id "${m.id}"; the second one's leftovers may link to the wrong meal.`);
+    if (ids.has(m.id) && !shared.has(m.id)) {
+      shared.add(m.id);
+      warnings.push(`Two meals share the id "${m.id}"; the second one's leftovers may link to the wrong meal.`);
+    }
     ids.add(m.id);
+  }
+  const dayNumber = (iso: string) => {
+    const [y, mo, d] = iso.split("-").map(Number);
+    return Date.UTC(y, mo - 1, d) / 86_400_000;
+  };
+  const start = dayNumber(week.week_of);
+  // 1970-01-01 was a Thursday, so day 4 of the epoch is a Monday.
+  if ((((start - 4) % 7) + 7) % 7 !== 0) warnings.push(`The week starts on ${week.week_of}, which isn't a Monday.`);
+  for (const m of week.meals) {
+    const offset = dayNumber(m.date) - start;
+    if (offset < 0 || offset > 6) warnings.push(`"${m.title}" is on ${m.date}, outside the week of ${week.week_of}.`);
   }
   for (const m of week.meals) {
     if (m.leftover_of && !ids.has(m.leftover_of)) {
