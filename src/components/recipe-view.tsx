@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { addOption, setServings, toggleOption, updateRecipeField } from "@/lib/actions";
 import { mealsLabel, mealsList } from "@/lib/meal-periods";
+import { singleFlight } from "@/lib/once";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
@@ -333,15 +334,23 @@ function OptionLabel({ raw, name }: { raw: string; name: string | null }) {
 function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
+  // Enter submits, then the field disables itself and blurs — which would
+  // submit again and add the option twice.
+  const flight = useRef(singleFlight());
 
   const submit = () => {
     const line = value.trim();
     if (!line) return setOpen(false);
-    startTransition(async () => {
-      await addOption(recipeId, slot, line);
-      setValue("");
-      setOpen(false);
+    void flight.current(async () => {
+      setPending(true);
+      try {
+        await addOption(recipeId, slot, line);
+        setValue("");
+        setOpen(false);
+      } finally {
+        setPending(false);
+      }
     });
   };
 
