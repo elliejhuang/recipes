@@ -276,7 +276,7 @@ function Ingredients({
                       aria-pressed={option.selected}
                       title={option.raw}
                       className={clsx(
-                        "max-w-full truncate rounded-full border-[1.5px] px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
+                        "inline-flex min-h-11 max-w-full items-center truncate rounded-full border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
                         option.selected
                           ? "border-ink bg-ink font-semibold text-white"
                           : "border-rule font-medium hover:border-faint",
@@ -300,11 +300,11 @@ function Ingredients({
                 aria-pressed={line.selected}
                 title={line.selected ? "Tap to leave it out" : "Left out — tap to put it back"}
                 className={clsx(
-                  "flex w-full items-baseline gap-3 py-2.5 text-left text-base leading-5 transition-opacity",
+                  "flex min-h-11 w-full items-baseline gap-3 py-3 text-left text-base leading-5 transition-opacity",
                   !line.selected && "opacity-45",
                 )}
               >
-                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">
+                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
                   <span className="sm:hidden">{shortenAmount(amount)}</span>
                   <span className="hidden sm:inline">{amount}</span>
                 </span>
@@ -359,7 +359,7 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
       <button
         onClick={() => setOpen(true)}
         aria-label={`Add an option to ${slot}`}
-        className="rounded-full border-[1.5px] border-dashed border-strong px-3.5 py-2 text-[15px] leading-[18px] font-semibold text-faint hover:border-muted hover:text-muted"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-[1.5px] border-dashed border-strong px-4 py-2 text-[15px] leading-[18px] font-semibold text-secondary hover:border-muted hover:text-ink"
       >
         +
       </button>

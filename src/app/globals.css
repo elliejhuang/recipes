@@ -7,6 +7,8 @@
   match, everywhere else. Hierarchy comes from size and weight together.
 */
 @theme {
+  /* One curve for every Tailwind transition: a strong ease-out (fast start, soft land). */
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), system-ui,
     "Helvetica Neue", Arial, sans-serif;
   --font-serif: var(--font-sans);
