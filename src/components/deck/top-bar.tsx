@@ -32,7 +32,7 @@ export function TopBar({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Link href="/plan/import" className={pill}>
             <ArrowDownToLine size={16} strokeWidth={1.75} aria-hidden />
-            Import week
+            New week
           </Link>
           <Link href="/recipes/new" className={pill}>
             <Plus size={16} strokeWidth={1.75} aria-hidden />

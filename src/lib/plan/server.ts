@@ -13,6 +13,7 @@ import {
   lists,
   planMeals,
   photos,
+  planInputs,
   planWeeks,
   recipes,
   type PlanMealRow,
@@ -21,6 +22,7 @@ import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ing
 import { withUniqueNames, type DraftSlot } from "@/lib/slots";
 import type { MealPeriod } from "@/lib/meal-periods";
 import type { PlanDish, PlanWeek } from "./format";
+import { advanceInputs, mergeInputs, nextMonday, type PlanInputs } from "./inputs";
 import { dedupeSwaps } from "@/components/deck/format";
 import type { CookedMeal, DeckData, DeckIngredient, DeckMeal, PlanMacros, PlanPeriod, SwapOption } from "./types";
 
@@ -109,11 +111,58 @@ function macroColumns(m: PlanDish["macros"]) {
   };
 }
 
+type Query = typeof db | Tx;
+
+/** The stored profile and the week it describes, or nothing yet. */
+async function loadProfile(q: Query) {
+  const [row] = await q.select().from(planInputs).where(eq(planInputs.id, 1));
+  return row ?? null;
+}
+
+async function storeProfile(q: Query, data: PlanInputs, asOf: string) {
+  await q
+    .insert(planInputs)
+    .values({ id: 1, data, asOf })
+    .onConflictDoUpdate({ target: planInputs.id, set: { data, asOf, updatedAt: new Date() } });
+}
+
+/**
+ * The inputs for the week being planned (default: the coming Monday), carried
+ * forward from the last time they were saved, so the cycle week and season
+ * have already moved on. First time through, targets come from the newest plan.
+ */
+export async function getPlanInputs(target = nextMonday()) {
+  if (process.env.OFFLINE_DB === "1") return { week_of: target, inputs: {} as PlanInputs, as_of: null, weeks_advanced: 0 };
+  const row = await loadProfile(db);
+  let base: PlanInputs = row?.data ?? {};
+  if (!row) {
+    const week = await getCurrentWeek();
+    if (week) base = { targets: week.targets, ...(week.inputs ?? {}) };
+  }
+  const { inputs, weeks } = advanceInputs(base, row?.asOf ?? null, target);
+  return { week_of: target, inputs, as_of: row?.asOf ?? null, weeks_advanced: weeks };
+}
+
+/** Saves edits to the inputs for the week being planned; whatever isn't in `patch` stays. */
+export async function savePlanInputs(patch: PlanInputs, target = nextMonday()) {
+  const current = await getPlanInputs(target);
+  const inputs = mergeInputs(current.inputs, patch);
+  await storeProfile(db, inputs, target);
+  return { ...current, inputs, as_of: target, weeks_advanced: 0 };
+}
+
 /** Saves a parsed week. Everything goes in one transaction: a half-imported week is worse than none. */
 export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
   const rotation = await rotationRecipeIds();
 
   return db.transaction(async (tx) => {
+    // The plan's own "inputs" (and its targets) update the profile, and the
+    // result is kept on the week as what it was planned from.
+    const profile = await loadProfile(tx);
+    const carried = advanceInputs(profile?.data ?? {}, profile?.asOf ?? null, week.week_of).inputs;
+    const inputs = mergeInputs(carried, { ...week.inputs, targets: { ...week.inputs?.targets, ...week.targets } });
+    await storeProfile(tx, inputs, week.week_of);
+
     let groceryListId: number | null = null;
     if (week.groceries.length) {
       // A new week's list replaces the old one: drop every list an earlier
@@ -143,7 +192,7 @@ export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
 
     const [w] = await tx
       .insert(planWeeks)
-      .values({ weekOf: week.week_of, targets: week.targets, notes: week.notes ?? null, raw, groceryListId })
+      .values({ weekOf: week.week_of, targets: week.targets, notes: week.notes ?? null, raw, inputs, groceryListId })
       .returning({ id: planWeeks.id });
 
     const keys = new Set(week.meals.map((m) => m.id));
@@ -314,6 +363,82 @@ export async function getDeckData(): Promise<DeckData | null> {
       eaten,
       targets: { calories: week.targets.calories, proteinG: week.targets.protein_g, fatG: week.targets.fat_g, fiberG: week.targets.fiber_g },
     },
+  };
+}
+
+/* ------------------------------------------------------------ read back --- */
+
+/**
+ * A saved week as plain data (the MCP get_week_plan tool): the newest week, or
+ * the newest import for `weekOf`. Unlike the deck it includes every meal,
+ * whatever its status, with the recipe's ingredients and steps.
+ */
+export async function getWeekPlan(weekOf?: string) {
+  const [week] = await db
+    .select()
+    .from(planWeeks)
+    .where(weekOf ? eq(planWeeks.weekOf, weekOf) : undefined)
+    .orderBy(desc(planWeeks.id))
+    .limit(1);
+  if (!week) return null;
+
+  const rows = await db
+    .select({ meal: planMeals, method: recipes.method })
+    .from(planMeals)
+    .innerJoin(recipes, eq(planMeals.recipeId, recipes.id))
+    .where(eq(planMeals.weekId, week.id))
+    .orderBy(asc(planMeals.date), asc(planMeals.position), asc(planMeals.id));
+
+  const recipeIds = [...new Set(rows.map((r) => r.meal.recipeId))];
+  const ingRows = recipeIds.length
+    ? await db
+        .select({ recipeId: ingredients.recipeId, raw: ingredients.raw })
+        .from(ingredients)
+        .where(and(inArray(ingredients.recipeId, recipeIds), eq(ingredients.selected, true)))
+        .orderBy(asc(ingredients.position), asc(ingredients.id))
+    : [];
+  const ingByRecipe = new Map<number, string[]>();
+  for (const r of ingRows) ingByRecipe.set(r.recipeId, [...(ingByRecipe.get(r.recipeId) ?? []), r.raw]);
+
+  const keyById = new Map(rows.map((r) => [r.meal.id, r.meal.planKey]));
+  const groceries = week.groceryListId
+    ? await db
+        .select({ name: groceryItems.name, aisle: groceryItems.detail })
+        .from(groceryItems)
+        .where(eq(groceryItems.listId, week.groceryListId))
+        .orderBy(asc(groceryItems.position), asc(groceryItems.id))
+    : [];
+
+  return {
+    id: week.id,
+    week_of: week.weekOf,
+    targets: week.targets,
+    notes: week.notes,
+    inputs: week.inputs,
+    saved_at: week.createdAt.toISOString(),
+    meals: rows.map(({ meal, method }) => ({
+      id: meal.planKey,
+      date: meal.date,
+      period: meal.period,
+      title: meal.title,
+      servings: meal.servings,
+      minutes: meal.minutes,
+      status: meal.status,
+      leftover_of: meal.leftoverOfKey,
+      alternate_of: meal.alternateOf ? keyById.get(meal.alternateOf) ?? null : null,
+      macros: {
+        calories: meal.calories,
+        protein_g: meal.proteinG,
+        carbs_g: meal.carbsG,
+        fat_g: meal.fatG,
+        fiber_g: meal.fiberG,
+      },
+      ingredients: ingByRecipe.get(meal.recipeId) ?? [],
+      steps: method ? method.split("\n") : [],
+      rating: meal.rating,
+      note: meal.note,
+    })),
+    groceries,
   };
 }
 

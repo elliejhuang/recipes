@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { parseWeek } from "./format";
-import { importWeek, markDone, markSkipped, rateMealRow, saveMealToWheel, swapMeal, undoMeal } from "./server";
+import { inputsSchema } from "./inputs";
+import { savePlanInputs, importWeek, markDone, markSkipped, rateMealRow, saveMealToWheel, swapMeal, undoMeal } from "./server";
 
 export type ImportResult = { ok: true; weekId: number } | { ok: false; errors: string[] };
 
@@ -14,6 +15,7 @@ export async function importWeekAction(raw: string): Promise<ImportResult> {
     const weekId = await importWeek(parsed.week, raw);
     revalidatePath("/");
     revalidatePath("/groceries");
+    revalidatePath("/plan/import");
     return { ok: true, weekId };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -49,4 +51,15 @@ export async function rateMeal(mealId: number, rating: number, note: string) {
 export async function saveToWheel(mealId: number) {
   await saveMealToWheel(mealId);
   revalidatePath("/");
+}
+
+/** The inputs form: blank fields clear a value, the rest are checked like the importer checks them. */
+export async function savePlanInputsAction(values: unknown): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+  const parsed = inputsSchema.safeParse(values);
+  if (!parsed.success) {
+    return { ok: false, errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(" → ") || "inputs"}: ${i.message}`) };
+  }
+  await savePlanInputs(parsed.data);
+  revalidatePath("/plan/import");
+  return { ok: true };
 }

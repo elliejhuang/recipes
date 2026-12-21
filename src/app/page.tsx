@@ -44,10 +44,10 @@ export default async function HomePage({
         <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">No week yet</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
-            Paste the plan from Claude and your meals show up here.
+            Ask Claude to plan your week and your meals show up here.
           </p>
           <Link href="/plan/import" className="btn btn-primary mt-6">
-            Import week
+            New week
           </Link>
         </div>
       </div>

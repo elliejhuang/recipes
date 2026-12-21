@@ -130,6 +130,24 @@ Push to GitHub, import the repo on Vercel, and copy all four environment
 variables from `.env.local` into the project's settings. Nothing else to
 configure.
 
+## Connecting Claude (MCP)
+
+`/api/mcp` is a remote MCP server (Streamable HTTP) with two tools:
+`save_week_plan` takes the same `recipe-box/week@1` JSON as the import screen
+and saves it through the same code; `get_week_plan` reads a saved week back.
+`get_plan_inputs` and `update_plan_inputs` read and write what shapes a plan
+(season, cycle week, weight, goal, targets, preferences), which you also see and
+edit on the New week screen. A plan's optional `inputs` object updates them when
+it is saved. Run `npm run db:setup` after deploying to add the two new columns.
+
+Set `MCP_TOKEN` on Vercel to a long random string (24+ characters, e.g.
+`openssl rand -hex 32`) and redeploy. With it unset the endpoint refuses
+everything. In Claude: Settings → Connectors → Add custom connector, URL
+`https://<your-app>.vercel.app/api/mcp?token=<MCP_TOKEN>`. The token is in the
+URL because the connector form has no header field; `Authorization: Bearer
+<MCP_TOKEN>` works too for clients that can send it. To rotate it, change
+`MCP_TOKEN` and re-add the connector.
+
 ## A note on the photo bucket
 
 `npm run db:setup` creates the `recipe-photos` bucket as **public**, meaning
