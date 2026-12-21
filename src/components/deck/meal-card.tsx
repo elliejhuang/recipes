@@ -173,7 +173,7 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
       </button>
 
       <Collapse open={open} reduced={reduced}>
-        <div className="px-5 pb-1">
+        <div className="px-5 pb-2">
           {meal.ingredients.length ? (
             <ul className="border-t border-white/20 py-2">
               {meal.ingredients.map((i, n) => {
