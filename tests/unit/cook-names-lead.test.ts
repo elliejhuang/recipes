@@ -9,3 +9,7 @@ test("U15 lineFor keeps a leading proper noun as the recipe wrote it", () => {
   assert.equal(lineFor("Salt", 1, "tsp", "½ tsp salt"), "1 tsp salt");
   assert.equal(lineFor("Salt", 1, "tsp"), "1 tsp salt");
 });
+
+test("U15 a line that doesn't contain the name falls back to sentence case", () => {
+  assert.equal(lineFor("Salt", 1, "tsp", "a pinch of something"), "1 tsp salt");
+});
