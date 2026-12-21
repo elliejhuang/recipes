@@ -68,6 +68,10 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["whole milk", "milk"], kcal: 61, protein: 3.2, carbs: 4.8, fat: 3.3, sugar: 5.1, sodium: 43, gramsPerCup: 244 },
   { keywords: ["heavy cream", "whipping cream", "double cream"], kcal: 340, protein: 2.8, carbs: 2.8, fat: 36, sodium: 27, gramsPerCup: 238 },
   { keywords: ["half and half", "half-and-half"], kcal: 130, protein: 3, carbs: 4.3, fat: 11.5, gramsPerCup: 242 },
+  // Plant milks, unsweetened (USDA). Longest keyword wins, so these beat "milk", "almond", "oat".
+  { keywords: ["almond milk"], kcal: 15, protein: 0.6, carbs: 0.6, fat: 1.2, sodium: 72, gramsPerCup: 240 },
+  { keywords: ["soy milk", "soymilk"], kcal: 33, protein: 2.9, carbs: 1.7, fat: 1.6, sodium: 39, gramsPerCup: 243 },
+  { keywords: ["oat milk", "oatmilk"], kcal: 48, protein: 1, carbs: 6.7, fat: 1.5, sugar: 4, sodium: 42, gramsPerCup: 240 },
   { keywords: ["buttermilk"], kcal: 40, protein: 3.3, carbs: 4.8, fat: 0.9, sodium: 105, gramsPerCup: 245 },
   { keywords: ["sour cream", "creme fraiche", "crème fraîche"], kcal: 198, protein: 2.4, carbs: 4.6, fat: 19.4, sodium: 41, gramsPerCup: 230 },
   { keywords: ["greek yogurt"], kcal: 59, protein: 10, carbs: 3.6, fat: 0.4, sugar: 3.2, sodium: 36, gramsPerCup: 245 },
@@ -201,7 +205,7 @@ export const FOODS: FoodEntry[] = [
 ];
 
 /** Names that contain a food's word without being that food. */
-const NOT_THAT_FOOD = /\b(?:ginger (?:ale|beer)|oat milk)\b/g;
+const NOT_THAT_FOOD = /\b(?:ginger (?:ale|beer))\b/g;
 
 const keywordPatterns = new Map<string, RegExp>();
 
@@ -246,7 +250,7 @@ const PORTION_GRAMS: Record<string, number> = {
   "rolled oat": 40, "white rice": 75, "brown rice": 75, quinoa: 45, couscous: 60, farro: 60, ravioli: 150, pasta: 75,
   bread: 60, tortilla: 45,
   "granulated sugar": 12, "brown sugar": 12, "powdered sugar": 10, honey: 21, "maple syrup": 20, molasses: 20,
-  "whole milk": 240, "heavy cream": 30, "half and half": 30, buttermilk: 240, "sour cream": 30, kefir: 240, skyr: 170,
+  "whole milk": 240, "almond milk": 240, "soy milk": 240, "oat milk": 240, "heavy cream": 30, "half and half": 30, buttermilk: 240, "sour cream": 30, kefir: 240, skyr: 170,
   "greek yogurt": 170, yogurt: 170, "coconut milk": 60,
   parmesan: 15, cheddar: 28, mozzarella: 28, "cream cheese": 28, ricotta: 60, feta: 28, "goat cheese": 28, gruyere: 28,
   "egg white": 33, "egg yolk": 17, egg: 50,
