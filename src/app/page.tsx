@@ -1,67 +1,70 @@
 import Link from "next/link";
-import { clsx } from "clsx";
 import { MealDeck } from "@/components/deck";
+import { TopBar } from "@/components/deck/top-bar";
 import { TodayView } from "@/components/today-view";
-import { deckDone, deckSkip, deckSwap, deckUndo } from "@/lib/plan/actions";
-import { getDeckData } from "@/lib/plan/server";
+import { deckDone, deckSkip, deckSwap, deckUndo, rateMeal, saveToWheel } from "@/lib/plan/actions";
+import { getCookedMeal, getDeckData, getGroceriesHref, getRotationRecipeIds } from "@/lib/plan/server";
 import { listRecipes } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 const DECK_ACTIONS = { done: deckDone, skip: deckSkip, swap: deckSwap, undo: deckUndo };
-
-const pill = "whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold";
+const COOKED_ACTIONS = { rate: rateMeal, saveToWheel };
 
 /**
- * Home. With a week imported from Claude it's the meal deck, the next meal on
- * top. Without one, or with ?view=recipes, it's the recipe wheel as before.
+ * Home. This week is the meal deck; ?view=recipes is the wheel, which hides
+ * recipes tagged `meal plan` unless they've been saved to the Rotation list.
  */
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; cooked?: string }>;
 }) {
-  const { view } = await searchParams;
-  const deck = await getDeckData();
-  const showDeck = deck !== null && view !== "recipes";
+  const { view, cooked } = await searchParams;
+  const groceriesHref = await getGroceriesHref();
 
-  const bar = (
-    <nav aria-label="Home views" className="mx-auto mb-4 flex max-w-md items-center gap-1.5">
-      {deck && (
-        <>
-          <Link href="/" className={clsx(pill, showDeck ? "bg-ink text-white" : "bg-stone text-secondary")}>
-            This week
-          </Link>
-          <Link href="/?view=recipes" className={clsx(pill, !showDeck ? "bg-ink text-white" : "bg-stone text-secondary")}>
-            Recipes
-          </Link>
-        </>
-      )}
-      <span className="flex-1" />
-      <Link href="/plan/import" className={clsx(pill, "bg-stone text-secondary")}>
-        Import week
-      </Link>
-      {/* Temporary: the home-screen app has no address bar. Cook mode replaces this. */}
-      <Link href="/voice-test" className={clsx(pill, "bg-stone text-secondary")}>
-        Voice test
-      </Link>
-    </nav>
-  );
-
-  if (showDeck) {
+  if (view === "recipes") {
+    const rotation = await getRotationRecipeIds();
+    const recipes = (await listRecipes()).filter(
+      (r) => r.mealPeriods.length && (!r.tags.includes("meal plan") || rotation.has(r.id)),
+    );
     return (
       <>
-        {bar}
-        <MealDeck data={deck} actions={DECK_ACTIONS} importHref="/plan/import" />
+        <TopBar title="Recipes" groceriesHref={groceriesHref} />
+        <TodayView recipes={recipes} />
       </>
     );
   }
 
-  const recipes = (await listRecipes()).filter((r) => r.mealPeriods.length);
+  const deck = await getDeckData();
+  if (!deck) {
+    return (
+      <div className="mx-auto max-w-md">
+        <TopBar title="This week" groceriesHref={groceriesHref} />
+        <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+          <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">No week yet</h2>
+          <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
+            Paste the plan from Claude and your meals show up here.
+          </p>
+          <Link href="/plan/import" className="btn btn-primary mt-6">
+            Import week
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const id = Number(cooked);
+  const initialCooked = Number.isInteger(id) && id > 0 ? await getCookedMeal(id) : null;
   return (
-    <>
-      {bar}
-      <TodayView recipes={recipes} />
-    </>
+    <MealDeck
+      key={initialCooked?.mealId ?? "deck"}
+      data={deck}
+      actions={DECK_ACTIONS}
+      cookedActions={COOKED_ACTIONS}
+      initialCooked={initialCooked}
+      importHref="/plan/import"
+      groceriesHref={groceriesHref}
+    />
   );
 }

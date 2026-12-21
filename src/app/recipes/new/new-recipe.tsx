@@ -209,7 +209,7 @@ export function NewRecipe({
             </span>
           </label>
         }
-        onClose={() => (window.history.length > 1 ? router.back() : router.push("/"))}
+        onClose={() => router.push("/")}
         onSaved={(id) => router.push(`/recipes/${id}`)}
       />
       {step !== "closed" && (

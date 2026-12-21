@@ -1,8 +1,11 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { MealDeck } from "@/components/deck";
+import type { CookedActions } from "@/components/deck/cooked-sheet";
 import { fixtureDeck } from "@/lib/plan/fixtures";
-import type { DeckActions } from "@/lib/plan/types";
+import type { CookedMeal, DeckActions } from "@/lib/plan/types";
 
 const later = (name: string, ...args: unknown[]) => {
   console.log(`[deck-preview] ${name}`, ...args);
@@ -16,6 +19,38 @@ const actions: DeckActions = {
   undo: (id) => later("undo", id),
 };
 
+const cookedActions: CookedActions = {
+  rate: (id, rating, note) => later("rate", id, rating, note),
+  saveToWheel: (id) => later("saveToWheel", id),
+  uploadPhoto: async (_recipeId, file) => {
+    await later("uploadPhoto", file.name);
+    return URL.createObjectURL(file);
+  },
+};
+
+function Preview() {
+  const open = useSearchParams().get("cooked");
+  const meal = open ? (fixtureDeck.meals.find((m) => m.status === "queued") ?? null) : null;
+  const cooked: CookedMeal | null = meal
+    ? { mealId: meal.id, recipeId: meal.recipeId, title: meal.title, rating: null, note: null, inRotation: false, photoUrl: null }
+    : null;
+  return (
+    <MealDeck
+      data={fixtureDeck}
+      actions={actions}
+      cookedActions={cookedActions}
+      initialCooked={cooked}
+      cookHref={() => "/cook/preview"}
+      importHref="/plan/import"
+      groceriesHref="/groceries"
+    />
+  );
+}
+
 export default function DeckPreview() {
-  return <MealDeck data={fixtureDeck} actions={actions} />;
+  return (
+    <Suspense>
+      <Preview />
+    </Suspense>
+  );
 }

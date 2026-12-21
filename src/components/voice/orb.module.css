@@ -1,0 +1,95 @@
+/* The voice orb: soft colour drifting inside a glass sphere. Only transform and
+   opacity move. Each state changes how fast and how far it drifts. */
+.wrap {
+  position: relative;
+  width: var(--orb, 96px);
+  height: var(--orb, 96px);
+  border-radius: 9999px;
+  will-change: transform;
+}
+
+.glow {
+  position: absolute;
+  inset: calc(var(--orb, 96px) * -0.22);
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, rgba(120, 130, 255, 0.4), rgba(120, 130, 255, 0));
+  opacity: 0.55;
+  animation: breathe 4.8s ease infinite alternate;
+}
+
+.body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 50% 40%, #ffffff, #eef0ff 70%);
+  box-shadow: 0 calc(var(--orb, 96px) * 0.12) calc(var(--orb, 96px) * 0.33) rgba(90, 100, 255, 0.2);
+  /* Feather the rim so it never reads as a hard circle. */
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 90%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 90%, transparent 100%);
+}
+
+.blob {
+  position: absolute;
+  width: 120%;
+  height: 120%;
+  left: -10%;
+  top: -10%;
+  border-radius: 9999px;
+  opacity: 0.9;
+}
+
+.b1 {
+  background: radial-gradient(circle at 30% 30%, #5b8cff 0%, rgba(91, 140, 255, 0) 55%);
+  animation: drift1 7s ease infinite alternate;
+}
+.b2 {
+  background: radial-gradient(circle at 70% 35%, #b07cff 0%, rgba(176, 124, 255, 0) 55%);
+  animation: drift2 9s ease infinite alternate;
+}
+.b3 {
+  background: radial-gradient(circle at 50% 75%, #ff8ac2 0%, rgba(255, 138, 194, 0) 55%);
+  animation: drift3 8s ease infinite alternate;
+}
+.b4 {
+  background: radial-gradient(circle at 25% 70%, #5fd8ff 0%, rgba(95, 216, 255, 0) 50%);
+  animation: drift2 11s ease infinite alternate-reverse;
+}
+
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 45%);
+}
+
+/* States: listening drifts faster, thinking faster still, speaking swells. */
+.listening .b1, .listening .b2, .listening .b3, .listening .b4 { animation-duration: 3.2s; }
+.listening .glow { opacity: 0.9; animation-duration: 1.6s; }
+.thinking .b1, .thinking .b2, .thinking .b3, .thinking .b4 { animation-duration: 1.6s; }
+.thinking .glow { opacity: 0.7; animation-duration: 1.2s; }
+.speaking .b1, .speaking .b2, .speaking .b3, .speaking .b4 { animation-duration: 2.4s; }
+.speaking .glow { opacity: 1; animation-duration: 0.9s; }
+.idle .glow { opacity: 0.4; }
+
+@keyframes breathe {
+  from { transform: scale(0.94); }
+  to { transform: scale(1.08); }
+}
+@keyframes drift1 {
+  from { transform: translate(-14%, -10%) rotate(-30deg) scale(1); }
+  to { transform: translate(12%, 10%) rotate(40deg) scale(1.15); }
+}
+@keyframes drift2 {
+  from { transform: translate(12%, -12%) rotate(20deg) scale(1.1); }
+  to { transform: translate(-12%, 12%) rotate(-50deg) scale(0.95); }
+}
+@keyframes drift3 {
+  from { transform: translate(-8%, 14%) rotate(10deg) scale(0.95); }
+  to { transform: translate(10%, -12%) rotate(60deg) scale(1.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow, .blob { animation: none !important; transition: none !important; }
+  .wrap { transform: none !important; }
+}

@@ -113,6 +113,28 @@ const SEEDS: Seed[] = [
   [6, "dessert", "Baked cinnamon apple", 150, 1, 3, 5, 20],
 ];
 
+const INGREDIENTS: DeckMeal["ingredients"][] = [
+  [
+    { amount: "200 g", name: "Chicken thighs, boneless" },
+    { amount: "150 g", name: "Broccoli florets" },
+    { amount: "1 tbsp", name: "Soy sauce" },
+    { amount: "1", name: "Garlic clove, minced" },
+    { amount: "1 tsp", name: "Sesame oil" },
+  ],
+  [
+    { amount: "250 g", name: "Greek yogurt" },
+    { amount: "80 g", name: "Mixed berries" },
+    { amount: "20 g", name: "Walnuts, chopped" },
+    { amount: "1 tsp", name: "Honey" },
+  ],
+  [
+    { amount: "180 g", name: "Salmon fillet" },
+    { amount: "120 g", name: "Cooked rice" },
+    { amount: "100 g", name: "Spinach" },
+    { amount: "1 tbsp", name: "White miso" },
+  ],
+];
+
 const meals: DeckMeal[] = SEEDS.map(([day, period, title, cal, p, f, fi, minutes, extra], i) => {
   const id = i + 1;
   const counts = extra?.swapCounts ?? [1, 1, 1];
@@ -132,6 +154,7 @@ const meals: DeckMeal[] = SEEDS.map(([day, period, title, cal, p, f, fi, minutes
     status: "queued",
     recipeId: 100 + id,
     swapOptions: swaps(id, period, title, counts[0], counts[1], counts[2]),
+    ingredients: INGREDIENTS[(id + period.length) % INGREDIENTS.length],
     ...rest,
   };
 });

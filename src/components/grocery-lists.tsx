@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { ChevronLeft, MoreHorizontal, Plus, Search, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
   addGroceryItem,
@@ -13,43 +14,82 @@ import {
   renameGroceryList,
   toggleGroceryItem,
 } from "@/lib/actions";
+import { restoreGroceryItem, type RestoredItem } from "@/lib/grocery-actions";
+import { humanListName } from "@/components/deck/format";
 import type { GroceryListWithItems } from "@/lib/queries";
 import { formatMeasure } from "@/lib/units";
 
-export function GroceryLists({ lists }: { lists: GroceryListWithItems[] }) {
-  const [openId, setOpenId] = useState<number | null>(null);
+type Item = GroceryListWithItems["items"][number];
+
+export type GroceryActions = {
+  add(listId: number, text: string): Promise<void>;
+  toggle(id: number, checked: boolean): Promise<void>;
+  rename(id: number, name: string): Promise<void>;
+  remove(id: number): Promise<void>;
+  restore(listId: number, item: RestoredItem): Promise<void>;
+  clearChecked(listId: number): Promise<void>;
+  renameList(id: number, name: string): Promise<void>;
+  deleteList(id: number): Promise<void>;
+  createList(name: string): Promise<number>;
+};
+
+const REAL: GroceryActions = {
+  add: addGroceryItem,
+  toggle: toggleGroceryItem,
+  rename: renameGroceryItem,
+  remove: deleteGroceryItem,
+  restore: restoreGroceryItem,
+  clearChecked: clearCheckedItems,
+  renameList: renameGroceryList,
+  deleteList: deleteGroceryList,
+  createList: createGroceryList,
+};
+
+const TOAST_MS = 8000;
+const SWIPE_PX = 88;
+
+export function GroceryLists({
+  lists,
+  initialOpenId = null,
+  actions = REAL,
+}: {
+  lists: GroceryListWithItems[];
+  initialOpenId?: number | null;
+  actions?: GroceryActions;
+}) {
+  const [openId, setOpenId] = useState<number | null>(initialOpenId);
   const [query, setQuery] = useState("");
   const [, startTransition] = useTransition();
 
+  const visible = query.trim()
+    ? lists.filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()))
+    : lists;
   const open = lists.find((l) => l.id === openId);
 
   if (open) {
     return (
-      <div>
-        <button
-          onClick={() => setOpenId(null)}
-          className="mb-3 flex items-center gap-1.5 text-sm text-muted hover:text-ink"
-        >
-          <ArrowLeft size={15} />
-          All lists
-        </button>
-        <SingleList key={open.id} list={open} />
-      </div>
+      <SingleList
+        key={open.id}
+        list={open}
+        actions={actions}
+        // Straight in from the basket: back goes home. From the index: back to the index.
+        backHref={open.id === initialOpenId ? "/" : undefined}
+        onBack={() => setOpenId(null)}
+      />
     );
   }
 
-  // Client-side: this component owns "which list is open" as local state
-  // rather than a route, so there's no URL search param to hang a server
-  // filter off the way the homepage and Lists page do.
-  const visible = query.trim()
-    ? lists.filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()))
-    : lists;
-
   return (
     <div>
+      <Link href="/" aria-label="Back to this week" className="icon-btn">
+        <ChevronLeft size={20} strokeWidth={1.75} />
+      </Link>
+      <h1 className="mt-4 mb-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">Groceries</h1>
+
       <div className="relative mb-5">
         <Search
-          size={15}
+          size={20}
+          strokeWidth={1.75}
           className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
         />
         <input
@@ -57,159 +97,318 @@ export function GroceryLists({ lists }: { lists: GroceryListWithItems[] }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search grocery lists…"
-          className="field !pl-9"
+          className="field !pl-11"
         />
         {query && (
           <button
             onClick={() => setQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 text-faint hover:text-ink"
+            className="absolute top-1/2 right-1 inline-flex size-11 -translate-y-1/2 items-center justify-center text-faint hover:text-ink"
           >
-            <X size={15} />
+            <X size={20} strokeWidth={1.75} />
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {visible.map((list) => {
-        const outstanding = list.items.filter((i) => !i.checked).length;
-        return (
-          <button
-            key={list.id}
-            onClick={() => setOpenId(list.id)}
-            className="group text-left"
-          >
-            <div className="flex aspect-square flex-col justify-start rounded-xl border border-rule bg-card p-3 transition-colors group-hover:border-faint">
-              <ul className="space-y-1 overflow-hidden">
-                {list.items.slice(0, 5).map((item) => (
-                  <li
-                    key={item.id}
-                    className={clsx(
-                      "truncate text-xs",
-                      item.checked ? "text-faint line-through" : "text-muted",
-                    )}
-                  >
-                    {item.name}
-                  </li>
-                ))}
-                {list.items.length === 0 && (
-                  <li className="text-xs text-faint">Empty</li>
-                )}
-              </ul>
-            </div>
-            <div className="mt-1.5 px-0.5">
-              <div className="truncate text-sm font-medium">{list.name}</div>
-              <div className="text-xs text-faint tabular-nums">
-                {outstanding} to buy
-              </div>
-            </div>
-          </button>
-        );
-      })}
-
-      {!query && (
-        <div>
-          <button
-            onClick={() =>
-              startTransition(async () => {
-                const id = await createGroceryList("New list");
-                setOpenId(id);
-              })
-            }
-            className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-rule text-muted hover:border-accent hover:text-accent"
-          >
-            <Plus size={20} />
-            <span className="text-xs">New list</span>
-          </button>
-          <div className="mt-1.5 px-0.5 text-sm font-medium text-transparent">.</div>
-        </div>
-      )}
-      </div>
+      <ul className="overflow-hidden rounded-[20px] border border-black/[0.06]">
+        {visible.map((list) => {
+          const outstanding = list.items.filter((i) => !i.checked).length;
+          return (
+            <li key={list.id} className="flex items-center border-b border-black/[0.06] last:border-b-0">
+              <button
+                onClick={() => setOpenId(list.id)}
+                className="h-12 min-w-0 flex-1 truncate px-4 text-left text-[15px] font-medium text-ink hover:bg-card"
+              >
+                {humanListName(list.name)}
+              </button>
+              <span className="shrink-0 pr-4 text-[13px] text-secondary tabular-nums">{outstanding} to buy</span>
+            </li>
+          );
+        })}
+        {!query && (
+          <li>
+            <button
+              onClick={() =>
+                startTransition(async () => {
+                  const id = await actions.createList("New list");
+                  setOpenId(id);
+                })
+              }
+              className="flex h-12 w-full items-center gap-2 px-4 text-left text-[15px] font-medium text-secondary hover:bg-card"
+            >
+              <Plus size={20} strokeWidth={1.75} />
+              New list
+            </button>
+          </li>
+        )}
+      </ul>
     </div>
   );
 }
 
-function SingleList({ list }: { list: GroceryListWithItems }) {
+/** Rows grouped under their aisle (the item's `detail`), in the order they first appear. */
+function groupByAisle(items: Item[]) {
+  const groups: { aisle: string | null; items: Item[] }[] = [];
+  for (const item of items) {
+    const aisle = item.detail?.trim() || null;
+    let g = groups.find((x) => x.aisle === aisle);
+    if (!g) {
+      g = { aisle, items: [] };
+      groups.push(g);
+    }
+    g.items.push(item);
+  }
+  // Items with no aisle (typed by hand) first, without a header.
+  return groups.sort((a, b) => Number(b.aisle === null) - Number(a.aisle === null));
+}
+
+function SingleList({
+  list,
+  actions,
+  backHref,
+  onBack,
+}: {
+  list: GroceryListWithItems;
+  actions: GroceryActions;
+  backHref?: string;
+  onBack(): void;
+}) {
   const [draft, setDraft] = useState("");
-  const [name, setName] = useState(list.name);
+  const shownName = humanListName(list.name);
+  const [name, setName] = useState(shownName);
+  const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [gone, setGone] = useState<Set<number>>(new Set());
+  const [ticks, setTicks] = useState<Record<number, boolean>>({});
+  const [added, setAdded] = useState<string[]>([]);
+  const [toast, setToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const toastSeq = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Where focus should land once a removal / undo has re-rendered: a Remove button by id (or name, after a restore) or the toast's Undo.
+  const refocus = useRef<{ id?: number; name?: string; undo?: boolean } | null>(null);
   const [, startTransition] = useTransition();
 
-  const checked = list.items.filter((i) => i.checked).length;
+  useEffect(() => {
+    if (menu) menuRef.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [menu]);
+
+  useEffect(() => {
+    const r = refocus.current;
+    if (!r || !rootRef.current) return;
+    const root = rootRef.current;
+    const btns = [...root.querySelectorAll<HTMLElement>("[data-remove-id]")];
+    const el = r.undo
+      ? toast?.undo
+        ? root.querySelector<HTMLElement>("[data-undo]")
+        : null
+      : (btns.find((b) => b.dataset.removeId === String(r.id)) ?? btns.find((b) => b.dataset.removeName === r.name));
+    if (el) {
+      el.focus();
+      refocus.current = null;
+    }
+  });
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast((c) => (c?.id === toast.id ? null : c)), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const items = list.items.filter((i) => !gone.has(i.id));
+  const isChecked = (i: Item) => ticks[i.id] ?? i.checked;
+  const checked = items.filter(isChecked).length;
+  const left = items.length - checked;
 
   const add = () => {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
+    setAdded((a) => [...a, text]);
     startTransition(async () => {
-      await addGroceryItem(list.id, text);
-      // Notes-app behaviour: the caret stays put so you can keep typing items.
+      await actions.add(list.id, text);
+      setAdded((a) => a.filter((x) => x !== text));
       inputRef.current?.focus();
     });
   };
 
+  const toggle = (item: Item) => {
+    const next = !isChecked(item);
+    setTicks((t) => ({ ...t, [item.id]: next }));
+    startTransition(() => void actions.toggle(item.id, next));
+  };
+
+  const remove = (item: Item) => {
+    // Keyboard removal from Edit mode: keep focus on something real instead of dropping to <body>.
+    const active = document.activeElement as HTMLElement | null;
+    const wasEditing = !!active?.dataset.removeId;
+    if (wasEditing) {
+      const btns = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-remove-id]") ?? [])];
+      const i = btns.findIndex((b) => b.dataset.removeId === String(item.id));
+      const to = btns[i + 1] ?? btns[i - 1];
+      refocus.current = to ? { id: Number(to.dataset.removeId) } : { undo: true };
+    }
+    setGone((g) => new Set(g).add(item.id));
+    startTransition(() => void actions.remove(item.id));
+    setToast({
+      id: ++toastSeq.current,
+      text: `Removed ${item.name}`,
+      undo: () => {
+        setToast(null);
+        if (wasEditing) refocus.current = { id: item.id, name: item.name };
+        setGone((g) => {
+          const n = new Set(g);
+          n.delete(item.id);
+          return n;
+        });
+        // Back in the database as a new row; the old one is gone for good.
+        startTransition(
+          () =>
+            void actions.restore(list.id, {
+              name: item.name,
+              quantity: item.quantity,
+              unit: item.unit,
+              checked: isChecked(item),
+              position: item.position,
+              detail: item.detail,
+              isManual: item.isManual,
+            }),
+        );
+      },
+    });
+  };
+
   return (
-    <section>
-      <div className="mb-3 flex items-center gap-2">
-        {list.isAuto ? (
-          <h1 className="font-serif text-xl font-semibold">{list.name}</h1>
+    <section ref={rootRef} className="pb-28">
+      <div className="flex items-center justify-between">
+        {backHref ? (
+          <Link href={backHref} aria-label="Back to this week" className="icon-btn">
+            <ChevronLeft size={20} strokeWidth={1.75} />
+          </Link>
         ) : (
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => {
-              if (name.trim() && name !== list.name) {
-                startTransition(() => void renameGroceryList(list.id, name));
-              }
-            }}
-            aria-label="List name"
-            className="min-w-0 flex-1 border-none bg-transparent p-0 font-serif text-xl font-semibold outline-none"
-          />
-        )}
-
-        {checked > 0 && (
-          <button
-            onClick={() => startTransition(() => void clearCheckedItems(list.id))}
-            className="ml-auto shrink-0 text-xs text-muted hover:text-accent"
-          >
-            Clear {checked} done
+          <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn">
+            <ChevronLeft size={20} strokeWidth={1.75} />
           </button>
         )}
-
-        {!list.isAuto && (
+        <div
+          className="relative flex items-center gap-1"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && menu) {
+              setMenu(false);
+              moreRef.current?.focus();
+            }
+          }}
+          onBlur={(e) => {
+            if (menu && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenu(false);
+          }}
+        >
+          {editing && (
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="fade-in h-11 rounded-full bg-ink px-4 text-[15px] leading-5 font-medium text-white hover:bg-black/80"
+            >
+              Done
+            </button>
+          )}
           <button
-            onClick={() => {
-              if (confirm(`Delete the "${list.name}" list?`)) {
-                startTransition(() => void deleteGroceryList(list.id));
-              }
-            }}
-            aria-label="Delete list"
-            className="shrink-0 p-1.5 text-faint hover:text-accent"
+            ref={moreRef}
+            type="button"
+            onClick={() => setMenu(!menu)}
+            aria-label="More"
+            aria-expanded={menu}
+            className="inline-flex size-11 items-center justify-center rounded-full hover:bg-stone"
           >
-            <Trash2 size={14} />
+            <MoreHorizontal size={20} strokeWidth={1.75} />
           </button>
-        )}
+          {menu && (
+            <>
+              <div aria-hidden className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+              <div ref={menuRef} className="fade-in absolute top-12 right-0 z-20 w-48 overflow-hidden rounded-[20px] border border-black/[0.06] bg-white shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+                <MenuItem
+                  onClick={() => {
+                    setEditing(true);
+                    setMenu(false);
+                  }}
+                >
+                  Edit
+                </MenuItem>
+                {checked > 0 && (
+                  <MenuItem
+                    onClick={() => {
+                      setMenu(false);
+                      startTransition(() => void actions.clearChecked(list.id));
+                    }}
+                  >
+                    Clear {checked} done
+                  </MenuItem>
+                )}
+                {!list.isAuto && (
+                  <MenuItem
+                    onClick={() => {
+                      setMenu(false);
+                      if (confirm(`Delete the "${shownName}" list?`)) {
+                        startTransition(async () => {
+                          await actions.deleteList(list.id);
+                          onBack();
+                        });
+                      }
+                    }}
+                  >
+                    Delete list
+                  </MenuItem>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      {list.isAuto && (
-        <p className="mb-3 text-xs text-faint">
-          Built from what you want to make. Updates itself; anything you add by
-          hand stays put.
-        </p>
+      {list.isAuto ? (
+        <h1 className="mt-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">{shownName}</h1>
+      ) : (
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            if (name.trim() && name !== shownName) startTransition(() => void actions.renameList(list.id, name));
+          }}
+          aria-label="List name"
+          className="mt-4 h-11 w-full border-none bg-transparent p-0 text-[28px] leading-9 font-medium tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
+        />
       )}
+      <p className="mb-4 text-[13px] leading-5 text-secondary tabular-nums">{left} to buy</p>
 
-      <ul>
-        {list.items.map((item) => (
-          // Keyed on the name too: when a plan change rebuilds the list, the
-          // row remounts with the server's value rather than holding a stale
-          // one. Renames only land on blur, so nothing is lost mid-edit.
-          <Row key={`${item.id}:${item.name}`} item={item} />
-        ))}
-      </ul>
+      {groupByAisle(items).map((group) => (
+        <div key={group.aisle ?? "other"} className="mb-4">
+          {group.aisle && <h2 className="px-1 pb-1 text-[13px] leading-5 font-medium text-secondary">{group.aisle}</h2>}
+          <ul>
+            {group.items.map((item) => (
+              <Row
+                key={`${item.id}:${item.name}`}
+                item={item}
+                checked={isChecked(item)}
+                editing={editing}
+                onToggle={() => toggle(item)}
+                onRemove={() => remove(item)}
+                onRename={(n) => startTransition(() => void actions.rename(item.id, n))}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+
+      {added.map((a) => (
+        <p key={a} className="px-1 py-3 text-[15px] leading-6 text-secondary">
+          {a}
+        </p>
+      ))}
 
       {/* Always-present final row, the way a checklist works. */}
-      <div className="mt-1 flex items-center gap-3 py-2">
-        <span className="h-[18px] w-[18px] shrink-0 rounded border border-dashed border-faint" />
+      <div className="flex min-h-12 items-center gap-3 px-1">
+        <Plus size={20} strokeWidth={1.75} className="shrink-0 text-faint" />
         <input
           ref={inputRef}
           value={draft}
@@ -219,83 +418,167 @@ function SingleList({ list }: { list: GroceryListWithItems }) {
           }}
           onBlur={add}
           placeholder="Add an item"
-          className="min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none"
+          className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
         />
       </div>
 
-      {list.items.length === 0 && !list.isAuto && (
-        <p className="mt-6 text-sm text-faint">
-          Empty. Type above and press return.
-        </p>
+      {items.length === 0 && !list.isAuto && (
+        <p className="mt-4 text-[13px] leading-5 text-secondary">Empty. Type above and press return.</p>
       )}
+
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
+      >
+        {toast && (
+          <div
+            key={toast.id}
+            className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
+          >
+            <span className="truncate text-[15px] leading-5">{toast.text}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                data-undo
+                onClick={toast.undo}
+                className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15"
+              >
+                Undo
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
 
-function Row({ item }: { item: GroceryListWithItems["items"][number] }) {
-  const [name, setName] = useState(item.name);
-  const [, startTransition] = useTransition();
+function MenuItem({ onClick, children }: { onClick(): void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-12 w-full items-center px-4 text-left text-[15px] font-medium text-ink hover:bg-card"
+    >
+      {children}
+    </button>
+  );
+}
 
-  // "butter (¾ cup)" — the thing you're looking for on the shelf leads, and
-  // the amount is the detail you check once you've found it.
+function Row({
+  item,
+  checked,
+  editing,
+  onToggle,
+  onRemove,
+  onRename,
+}: {
+  item: Item;
+  checked: boolean;
+  editing: boolean;
+  onToggle(): void;
+  onRemove(): void;
+  onRename(name: string): void;
+}) {
+  const [name, setName] = useState(item.name);
+  const [dx, setDx] = useState(0);
+  const swipe = useRef<{ id: number; x: number; y: number; live: boolean } | null>(null);
+  const swiped = useRef(false);
+
+  // "butter (¾ cup)": the thing you're looking for on the shelf leads, the amount follows.
   const amount = formatMeasure(item.quantity, item.unit);
+  const line = clsx("min-w-0 flex-1 truncate text-[15px] leading-6", checked ? "text-secondary line-through" : "text-ink");
+
+  if (editing) {
+    return (
+      <li className="flex min-h-12 items-center gap-2 border-b border-black/[0.06] px-1 last:border-b-0">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            if (name.trim() && name !== item.name) onRename(name);
+          }}
+          aria-label="Item"
+          className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
+        />
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${item.name}`}
+          data-remove-id={item.id}
+          data-remove-name={item.name}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-secondary hover:bg-stone"
+        >
+          <X size={20} strokeWidth={1.75} />
+        </button>
+      </li>
+    );
+  }
 
   return (
-    <li className="group flex items-start gap-3 py-2">
-      <button
-        onClick={() =>
-          startTransition(() => void toggleGroceryItem(item.id, !item.checked))
+    <li
+      className="border-b border-black/[0.06] last:border-b-0"
+      onPointerDown={(e) => {
+        swiped.current = false;
+        swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
+      }}
+      onPointerMove={(e) => {
+        const s = swipe.current;
+        if (!s || s.id !== e.pointerId) return;
+        const mx = e.clientX - s.x;
+        const my = e.clientY - s.y;
+        if (!s.live) {
+          if (Math.abs(mx) < 10 || Math.abs(mx) < Math.abs(my) * 1.5) return;
+          s.live = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
         }
-        aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
-        className={clsx(
-          "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border",
-          item.checked ? "border-accent bg-accent text-white" : "border-faint",
-        )}
-      >
-        {item.checked && <Check size={12} strokeWidth={3} />}
-      </button>
-
-      {/* Ticking something off strikes it through and changes nothing else —
-          the amount and what it's for are exactly what you re-read when you
-          wonder whether you already grabbed it. */}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-1.5">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => {
-              if (name.trim() && name !== item.name) {
-                startTransition(() => void renameGroceryItem(item.id, name));
-              }
-            }}
-            aria-label="Item"
-            className={clsx(
-              "min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none",
-              item.checked && "line-through",
-            )}
-          />
-          {amount && (
-            <span
-              className={clsx(
-                "shrink-0 text-[15px] text-muted tabular-nums",
-                item.checked && "line-through",
-              )}
-            >
-              ({amount})
-            </span>
-          )}
-        </div>
-        {item.detail && (
-          <p className="text-[11px] leading-snug text-faint">{item.detail}</p>
-        )}
-      </div>
-
+        setDx(Math.min(0, mx));
+      }}
+      onPointerUp={() => {
+        const s = swipe.current;
+        swipe.current = null;
+        if (s?.live) {
+          swiped.current = true;
+          if (dx < -SWIPE_PX) onRemove();
+          setDx(0);
+        }
+      }}
+      onPointerCancel={() => {
+        swipe.current = null;
+        setDx(0);
+      }}
+    >
       <button
-        onClick={() => startTransition(() => void deleteGroceryItem(item.id))}
-        aria-label={`Remove ${item.name}`}
-        className="-m-2 shrink-0 p-2 text-faint hover:text-accent sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        onClick={() => {
+          if (swiped.current) return;
+          onToggle();
+        }}
+        className="flex min-h-12 w-full touch-pan-y items-center gap-3 px-1 text-left hover:bg-card"
+        style={{ transform: `translateX(${dx}px)`, transition: dx === 0 ? "transform 200ms ease-out" : "none" }}
       >
-        <X size={14} />
+        <span
+          aria-hidden
+          className={clsx(
+            "flex size-6 shrink-0 items-center justify-center rounded-full border",
+            checked ? "border-ink bg-ink text-white" : "border-strong",
+          )}
+        >
+          {checked && (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </span>
+        <span className={line}>{item.name}</span>
+        {amount && (
+          <span className={clsx("shrink-0 text-[15px] tabular-nums", checked ? "text-secondary line-through" : "text-secondary")}>
+            {amount}
+          </span>
+        )}
       </button>
     </li>
   );

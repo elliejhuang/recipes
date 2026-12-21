@@ -24,6 +24,15 @@ export type PlanMacros = {
   carbsG: number | null;
 };
 
+/** One fixed muted card colour per period; white text on each is at least 5.4:1. */
+export const PERIOD_COLOR: Record<PlanPeriod, string> = {
+  breakfast: "#8A6100",
+  lunch: "#5B6F4F",
+  snack: "#6F5A91",
+  dinner: "#8A3A3E",
+  dessert: "#A04B33",
+};
+
 export type MealStatus = "queued" | "done" | "skipped" | "swapped";
 
 /** Something a card can be swapped for. */
@@ -55,8 +64,14 @@ export type DeckMeal = {
   status: MealStatus;
   /** Recipe to open in cook mode. */
   recipeId: number;
+  /** True when the recipe is already in the Rotation list (the wheel). */
+  inRotation?: boolean;
   swapOptions: SwapOption[];
+  /** The recipe's ingredients with amounts as written. Empty when unknown (e.g. after a swap). */
+  ingredients: DeckIngredient[];
 };
+
+export type DeckIngredient = { name: string; amount: string };
 
 export type DayProgress = {
   date: string;
@@ -78,4 +93,15 @@ export type DeckActions = {
   swap(mealId: number, optionKey: string): Promise<void>;
   /** Reverts the most recent done/skip/swap. */
   undo(mealId: number): Promise<void>;
+};
+
+/** What the cooked sheet shows and edits for one meal that was made. */
+export type CookedMeal = {
+  mealId: number;
+  recipeId: number;
+  title: string;
+  rating: number | null;
+  note: string | null;
+  inRotation: boolean;
+  photoUrl: string | null;
 };

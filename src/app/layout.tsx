@@ -41,11 +41,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="min-h-dvh">
+        <BottomNav />
+
         <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 sm:pt-8">
           {children}
         </main>
-
-        <BottomNav />
 
         <DevStudioMount />
       </body>

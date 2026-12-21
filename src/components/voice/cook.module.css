@@ -1,0 +1,40 @@
+/* Small arrivals: opacity plus a few pixels, 200 ms, ease-out. */
+.fresh {
+  animation: fresh 200ms ease-out both;
+}
+@keyframes fresh {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pop {
+  animation: pop 220ms ease-out both;
+}
+@keyframes pop {
+  from { opacity: 0.2; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.sheet {
+  animation: sheet 220ms ease-out both;
+}
+@keyframes sheet {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fade {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh, .pop, .sheet { animation: none !important; }
+}
+
+/* The "Voice mode" dot breathes while the mic is open. */
+.live {
+  animation: live 1.2s ease infinite alternate;
+}
+@keyframes live {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(1.5); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live { animation: none !important; }
+}

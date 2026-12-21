@@ -182,21 +182,23 @@ export function RecipeEditor({
           rather than the bottom one. */}
       <div
         className={clsx(
-          "-mt-1 mb-3.5 items-center justify-between",
-          mode === "edit" ? "flex" : "hidden sm:flex",
+          "-mt-1 mb-3.5 flex items-center justify-between",
         )}
       >
         <button
           onClick={close}
           aria-label="Close"
-          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-stone"
+          className="icon-btn"
         >
-          <X size={16} strokeWidth={2.4} />
+          <X size={20} strokeWidth={1.75} />
         </button>
         <button
           onClick={save}
           disabled={pending}
-          className="flex items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60"
+          className={clsx(
+            "items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60",
+            mode === "edit" ? "flex" : "hidden sm:flex",
+          )}
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           Save
@@ -206,7 +208,7 @@ export function RecipeEditor({
       {header}
 
       {(shownPhoto || uploadsEnabled) && (
-        <div className="relative h-[190px] overflow-hidden rounded-2xl bg-placeholder sm:h-[300px] sm:rounded-3xl">
+        <div className={clsx("relative overflow-hidden rounded-2xl bg-placeholder sm:h-[300px] sm:rounded-3xl", mode === "new" ? "h-24" : "h-[190px]")}>
           {shownPhoto && (
             <RecipeImage src={shownPhoto} sizes="(max-width: 640px) 100vw, 640px" eager />
           )}

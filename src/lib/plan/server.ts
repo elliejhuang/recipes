@@ -12,15 +12,17 @@ import {
   listMembers,
   lists,
   planMeals,
+  photos,
   planWeeks,
   recipes,
   type PlanMealRow,
 } from "@/db/schema";
-import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { withUniqueNames, type DraftSlot } from "@/lib/slots";
 import type { MealPeriod } from "@/lib/meal-periods";
 import type { PlanDish, PlanWeek } from "./format";
-import type { DeckData, DeckMeal, PlanMacros, PlanPeriod, SwapOption } from "./types";
+import { dedupeSwaps } from "@/components/deck/format";
+import type { CookedMeal, DeckData, DeckIngredient, DeckMeal, PlanMacros, PlanPeriod, SwapOption } from "./types";
 
 export const ROTATION_LIST = "Rotation";
 
@@ -231,11 +233,29 @@ export async function getDeckData(): Promise<DeckData | null> {
     .innerJoin(recipes, eq(listMembers.recipeId, recipes.id))
     .where(eq(lists.name, ROTATION_LIST));
 
+  const rotationIds = new Set(rotation.map((r) => r.id));
   const queued = rows.filter((r) => r.meal.status === "queued");
+
+  const recipeIds = [...new Set(queued.map((r) => r.meal.recipeId))];
+  const ingRows = recipeIds.length
+    ? await db
+        .select({ recipeId: ingredients.recipeId, raw: ingredients.raw, selected: ingredients.selected })
+        .from(ingredients)
+        .where(inArray(ingredients.recipeId, recipeIds))
+        .orderBy(asc(ingredients.position), asc(ingredients.id))
+    : [];
+  const ingByRecipe = new Map<number, DeckIngredient[]>();
+  for (const r of ingRows) {
+    if (!r.selected) continue;
+    const { amount, rest } = splitAmount(r.raw);
+    const list = ingByRecipe.get(r.recipeId) ?? [];
+    list.push({ amount: shortenAmount(amount), name: rest });
+    ingByRecipe.set(r.recipeId, list);
+  }
 
   const meals: DeckMeal[] = queued.map(({ meal, imageUrl }) => {
     const period = meal.period as PlanPeriod;
-    const swapOptions: SwapOption[] = [
+    const swapOptions: SwapOption[] = dedupeSwaps([
       ...rows
         .filter((r) => r.meal.status === "alternate" && r.meal.alternateOf === (meal.alternateOf ?? meal.id))
         .filter((r) => r.meal.id !== meal.id)
@@ -246,7 +266,7 @@ export async function getDeckData(): Promise<DeckData | null> {
       ...rotation
         .filter((r) => r.mealPeriods.includes(RECIPE_PERIOD[period]) && r.id !== meal.recipeId)
         .map((r): SwapOption => ({ key: `rot:${r.id}`, source: "rotation", title: r.title, macros: macrosOf(r), minutes: r.cookMinutes, imageUrl: r.imageUrl })),
-    ];
+    ], meal.title);
     return {
       id: meal.id,
       planKey: meal.planKey,
@@ -260,7 +280,9 @@ export async function getDeckData(): Promise<DeckData | null> {
       imageUrl,
       status: "queued",
       recipeId: meal.recipeId,
+      inRotation: rotationIds.has(meal.recipeId),
       swapOptions,
+      ingredients: ingByRecipe.get(meal.recipeId) ?? [],
     };
   });
 
@@ -421,4 +443,69 @@ export async function weekMealCount(weekId: number) {
     .from(planMeals)
     .where(and(eq(planMeals.weekId, weekId), inArray(planMeals.status, ["queued", "done", "skipped", "swapped"])));
   return row?.n ?? 0;
+}
+
+/* ---------------------------------------------------- cooked sheet + wheel --- */
+
+
+/** Recipe ids in the Rotation list: the only `meal plan` recipes the wheel shows. */
+export async function getRotationRecipeIds(): Promise<Set<number>> {
+  if (process.env.OFFLINE_DB === "1") return new Set();
+  const rows = await db
+    .select({ id: listMembers.recipeId })
+    .from(listMembers)
+    .innerJoin(lists, eq(listMembers.listId, lists.id))
+    .where(eq(lists.name, ROTATION_LIST));
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Read-only: what the cooked sheet needs for one plan meal, or null if it's gone. */
+export async function getCookedMeal(mealId: number): Promise<CookedMeal | null> {
+  if (process.env.OFFLINE_DB === "1") return null;
+  const [meal] = await db.select().from(planMeals).where(eq(planMeals.id, mealId));
+  if (!meal) return null;
+  const rotation = await getRotationRecipeIds();
+  const [photo] = await db
+    .select({ url: photos.url })
+    .from(photos)
+    .where(eq(photos.recipeId, meal.recipeId))
+    .orderBy(desc(photos.isCover), asc(photos.position))
+    .limit(1);
+  return {
+    mealId: meal.id,
+    recipeId: meal.recipeId,
+    title: meal.title,
+    rating: meal.rating,
+    note: meal.note,
+    inRotation: rotation.has(meal.recipeId),
+    photoUrl: photo?.url ?? null,
+  };
+}
+
+/** Writes. Rating is 1 to 5; the note is trimmed, empty means none. */
+export async function rateMealRow(mealId: number, rating: number, note: string) {
+  const r = Math.round(rating);
+  if (!Number.isInteger(r) || r < 1 || r > 5) throw new Error("Rating is 1 to 5.");
+  await db
+    .update(planMeals)
+    .set({ rating: r, note: note.trim() || null })
+    .where(eq(planMeals.id, mealId));
+}
+
+/** Writes. Adds the meal's recipe to the Rotation list (made if it doesn't exist yet). */
+export async function saveMealToWheel(mealId: number) {
+  const meal = await getMeal(mealId);
+  await db.transaction(async (tx) => {
+    let [list] = await tx.select({ id: lists.id }).from(lists).where(eq(lists.name, ROTATION_LIST));
+    if (!list) {
+      [list] = await tx.insert(lists).values({ name: ROTATION_LIST }).returning({ id: lists.id });
+    }
+    await tx.insert(listMembers).values({ listId: list.id, recipeId: meal.recipeId }).onConflictDoNothing();
+  });
+}
+
+/** Where the Groceries button goes: this week's list if there is one, else the lists page. */
+export async function getGroceriesHref(): Promise<string> {
+  const week = await getCurrentWeek();
+  return week?.groceryListId ? `/groceries?list=${week.groceryListId}` : "/groceries";
 }
