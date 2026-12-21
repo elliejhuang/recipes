@@ -2,7 +2,7 @@
 
 import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
+import { ChevronLeft, Loader2, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { addOption, setServings, toggleOption, updateRecipeField } from "@/lib/actions";
 import { mealsLabel, mealsList } from "@/lib/meal-periods";
@@ -153,7 +153,7 @@ export function RecipeView({
           aria-label="Back"
           className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-stone"
         >
-          <ArrowLeft size={18} strokeWidth={2.4} />
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
         <button
           onClick={() => setEditing(true)}
