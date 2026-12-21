@@ -329,7 +329,7 @@ export function formatMeasure(
       const metric = unit === "ml" || unit === "l" || unit === "g" || unit === "kg";
       const small = humanizeAmount(base, unitFamily(unit), metric);
       if (small.unit !== unit && formatQuantity(small.quantity) !== "0") {
-        return `${formatQuantity(small.quantity)} ${formatUnit(small.unit, small.quantity)}`.trim();
+        return formatMeasure(small.quantity, small.unit);
       }
     }
   }
@@ -337,9 +337,18 @@ export function formatMeasure(
   const plain = `${formatQuantity(quantity)} ${formatUnit(unit, quantity)}`.trim();
   if (unitFamily(unit) !== "volume") return plain;
 
+  // Under a teaspoon: snap to the measuring spoons (⅛ ¼ ½ ¾), never "0.48 tsp".
+  if (unit === "tsp" && quantity > 0 && quantity < 1) {
+    const eighths = Math.max(1, Math.round(quantity * 8));
+    const snapped = eighths === 8 ? 1 : [1, 2, 4, 6].reduce((a, b) => (Math.abs(b - eighths) < Math.abs(a - eighths) ? b : a)) / 8;
+    return `${formatQuantity(snapped)} ${formatUnit("tsp", snapped)}`;
+  }
+
   // Already a measure you own, or too small to be worth splitting.
   const rounded = Math.round(quantity * 1000) / 1000;
-  if (Number.isInteger(rounded) || isKitchenFraction(rounded)) return plain;
+  // Spoons come in wholes and halves; cups also in thirds and quarters.
+  const marks = unit === "tbsp" ? [0.5, 0] : [0.75, 2 / 3, 0.5, 1 / 3, 0.25, 0];
+  if (Number.isInteger(rounded) || (unit === "tbsp" ? Math.abs(rounded - Math.floor(rounded) - 0.5) < 0.02 : isKitchenFraction(rounded))) return plain;
 
   const base = toBase(quantity, unit);
   const unitSize = unit ? toBase(1, unit) : null;
@@ -356,7 +365,7 @@ export function formatMeasure(
   // "⅓ cup + 1 tbsp" for six tablespoons, when "¼ cup + 2 tbsp" is exact.
   let best: { major: number; count: number; error: number } | null = null;
 
-  for (const fraction of [0.75, 2 / 3, 0.5, 1 / 3, 0.25, 0]) {
+  for (const fraction of marks) {
     const major = whole + fraction;
     if (major <= 0 || major > rounded + 1e-9) continue;
 
@@ -367,7 +376,9 @@ export function formatMeasure(
     if (!best || error < best.error - 1e-9) best = { major, count, error };
   }
 
-  if (!best) return plain;
+  // Less than the smallest mark on this measure (under ¼ cup): say it all in
+  // the next spoon down instead of "0.06 cup".
+  if (!best) return whole === 0 && base > 0 ? formatMeasure(base / smallerSize, smaller) : plain;
   const { major, count: smallerCount } = best;
 
   if (smallerCount <= 0) {
