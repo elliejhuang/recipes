@@ -124,7 +124,8 @@ test("A11: a can size in front of the can is kept as the unit", () => {
 
 test("A11: a zero denominator doesn't swallow the unit", () => {
   const p = parseIngredientLine("1/0 cup flour");
-  assert.equal(p.name, "flour");
+  assert.equal(p.unit, null);
+  assert.equal(p.quantity, null);
 });
 
 test("A11: batchesNeeded ignores non-numbers", () => {

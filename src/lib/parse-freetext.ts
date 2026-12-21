@@ -12,7 +12,11 @@ const BULLET = /^\s*(?:[-–—•*·▢□○●◦✔✅☑»>]|\p{Extended_Pi
 const INGREDIENT_HEADER =
   /^\s*\**\s*(ingredients?|what you(?:'ll)? need|you will need|shopping list)\s*\**\s*:?\s*$/i;
 const METHOD_HEADER =
-  /^\s*\**\s*(method|directions?|instructions?|steps?|how to(?: make)?|preparation|recipe)\s*\**\s*:?\s*$/i;
+  /^\s*\**\s*(method|directions?|instructions?|steps?|how to(?: make)?|preparation)\s*\**\s*:?\s*$/i;
+/** "Recipe:" just announces the recipe; it doesn't say which part comes next. */
+const RECIPE_LABEL = /^\s*\**\s*recipe\s*\**\s*:?\s*$/i;
+const isHeading = (line: string) =>
+  INGREDIENT_HEADER.test(line) || METHOD_HEADER.test(line) || RECIPE_LABEL.test(line);
 
 /** Words that start an instruction. Used to tell a step from an ingredient. */
 const COOKING_VERBS = new Set([
@@ -77,7 +81,8 @@ function fromHeaders(
   const ingredientEnd = methodAt > ingredientAt ? methodAt : -1;
   const methodEnd = ingredientAt > methodAt ? ingredientAt : -1;
 
-  const usable = (line: string) => Boolean(line) && !/^[#@]/.test(line);
+  // A heading repeated further down (or a stray "Recipe:") isn't a line of food.
+  const usable = (line: string) => Boolean(line) && !/^[#@]/.test(line) && !isHeading(line);
 
   return {
     title,
@@ -98,6 +103,8 @@ function fromShape(lines: string[]): FreeTextRecipe {
   for (const [index, line] of lines.entries()) {
     const bare = stripBullet(line);
     if (!bare) continue;
+
+    if (isHeading(bare)) continue;
 
     // Hashtag pile-ups and @mentions at the end of a caption are not recipe.
     if (/^[#@]/.test(bare)) continue;

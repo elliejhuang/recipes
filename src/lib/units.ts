@@ -211,12 +211,23 @@ export function parseQuantity(input: string): { value: number | null; length: nu
   const s = input.trimStart();
   const offset = input.length - s.length;
 
-  // Ranges ("1-2 cups", "1 to 2 cups") take the low end; you can always add more.
+  // "1-1/2" is a hyphenated mixed number, not the range 1 to 1/2.
+  const hyphenMixed = s.match(/^(\d+)-(\d+\s*\/\s*\d+)(?![\d/])/);
+  if (hyphenMixed) {
+    const frac = evalNumeric(hyphenMixed[2]);
+    if (frac === null) return { value: null, length: 0 };
+    return { value: parseInt(hyphenMixed[1], 10) + frac, length: offset + hyphenMixed[0].length };
+  }
+
+  // Ranges ("1-2 cups", "2 1/2-3 lbs", "1 to 2 cups") take the low end; you can
+  // always add more. The low end may itself be a mixed number.
   const range = s.match(
-    /^(\d+(?:\.\d+)?|\d+\s*\/\s*\d+)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?|\d+\s*\/\s*\d+)/i,
+    /^(\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+\s*\/\s*\d+|\d+(?:\.\d+)?)/i,
   );
   if (range) {
-    return { value: evalNumeric(range[1]), length: offset + range[0].length };
+    const low = parseQuantity(range[1]).value;
+    if (low === null) return { value: null, length: 0 };
+    return { value: low, length: offset + range[0].length };
   }
 
   // Mixed number: "1 1/2" or "1½"
@@ -227,9 +238,19 @@ export function parseQuantity(input: string): { value: number | null; length: nu
     return { value: whole + frac, length: offset + mixed[0].length };
   }
 
+  // "1,000 g" is a thousand, where "1,5 kg" is the European one and a half.
+  const thousands = s.match(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,])/);
+  if (thousands) {
+    return { value: parseFloat(thousands[0].replace(/,/g, "")), length: offset + thousands[0].length };
+  }
+
   const simple = s.match(/^(\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/);
   if (simple) {
-    return { value: evalNumeric(simple[1]), length: offset + simple[0].length };
+    const value = evalNumeric(simple[1]);
+    // "1/0 cup" isn't an amount; leave the line whole rather than keep a unit
+    // that no longer has a number to belong to.
+    if (value === null) return { value: null, length: 0 };
+    return { value, length: offset + simple[0].length };
   }
 
   const word = s.match(/^([a-z]+)\b/i);
@@ -299,6 +320,19 @@ export function formatMeasure(
   unit: string | null,
 ): string {
   if (quantity === null || quantity === undefined) return "";
+
+  // A sliver ("0.01 cup") would print as "0 cup"; say it in a unit small
+  // enough to show.
+  if (quantity > 0 && formatQuantity(quantity) === "0") {
+    const base = toBase(quantity, unit);
+    if (base !== null) {
+      const metric = unit === "ml" || unit === "l" || unit === "g" || unit === "kg";
+      const small = humanizeAmount(base, unitFamily(unit), metric);
+      if (small.unit !== unit && formatQuantity(small.quantity) !== "0") {
+        return `${formatQuantity(small.quantity)} ${formatUnit(small.unit, small.quantity)}`.trim();
+      }
+    }
+  }
 
   const plain = `${formatQuantity(quantity)} ${formatUnit(unit, quantity)}`.trim();
   if (unitFamily(unit) !== "volume") return plain;

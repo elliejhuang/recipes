@@ -142,8 +142,8 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["kale", "chard", "arugula", "arugala", "rocket", "lettuce", "romaine", "salad green", "mixed green"], kcal: 25, protein: 2.2, carbs: 4.4, fat: 0.4, fiber: 2, sodium: 30, gramsPerCup: 30 },
   { keywords: ["cabbage"], kcal: 25, protein: 1.3, carbs: 5.8, fat: 0.1, fiber: 2.5, sodium: 18, gramsPerCup: 89, gramsPerUnit: { head: 900 } },
   { keywords: ["brussels sprout"], kcal: 43, protein: 3.4, carbs: 9, fat: 0.3, fiber: 3.8, sodium: 25, gramsPerCup: 88 },
-  { keywords: ["green bean"], kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fiber: 3.4, sodium: 6, gramsPerCup: 100 },
-  { keywords: ["pea"], kcal: 81, protein: 5.4, carbs: 14, fat: 0.4, fiber: 5.1, sodium: 5, gramsPerCup: 145 },
+  { keywords: ["green bean", "string bean"], kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fiber: 3.4, sodium: 6, gramsPerCup: 100 },
+  { keywords: ["pea", "snap pea"], kcal: 81, protein: 5.4, carbs: 14, fat: 0.4, fiber: 5.1, sodium: 5, gramsPerCup: 145 },
   { keywords: ["corn"], kcal: 86, protein: 3.3, carbs: 19, fat: 1.4, fiber: 2, sugar: 3.2, sodium: 15, gramsPerCup: 154, gramsPerUnit: { ear: 90 } },
   { keywords: ["cucumber"], kcal: 15, protein: 0.7, carbs: 3.6, fat: 0.1, fiber: 0.5, gramsPerCup: 119, gramsPerUnit: { piece: 301 } },
   { keywords: ["asparagus"], kcal: 20, protein: 2.2, carbs: 3.9, fat: 0.1, fiber: 2.1, gramsPerCup: 134, gramsPerUnit: { bunch: 450 } },
@@ -155,6 +155,7 @@ export const FOODS: FoodEntry[] = [
   // ---- Fruit -------------------------------------------------------------
   { keywords: ["lemon juice", "lime juice"], kcal: 22, protein: 0.4, carbs: 6.9, fat: 0.2, sugar: 2.5, gramsPerCup: 244 },
   { keywords: ["lemon", "lime"], kcal: 29, protein: 1.1, carbs: 9.3, fat: 0.3, fiber: 2.8, gramsPerUnit: { piece: 84 } },
+  { keywords: ["watermelon"], kcal: 30, protein: 0.6, carbs: 7.6, fat: 0.2, fiber: 0.4, sugar: 6.2, gramsPerCup: 152 },
   { keywords: ["orange"], kcal: 47, protein: 0.9, carbs: 12, fat: 0.1, fiber: 2.4, sugar: 9.4, gramsPerUnit: { piece: 131 } },
   { keywords: ["apple"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
   { keywords: ["kiwi"], kcal: 61, protein: 1.1, carbs: 15, fat: 0.5, fiber: 3, sugar: 9, gramsPerUnit: { piece: 75 } },
@@ -164,6 +165,7 @@ export const FOODS: FoodEntry[] = [
 
   // ---- Nuts, seeds, spreads ---------------------------------------------
   { keywords: ["almond"], kcal: 579, protein: 21, carbs: 22, fat: 50, fiber: 12.5, gramsPerCup: 143 },
+  { keywords: ["peanut"], kcal: 567, protein: 25.8, carbs: 16.1, fat: 49.2, fiber: 8.5, gramsPerCup: 146 },
   { keywords: ["walnut", "pecan"], kcal: 691, protein: 15, carbs: 14, fat: 68, fiber: 7, gramsPerCup: 117 },
   { keywords: ["cashew"], kcal: 553, protein: 18, carbs: 30, fat: 44, fiber: 3.3, gramsPerCup: 137 },
   { keywords: ["peanut butter", "almond butter"], kcal: 588, protein: 25, carbs: 20, fat: 50, fiber: 6, sodium: 429, gramsPerCup: 258 },
@@ -198,13 +200,34 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["black pepper", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
 ];
 
+/** Names that contain a food's word without being that food. */
+const NOT_THAT_FOOD = /\b(?:ginger (?:ale|beer)|oat milk)\b/g;
+
+const keywordPatterns = new Map<string, RegExp>();
+
+/**
+ * A keyword matches as whole words, with an optional plural: "pea" is in
+ * "snap peas" but not "peanuts", "salt" is not in "saltines", "apple" is not
+ * in "pineapple". Keywords written as stems ("strawberr") take -y/-ies.
+ */
+function keywordPattern(kw: string): RegExp {
+  let re = keywordPatterns.get(kw);
+  if (!re) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stem = kw.endsWith("y") ? `(?:${escaped.slice(0, -1)}ies|${escaped})` : escaped;
+    re = new RegExp(`(?<![a-z])${stem}(?:e?s|y|ies)?(?![a-z])`);
+    keywordPatterns.set(kw, re);
+  }
+  return re;
+}
+
 /** Finds the best entry for a name — longest keyword match wins. */
 export function lookupFood(name: string): FoodEntry | null {
-  const n = name.toLowerCase();
+  const n = name.toLowerCase().replace(NOT_THAT_FOOD, " ");
   let best: { entry: FoodEntry; length: number } | null = null;
   for (const entry of FOODS) {
     for (const kw of entry.keywords) {
-      if (n.includes(kw) && (!best || kw.length > best.length)) {
+      if (keywordPattern(kw).test(n) && (!best || kw.length > best.length)) {
         best = { entry, length: kw.length };
       }
     }

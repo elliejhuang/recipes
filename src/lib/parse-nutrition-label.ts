@@ -40,7 +40,7 @@ export function parseNutritionLabel(ocr: string): NutritionLabel | null {
 
   // "Calories 230" — not "Calories from Fat 70", and not the footnote's
   // "2,000 calories a day", whose number comes first.
-  const calorieMatch = /calories(?!\s*from)[^\d\n]{0,8}\n?\s*(\d{1,4})/i.exec(text);
+  const calorieMatch = /calories(?!\s*from)[^\d\n]{0,8}\n?\s*(\d{1,3}(?:,\d{3})+|\d{1,4})/i.exec(text);
   if (!calorieMatch) return null;
 
   const servingLine = /serving\s*size[:\s]*([^\n]+)/i.exec(text)?.[1]?.trim() ?? null;
@@ -56,7 +56,7 @@ export function parseNutritionLabel(ocr: string): NutritionLabel | null {
     servingGrams: bracketG ? Number(bracketG[1]) : null,
     servingMl: bracketMl ? Number(bracketMl[1]) : null,
     perServing: {
-      calories: Number(calorieMatch[1]),
+      calories: Number(calorieMatch[1].replace(/,/g, "")),
       proteinG: grams(text, "protein"),
       carbsG: grams(text, String.raw`total\s*carb[a-z]*\.?`),
       fatG: grams(text, String.raw`total\s*fat`),

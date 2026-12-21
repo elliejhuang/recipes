@@ -11,6 +11,8 @@
  * this is offered as a button rather than done to you.
  */
 
+import { parseQuantity } from "./units";
+
 /** Verbs worth leading a line with, roughly ordered by how much they matter. */
 const VERBS = [
   "bake", "roast", "grill", "broil", "fry", "deep-fry", "air-fry", "sear",
@@ -52,34 +54,42 @@ function findTemperature(text: string): string | null {
   return gas ? `gas mark ${gas[1]}` : null;
 }
 
+// A number as a recipe writes it: "2", "1.5", "1/2", "2 1/2".
+const NUM = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
+const RANGE = String.raw`(?:${NUM})(?:\s*(?:[-–—]|to)\s*(?:${NUM}))?`;
+// "1 hour 30 minutes" is one duration, not a 1 hour one and a 30 minute one.
+const DURATION = String.raw`(${RANGE})\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:minutes?|mins?)\b)?`;
+
+function numberValue(text: string): number {
+  return parseQuantity(text.trim()).value ?? Number.NaN;
+}
+
 /**
  * The longest duration mentioned, which is nearly always the one that governs
  * the step — "cook 2 minutes, then simmer 40 minutes" is a 40 minute step.
  */
 function findDuration(text: string): string | null {
-  const matches = [
-    ...text.matchAll(
-      /(\d+(?:\s*[-–—]\s*\d+)?(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/gi,
-    ),
-  ];
+  const matches = [...text.matchAll(new RegExp(DURATION, "gi"))];
   if (!matches.length) return null;
 
   let best: { text: string; seconds: number } | null = null;
 
   for (const match of matches) {
     // A range takes its top end: "8–10 minutes" is a 10 minute step.
-    const high = Number(match[1].split(/[-–—]/).pop()!.trim());
+    const high = numberValue(match[1].split(/\s*(?:[-–—]|to)\s*/i).pop()!);
     if (!Number.isFinite(high)) continue;
 
     const unit = match[2].toLowerCase();
+    const extraMinutes = match[3] ? Number(match[3]) : 0;
     const seconds = unit.startsWith("h")
-      ? high * 3600
+      ? high * 3600 + extraMinutes * 60
       : unit.startsWith("m")
         ? high * 60
         : high;
 
     const label = unit.startsWith("h") ? "hr" : unit.startsWith("m") ? "min" : "sec";
-    const shown = `${match[1].replace(/\s*[-–—]\s*/, "–")} ${label}`;
+    const amount = match[1].replace(/\s*(?:[-–—]|to)\s*/i, "–");
+    const shown = `${amount} ${label}${match[3] ? ` ${extraMinutes} min` : ""}`;
 
     if (!best || seconds > best.seconds) best = { text: shown, seconds };
   }
@@ -99,7 +109,7 @@ export function simplifyStep(step: string): string | null {
   // repeating what the detail already says: "Simmer about 8 minutes — 8 min".
   const prose = text
     .replace(
-      /\b(?:for|about|approximately|around)?\s*\d+(?:\s*[-–—]\s*\d+)?(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/gi,
+      new RegExp(String.raw`\b(?:for|about|approximately|around)?\s*${DURATION}`, "gi"),
       " ",
     )
     .replace(/\b(?:to|at)?\s*\d{2,3}\s*(?:°|º)?\s*(?:degrees?\s*)?(?:F|C|fahrenheit|celsius)\b/gi, " ")

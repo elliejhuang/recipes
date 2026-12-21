@@ -33,8 +33,10 @@ export function batchesNeeded(
   plannedServings: number,
   recipeServings: number,
 ): number {
-  if (plannedServings <= 0) return 0;
-  return Math.max(1, Math.ceil(plannedServings / Math.max(1, recipeServings)));
+  // `!(x > 0)` also rejects NaN, which would otherwise poison the whole list.
+  if (!(plannedServings > 0)) return 0;
+  const yields = Number.isFinite(recipeServings) ? Math.max(1, recipeServings) : 1;
+  return Math.max(1, Math.ceil(plannedServings / yields));
 }
 
 /**
