@@ -27,3 +27,8 @@ export function watchErrors(page: Page) {
 
 /** Hide dev-only overlays (Markbot) so they don't intercept clicks. */
 export const DS = "ds-preview=1";
+
+/** One value from the sandbox database (psql -At). Sandbox only: env.sh points at 127.0.0.1:54329. */
+export function sandboxQuery(query: string): string {
+  return execSync(`bash -c 'source tests/sandbox/env.sh && $PG_BIN/psql "$DATABASE_URL" -At -c "$0"' ${JSON.stringify(query)}`, { encoding: "utf8" }).trim();
+}
