@@ -4,7 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
  * End-to-end tests run against the sandbox only: a throwaway local Postgres
  * (tests/sandbox), never the real database. globalSetup re-seeds it.
  */
-const PORT = 3217;
+// SANDBOX_PORT + SANDBOX_DB give a second runner its own server and database.
+const PORT = Number(process.env.SANDBOX_PORT ?? 3217);
 export default defineConfig({
   testDir: "tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
