@@ -1,4 +1,5 @@
 {
+  "tests/e2e/deck-today.spec.ts": "a3c92756ec5382b9b96cf47389a7a058efa7924fbc0c307aad3dca00c2c0278b",
   "tests/lock.mjs": "ebfb9d4e62bda21dcf0f791b009683c2d125858b1a7b1a514acc7d6130e5feef",
   "tests/unit/grader-parsers.test.ts": "b263c72aecaffeee7457119f7fffa70f4b165a763d259caed743024d80893b33",
   "tests/unit/grader-voice.test.ts": "78c110b38a07da729b6bf6f7d7b35b31a3daecdb4e758707eb683721644279aa",
