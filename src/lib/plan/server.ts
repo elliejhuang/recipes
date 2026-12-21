@@ -2,7 +2,7 @@
  * The meal deck's database side: importing a week, reading the deck, and the
  * four things a card can do. Server-only; the actions in ./actions.ts wrap it.
  */
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   cooks,
@@ -116,6 +116,15 @@ export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
   return db.transaction(async (tx) => {
     let groceryListId: number | null = null;
     if (week.groceries.length) {
+      // A new week's list replaces the old one: drop every list an earlier
+      // import made. Lists she made herself are never linked, so they stay.
+      const old = await tx
+        .select({ id: planWeeks.groceryListId })
+        .from(planWeeks)
+        .where(isNotNull(planWeeks.groceryListId));
+      const oldIds = old.map((o) => o.id).filter((id): id is number => id !== null);
+      if (oldIds.length) await tx.delete(groceryLists).where(inArray(groceryLists.id, oldIds));
+
       const [list] = await tx
         .insert(groceryLists)
         .values({ name: `Week of ${week.week_of}`, isAuto: false, position: -1 })
