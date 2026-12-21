@@ -45,6 +45,9 @@ export function normalize(input: string): string {
   s = s.replace(/\b[a-z]+\b/g, (w) => WORDS[w] ?? w);
   // Recognizers write "100g" and "2tbsp" glued together.
   s = s.replace(/(\d)([a-z])/g, "$1 $2");
+  // "two hundred fifty" arrives as "2 100 50".
+  s = s.replace(/\b(\d{1,2}) 100\b/g, (_, n) => String(Number(n) * 100));
+  s = s.replace(/\b(\d+00) (\d{1,2})\b/g, (_, a, b) => String(Number(a) + Number(b)));
   return s.replace(/\s+/g, " ").trim();
 }
 
@@ -52,7 +55,7 @@ const UNIT_WORD =
   "(cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|ounces?|oz|pounds?|lbs?|milliliters?|ml|kilograms?|kg|liters?|l)";
 
 /** Say a number the way you'd read it off a measuring cup. */
-function speakable(n: number, unit: string): string {
+export function speakable(n: number, unit: string): string {
   const unitFamilyOf = unitFamily(normalizeUnit(unit));
   if (unitFamilyOf === "weight" && /gram/.test(unit)) {
     const rounded = n >= 100 ? Math.round(n / 5) * 5 : Math.round(n);
@@ -83,7 +86,7 @@ function speakable(n: number, unit: string): string {
 }
 
 /** Full unit names for speaking, from whatever was heard. */
-function spokenUnit(heard: string): string {
+export function spokenUnit(heard: string): string {
   const unit = normalizeUnit(heard);
   const names: Record<string, string> = {
     cup: "cups", tbsp: "tablespoons", tsp: "teaspoons", g: "grams", oz: "ounces",
@@ -136,7 +139,8 @@ export function convert(
   return { kind: "say", text: `${lead} about ${speakable(result, spokenUnit(toHeard))}.` };
 }
 
-export function answer(input: string): Answer {
+/** The conversion and timer intents; null when the sentence is neither. */
+export function answerCore(input: string): Answer | null {
   const s = normalize(input);
   const num = "(\\d+(?:\\.\\d+)?)";
 
@@ -168,8 +172,14 @@ export function answer(input: string): Answer {
   m = s.match(new RegExp(`(?:convert |what is |whats |how much is )?${num} ${UNIT_WORD}(?: of)? ?(.*?) (?:to|in|into) ${UNIT_WORD}$`));
   if (m) return convert(Number(m[1]), m[2], m[4], m[3]?.trim() || null);
 
-  return {
-    kind: "unknown",
-    text: `Sorry, I can't answer that one yet. I heard: "${input.trim()}".`,
-  };
+  return null;
+}
+
+export function answer(input: string): Answer {
+  return (
+    answerCore(input) ?? {
+      kind: "unknown",
+      text: `Sorry, I can't answer that one yet. I heard: "${input.trim()}".`,
+    }
+  );
 }

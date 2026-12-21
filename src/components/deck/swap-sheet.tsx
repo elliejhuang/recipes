@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { PERIOD_LABEL, type DeckMeal, type SwapOption } from "@/lib/plan/types";
 import { Chevron } from "./icons";
-import { PeriodIcon } from "./icons";
-import { grams, num } from "./format";
+import { useFocusTrap } from "./use-focus-trap";
+import { dedupeSwaps, grams, num } from "./format";
 
 const GROUPS: { source: SwapOption["source"]; label: string }[] = [
   { source: "alternate", label: "Claude's alternates" },
@@ -35,11 +36,10 @@ export function SwapSheet({
     timer.current = setTimeout(() => {
       onClose();
       then?.();
-    }, 240);
+    }, 200);
   };
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const raf = requestAnimationFrame(() => {
       setShown(true);
       panel.current?.focus();
@@ -47,9 +47,10 @@ export function SwapSheet({
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(timer.current);
-      opener?.focus?.();
     };
   }, []);
+
+  useFocusTrap(panel);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -58,7 +59,7 @@ export function SwapSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const groups = GROUPS.map((gr) => ({ ...gr, items: meal.swapOptions.filter((o) => o.source === gr.source) })).filter(
+  const groups = GROUPS.map((gr) => ({ ...gr, items: dedupeSwaps(meal.swapOptions, meal.title).filter((o) => o.source === gr.source) })).filter(
     (gr) => gr.items.length > 0,
   );
 
@@ -68,7 +69,7 @@ export function SwapSheet({
         aria-hidden
         onClick={() => close()}
         className={clsx(
-          "absolute inset-0 bg-black/25 transition-opacity duration-200 ease-out",
+          "absolute inset-0 bg-white/60 backdrop-blur-sm transition-opacity duration-200 ease-out",
           shown ? "opacity-100" : "opacity-0",
         )}
       />
@@ -79,9 +80,9 @@ export function SwapSheet({
         aria-label={`Swap ${PERIOD_LABEL[meal.period].toLowerCase()}`}
         tabIndex={-1}
         className={clsx(
-          "material absolute inset-x-0 bottom-0 mx-auto flex max-h-[82dvh] max-w-md flex-col rounded-t-[32px] bg-white/85 shadow-[0_-10px_40px_rgba(0,0,0,0.14)] outline-none backdrop-blur-2xl backdrop-saturate-[1.8]",
-          dragY === null && "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:duration-150",
-          shown ? "translate-y-0 opacity-100" : "translate-y-full opacity-100 motion-reduce:translate-y-0 motion-reduce:opacity-0",
+          "absolute inset-x-0 bottom-0 mx-auto flex max-h-[82dvh] max-w-md flex-col rounded-t-[28px] border border-b-0 border-black/[0.06] bg-white shadow-[0_-8px_32px_rgba(0,0,0,0.08)] outline-none",
+          dragY === null && "transition-[transform,opacity] duration-[240ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:duration-150",
+          shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0 motion-reduce:translate-y-0",
         )}
         style={dragY !== null ? { transform: `translateY(${dragY}px)` } : undefined}
       >
@@ -111,28 +112,35 @@ export function SwapSheet({
           }}
         >
           <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-black/15" />
-          <h2 className="mt-3 text-[22px] leading-7 font-semibold tracking-[-0.02em] text-ink">
-            Swap {PERIOD_LABEL[meal.period].toLowerCase()}
-          </h2>
-          <p className="truncate text-[14px] leading-5 text-secondary">Instead of {meal.title}</p>
+          <div className="mt-3 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[20px] leading-7 font-medium text-ink">
+                Swap {PERIOD_LABEL[meal.period].toLowerCase()}
+              </h2>
+              <p className="truncate text-[13px] leading-5 text-secondary">Instead of {meal.title}</p>
+            </div>
+            <button type="button" onClick={() => close()} aria-label="Close" className="icon-btn">
+              <X size={20} strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto overscroll-contain px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {groups.length === 0 ? (
-            <div className="rounded-[22px] bg-card px-5 py-8 text-center">
+            <div className="rounded-[20px] bg-card px-5 py-8 text-center">
               <p className="text-[15px] font-medium text-ink">No swaps for this one</p>
-              <p className="mx-auto mt-1 max-w-[18rem] text-[14px] leading-5 text-secondary">
+              <p className="mx-auto mt-1 max-w-[18rem] text-[13px] leading-5 text-secondary">
                 Nothing else fits this slot yet. You can keep it, or skip it from the card.
               </p>
-              <button type="button" onClick={() => close()} className="btn btn-primary mt-4">
+              <button type="button" onClick={() => close()} className="btn btn-primary mt-4 px-6">
                 Keep it
               </button>
             </div>
           ) : (
             groups.map((gr) => (
               <section key={gr.source} className="mb-3">
-                <h3 className="eyebrow px-2 pb-1.5">{gr.label}</h3>
-                <ul className="overflow-hidden rounded-[22px] bg-card">
+                <h3 className="px-2 pb-1.5 text-[13px] leading-5 text-secondary">{gr.label}</h3>
+                <ul className="overflow-hidden rounded-[20px] bg-card">
                   {gr.items.map((o, i) => (
                     <li key={o.key} className={clsx(i > 0 && "border-t border-black/[0.06]")}>
                       <button
@@ -140,14 +148,10 @@ export function SwapSheet({
                         onClick={() => close(() => onPick(o))}
                         className="flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left"
                       >
-                        <span className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-placeholder text-secondary">
-                          {o.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={o.imageUrl} alt="" className="size-full object-cover" />
-                          ) : (
-                            <PeriodIcon period={meal.period} />
-                          )}
-                        </span>
+                        {o.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={o.imageUrl} alt="" className="size-11 shrink-0 rounded-2xl object-cover" />
+                        )}
                         <span className="min-w-0 flex-1">
                           <span className="line-clamp-2 text-[15px] leading-5 font-medium text-ink [overflow-wrap:anywhere]">
                             {o.title}

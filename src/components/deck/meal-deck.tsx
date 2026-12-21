@@ -1,32 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type { DeckActions, DeckData, DeckMeal, MealStatus, PlanMacros, SwapOption } from "@/lib/plan/types";
+import { usePathname, useRouter } from "next/navigation";
+import { Orb } from "@/components/voice/orb";
+import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, PlanMacros, SwapOption } from "@/lib/plan/types";
 import { PERIOD_LABEL } from "@/lib/plan/types";
-import { TINT, tintBackground } from "./format";
-import { Check } from "./icons";
+import { CookedSheet, type CookedActions } from "./cooked-sheet";
 import { SwapSheet } from "./swap-sheet";
 import { TodayStrip } from "./today-strip";
-import { TopCard } from "./top-card";
+import { TopBar } from "./top-bar";
+import { MealCard } from "./meal-card";
 import { useReducedMotion } from "./use-reduced-motion";
 
 type Override = { status: MealStatus; swap?: SwapOption };
-type Toast = { id: number; text: string; undo?: { mealId: number; prev: Override | undefined } };
+type Undo = { mealId: number; prev: Override | undefined };
+type Toast = { id: number; text: string; undo?: Undo };
 
-const TOAST_MS = 5000;
+const TOAST_MS = 8000;
 
-/* The viewer's own calendar date, for "Today" / "Tomorrow" on the card. Read
-   in the browser only (the server doesn't know her time zone), once a minute. */
-function subscribeMinute(callback: () => void) {
-  const id = setInterval(callback, 60_000);
-  return () => clearInterval(id);
-}
-function localDate() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/** "Monday, Dec 21" from an ISO date. */
+const dayHeader = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+};
 
 const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
   if (!o) return m;
@@ -41,6 +38,7 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
           minutes: s.minutes,
           imageUrl: s.imageUrl,
           leftoverOf: null,
+          ingredients: [],
           swapOptions: m.swapOptions.filter((x) => x.key !== s.key),
         }
       : null),
@@ -48,8 +46,7 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
 };
 
 /**
- * The meal deck: this week's meals as a stack in eating order, the next one on
- * top. State is optimistic: the card moves at once, `actions.*` runs behind it,
+ * The meal deck: this week's meals as a list in eating order, the next one first. State is optimistic: the card moves at once, `actions.*` runs behind it,
  * and a failure puts the card back and says so.
  *
  * `importHref` (optional) is where the empty state sends her to bring in next week.
@@ -57,26 +54,39 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
 export function MealDeck({
   data,
   actions,
+  cookedActions,
+  initialCooked,
   importHref,
+  groceriesHref,
+  cookHref = (id) => `/cook/${id}`,
 }: {
   data: DeckData;
   actions: DeckActions;
+  cookedActions: CookedActions;
+  /** Opens the cooked sheet on load (`?cooked=<mealId>`). */
+  initialCooked?: CookedMeal | null;
   importHref?: string;
+  groceriesHref?: string;
+  /** Where a card or the voice button goes. */
+  cookHref?: (mealId: number) => string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const reduced = useReducedMotion();
-  const clockDate = useSyncExternalStore(subscribeMinute, localDate, () => null);
   const [over, setOver] = useState<Record<number, Override>>({});
   const [toast, setToast] = useState<Toast | null>(null);
   const [swapFor, setSwapFor] = useState<number | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [cooked, setCooked] = useState<CookedMeal | null>(initialCooked ?? null);
+  const [last, setLast] = useState<Undo | null>(null);
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const seq = useRef(0);
+  const refocus = useRef<number | null>(null);
+  const raf = useRef(0);
 
   const meals = useMemo(() => data.meals.map((m) => effective(m, over[m.id])), [data.meals, over]);
   const queue = meals.filter((m) => m.status === "queued");
   const top = queue[0];
-  const upcoming = queue.slice(1, 3);
 
   // Today's eaten total = what the server says + what was marked done in this session.
   const eaten = useMemo<PlanMacros>(() => {
@@ -94,11 +104,20 @@ export function MealDeck({
   }, [meals, over, data]);
 
   // The toast clears itself.
+  // Its clock starts once the sheets are out of the way, so it's seen for its full 8 s.
+  const covered = cooked !== null || swapFor !== null;
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || covered) return;
     const t = setTimeout(() => setToast((cur) => (cur?.id === toast.id ? null : cur)), TOAST_MS);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, covered]);
+
+  // The top-bar Undo is good for two minutes, then it's a stale action and goes.
+  useEffect(() => {
+    if (!last || toast || covered) return;
+    const t = setTimeout(() => setLast(null), 120_000);
+    return () => clearTimeout(t);
+  }, [last, toast, covered]);
 
   const notify = useCallback((text: string, undo?: Toast["undo"]) => {
     setToast({ id: ++seq.current, text, undo });
@@ -108,7 +127,9 @@ export function MealDeck({
     (meal: DeckMeal, next: Override, text: string, call: () => Promise<void>) => {
       const prev = over[meal.id];
       setOver((o) => ({ ...o, [meal.id]: next }));
-      notify(text, { mealId: meal.id, prev });
+      const u = { mealId: meal.id, prev };
+      setLast(u);
+      notify(text, u);
       pending.current = call().catch(() => {
         setOver((o) => {
           if (o[meal.id] !== next) return o;
@@ -124,9 +145,11 @@ export function MealDeck({
   );
 
   const undo = () => {
-    const u = toast?.undo;
+    const u = last;
     if (!u) return;
+    setLast(null);
     setToast(null);
+    setCooked((c) => (c?.mealId === u.mealId ? null : c));
     setOver((o) => {
       const copy = { ...o };
       if (u.prev) copy[u.mealId] = u.prev;
@@ -138,93 +161,133 @@ export function MealDeck({
       .catch(() => notify("Couldn’t undo that. Try again in a moment."));
   };
 
+  /** Opening one card closes another: hold the tapped card still on screen while the other folds. */
+  const toggle = (id: number, el: HTMLElement) => {
+    const top0 = el.getBoundingClientRect().top;
+    // Only a card that closes ABOVE the tapped one can shift it.
+    const prev = openId !== null && openId !== id ? document.querySelector<HTMLElement>(`[data-meal-toggle="${openId}"]`)?.closest("article") : null;
+    const above = prev && prev.getBoundingClientRect().top < top0 ? prev : null;
+    const h0 = above?.offsetHeight ?? 0;
+    setOpenId((o) => (o === id ? null : id));
+    cancelAnimationFrame(raf.current);
+    if (!above) return;
+    let t0 = 0;
+    const hold = (now: number) => {
+      t0 ||= now;
+      if (el.isConnected && above.isConnected && above.offsetHeight !== h0) {
+        const d = el.getBoundingClientRect().top - top0;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const to = Math.min(max, Math.max(0, window.scrollY + d));
+        if (Math.abs(d) > 0.5 && to !== window.scrollY) window.scrollTo({ top: to, behavior: "instant" });
+      }
+      if (now - t0 < 320) raf.current = requestAnimationFrame(hold);
+    };
+    raf.current = requestAnimationFrame(hold);
+  };
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  const closeCooked = () => {
+    setCooked(null);
+    if (initialCooked) router.replace(pathname);
+  };
+
+  const openCooked = (m: DeckMeal) =>
+    setCooked({
+      mealId: m.id,
+      recipeId: m.recipeId,
+      title: m.title,
+      rating: null,
+      note: null,
+      inRotation: !!m.inRotation,
+      photoUrl: null,
+    });
+
   const swapMeal = swapFor !== null ? (queue.find((m) => m.id === swapFor) ?? null) : null;
+
+  // After Made it / Skip removes a card, focus would fall to <body>: send it to the toast's Undo, else the next card.
+  useEffect(() => {
+    if (refocus.current === null || cooked || swapFor !== null) return;
+    const target =
+      document.querySelector<HTMLElement>("[data-toast-undo]") ??
+      document.querySelector<HTMLElement>(`[data-meal-toggle="${refocus.current}"]`);
+    if (target) {
+      target.focus({ preventScroll: true });
+      refocus.current = null;
+    }
+  }, [cooked, swapFor, toast, queue.length]);
+
+  const sheets = (
+    <>
+      {cooked && <CookedSheet key={cooked.mealId} meal={cooked} actions={cookedActions} onClose={closeCooked} />}
+      <Toasts toast={swapMeal || cooked ? null : toast} onUndo={undo} />
+    </>
+  );
 
   // Empty
   if (!top && !swapMeal) {
     return (
       <div className="mx-auto max-w-md">
+        <TopBar title="This week" groceriesHref={groceriesHref} onUndo={last && !toast ? undo : undefined} />
         <TodayStrip eaten={eaten} targets={data.today.targets} />
-        <div className="mt-6 flex flex-col items-center rounded-[32px] bg-card px-6 py-14 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-leaf-soft text-leaf">
-            <Check />
-          </span>
-          <h2 className="mt-4 text-[28px] leading-8 font-light tracking-[-0.02em] text-ink">All caught up</h2>
-          <p className="mt-2 max-w-[19rem] text-[15px] leading-[22px] text-secondary">
-            Every meal for this week is handled. Next week’s plan is the next thing to import.
+        <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+          <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
+          <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
+            Every meal for this week is handled.
           </p>
           {importHref && (
             <Link href={importHref} className="btn btn-primary mt-6">
-              Import next week
+              Import week
             </Link>
           )}
         </div>
-        <Toasts toast={toast} onUndo={undo} />
+        {sheets}
       </div>
     );
   }
 
-  const shown = top ?? swapMeal!;
   return (
-    <div className="relative isolate mx-auto max-w-md">
-      {/* A soft wash in the colour of whatever's on top */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -inset-x-16 top-24 -z-10 h-[460px] rounded-full opacity-60 blur-3xl transition-[background-color] duration-700 motion-reduce:transition-none"
-        style={{ backgroundColor: TINT[shown.period].blob }}
-      />
-
+    <div className="relative mx-auto max-w-md">
+      <TopBar title="This week" groceriesHref={groceriesHref} onUndo={last && !toast ? undo : undefined} />
       <TodayStrip eaten={eaten} targets={data.today.targets} />
 
-      <div className="mt-5 mb-3 flex items-baseline justify-between px-1">
-        <h1 className="text-[13px] leading-4 font-semibold tracking-[0.03em] text-muted uppercase">Up next</h1>
-        <p className="text-[13px] leading-4 text-muted tabular-nums">
-          {queue.length} {queue.length === 1 ? "meal" : "meals"} left
-        </p>
-      </div>
+      {top && (
+        <Link
+          href={`${cookHref(top.id)}?listen=1`}
+          aria-label="Voice mode"
+          className="no-print fixed right-4 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center overflow-hidden rounded-full bg-white shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
+        >
+          <Orb state="idle" readLevel={() => 0} size={56} />
+        </Link>
+      )}
 
-      <div className="relative pb-8">
-        {/* Cards waiting underneath, peeking out below the top one */}
-        {queue.slice(1, 3).map((m, i) => {
-          const depth = i + 1 - progress; // 1 → 0 as the top card leaves
-          return (
-            <div
-              key={m.id}
-              aria-hidden
-              className="absolute inset-x-0 top-0 bottom-8 rounded-[32px] shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_10px_26px_rgba(40,30,80,0.08)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
-              style={{
-                background: tintBackground(m.period),
-                transformOrigin: "bottom center",
-                transform: `translateY(${depth * 16}px) scale(${1 - depth * 0.045})`,
+      <div className="mt-6 flex flex-col gap-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
+        {queue.map((m, i) => (
+          <Fragment key={m.id}>
+            {(i === 0 || queue[i - 1].date !== m.date) && (
+              <h2 className={`${i === 0 ? "" : "mt-4 "}px-1 text-[13px] leading-5 font-medium text-secondary`}>
+                {dayHeader(m.date)}
+              </h2>
+            )}
+            <MealCard
+              meal={m}
+              next={i === 0}
+              open={openId === m.id}
+              reduced={reduced}
+              cookHref={cookHref(m.id)}
+              onToggle={(el) => toggle(m.id, el)}
+              onDone={() => {
+                refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;
+                run(m, { status: "done" }, `Marked ${PERIOD_LABEL[m.period].toLowerCase()} done`, () => actions.done(m.id));
+                openCooked(m);
               }}
+              onSkip={() => {
+                refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;
+                run(m, { status: "skipped" }, `Skipped ${PERIOD_LABEL[m.period].toLowerCase()}`, () => actions.skip(m.id));
+              }}
+              onSwap={() => setSwapFor(m.id)}
             />
-          );
-        })}
-
-        {top && (
-          <TopCard
-            key={top.id}
-            meal={top}
-            upcoming={upcoming}
-            todayDate={clockDate ?? data.today.date}
-            reduced={reduced}
-            onProgress={setProgress}
-            onDone={() => {
-              setProgress(0);
-              run(top, { status: "done" }, `Marked ${PERIOD_LABEL[top.period].toLowerCase()} done`, () =>
-                actions.done(top.id),
-              );
-            }}
-            onSkip={() => {
-              setProgress(0);
-              run(top, { status: "skipped" }, `Skipped ${PERIOD_LABEL[top.period].toLowerCase()}`, () =>
-                actions.skip(top.id),
-              );
-            }}
-            onSwap={() => setSwapFor(top.id)}
-            onOpen={() => router.push(`/recipes/${top.recipeId}`)}
-          />
-        )}
+          </Fragment>
+        ))}
       </div>
 
       {swapMeal && (
@@ -237,8 +300,7 @@ export function MealDeck({
         />
       )}
 
-      {/* Not over the sheet: its rows are what she's reading */}
-      <Toasts toast={swapMeal ? null : toast} onUndo={undo} />
+      {sheets}
     </div>
   );
 }
@@ -248,19 +310,20 @@ function Toasts({ toast, onUndo }: { toast: Toast | null; onUndo(): void }) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-5"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-5"
     >
       {toast && (
         <div
           key={toast.id}
-          className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-ink/90 py-1.5 pr-1.5 pl-4 text-white shadow-[0_10px_30px_rgba(0,0,0,0.2)] backdrop-blur-xl"
+          className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
         >
-          <span className="truncate text-[14px] leading-5 font-medium">{toast.text}</span>
+          <span className="truncate text-[15px] leading-5">{toast.text}</span>
           {toast.undo && (
             <button
               type="button"
               onClick={onUndo}
-              className="h-8 shrink-0 rounded-full bg-white/18 px-3.5 text-[14px] font-semibold text-white"
+              data-toast-undo
+              className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white"
             >
               Undo
             </button>

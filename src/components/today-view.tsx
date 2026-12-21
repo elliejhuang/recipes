@@ -174,7 +174,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
   if (!n) {
     return (
       <div className="my-auto flex h-[300px] flex-col items-center justify-center gap-3 rounded-[26px] border-[1.5px] border-dashed border-rule bg-card px-8 text-center">
-        <p className="text-lg font-semibold">Nothing for {label.toLowerCase()} yet</p>
+        <p className="text-[17px] leading-6 font-medium">Nothing for {label.toLowerCase()} yet</p>
         <p className="text-sm text-muted">Tag a recipe for this meal and it&apos;ll show up here.</p>
         <Link href="/recipes/new" className="btn mt-1">
           New recipe
@@ -328,7 +328,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
           const atTop = i === index;
           const image = recipe.coverPhotoUrl ?? recipe.imageUrl;
           return (
-            <button
+            <div
               key={recipe.id}
               id={`wheel-${recipe.id}`}
               role="option"
@@ -337,10 +337,8 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
               onClick={() => (atTop ? router.push(`/recipes/${recipe.id}`) : bringToTop(i))}
               aria-label={recipe.title}
               className={clsx(
-                "absolute top-1/2 left-1/2 overflow-hidden rounded-full bg-placeholder transition-shadow duration-150",
-                atTop
-                  ? "shadow-[0_0_0_2.5px_white,0_0_0_4.5px_var(--color-ink)]"
-                  : "shadow-[0_0_0_2px_white]",
+                "absolute top-1/2 left-1/2 cursor-pointer overflow-hidden rounded-full bg-placeholder transition-shadow duration-150 ease-out",
+                "shadow-[0_0_0_2px_white]",
               )}
               style={{
                 width: photo,
@@ -357,11 +355,11 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
                   crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
                 />
               ) : (
-                <span className="flex h-full items-center justify-center text-base font-semibold text-faint">
+                <span className="flex h-full items-center justify-center text-base font-medium text-faint">
                   {recipe.title.slice(0, 1).toUpperCase()}
                 </span>
               )}
-            </button>
+            </div>
           );
         })}
 
@@ -374,7 +372,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
           <span key={current.id} className="wheel-fade flex flex-col items-center gap-1">
             <span
               className={clsx(
-                "font-semibold tracking-[-0.01em] text-balance",
+                "font-medium tracking-[-0.01em] text-balance",
                 // Long names step down a size rather than lose their ending.
                 current.title.length > 18
                   ? "line-clamp-4 text-[14px] leading-[18px]"
@@ -384,7 +382,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
               {current.title}
             </span>
             {current.calories != null && (
-              <span className="text-[13px] leading-4 font-semibold text-muted tabular-nums">
+              <span className="text-[13px] leading-4 font-medium text-secondary tabular-nums">
                 {Math.round(current.calories)} kcal
               </span>
             )}

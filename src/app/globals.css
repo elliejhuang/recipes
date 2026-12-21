@@ -53,8 +53,8 @@
      photos are left out: they're moved every frame and must never lag. */
   :where(button, a, [role="link"]):not(:disabled, [role="option"]) {
     transition-property: transform, background-color, border-color, color, box-shadow, opacity;
-    transition-duration: 160ms;
-    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
   }
   :where(button, a, [role="link"]):not(:disabled, [role="option"]):active {
     transform: scale(0.97);
@@ -71,6 +71,16 @@
     color: inherit;
   }
 
+  button:not(:disabled),
+  a[href],
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
   ::placeholder {
     color: var(--color-faint);
   }
@@ -78,7 +88,6 @@
   :focus-visible {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
-    border-radius: 6px;
   }
 }
 
@@ -86,9 +95,9 @@
   .field {
     width: 100%;
     background: var(--color-card);
-    border: 1.5px solid var(--color-rule);
-    border-radius: 14px;
-    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--color-rule);
+    border-radius: 16px;
+    padding: 12px 16px;
     font-size: 0.95rem;
   }
 
@@ -100,11 +109,9 @@
 
   .label {
     display: block;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-secondary);
     margin-bottom: 0.35rem;
   }
 
@@ -114,16 +121,17 @@
     justify-content: center;
     gap: 0.4rem;
     border-radius: 999px;
-    border: 1.5px solid var(--color-rule);
+    border: 1px solid var(--color-rule);
     background: var(--color-paper);
-    padding: 0.55rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 600;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    font-size: 15px;
+    font-weight: 500;
     cursor: pointer;
   }
 
   .btn:hover {
-    border-color: var(--color-faint);
+    background: rgb(0 0 0 / 0.04);
   }
 
   .btn:disabled {
@@ -138,8 +146,7 @@
   }
 
   .btn-primary:hover {
-    border-color: var(--color-accent);
-    filter: brightness(1.25);
+    background: rgb(0 0 0 / 0.8);
   }
 
   /* A round icon button on stone — back, close, search. */
@@ -155,18 +162,20 @@
     color: var(--color-ink);
   }
 
+  .icon-btn:hover {
+    background: rgb(0 0 0 / 0.08);
+  }
+
   .icon-btn-dark {
     background: var(--color-ink);
     color: white;
   }
 
-  /* Small caps section label: BASE, HOW & NOTES. */
+  /* Section label: sentence case, quiet. */
   .eyebrow {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-secondary);
   }
 
   .chip {
@@ -176,30 +185,28 @@
     white-space: nowrap;
     border-radius: 999px;
     /* Filled, not outlined: a quiet grey pill, the chosen one in ink. */
-    border: 1.5px solid transparent;
+    border: 1px solid transparent;
     background: var(--color-stone);
     color: var(--color-ink);
-    padding: 8px 14px;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 16px;
+    min-height: 2.75rem;
+    padding: 0 16px;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
     letter-spacing: -0.006em;
   }
 
   .chip:hover {
-    background: var(--color-pill);
+    background: rgb(0 0 0 / 0.08);
   }
 
   .chip-on,
   .chip-on:hover {
     background: var(--color-ink);
-    border-color: var(--color-ink);
+    border-color: transparent;
     color: white;
   }
 
-  .label {
-    color: var(--color-muted);
-  }
 }
 
 /* Print the recipe, not the chrome. Everyone eventually prints a recipe. */
@@ -242,5 +249,32 @@
 @media (prefers-reduced-motion: reduce) {
   :where(button, a, [role="link"]):active {
     transform: none !important;
+  }
+}
+
+/* Sheets rise in; the backdrop fades. Transform and opacity only. */
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@layer components {
+  .sheet-up {
+    animation: sheet-up 240ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .fade-in {
+    animation: fade-in 200ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-up,
+  .fade-in {
+    animation: none;
   }
 }
