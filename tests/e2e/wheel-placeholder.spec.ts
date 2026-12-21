@@ -4,6 +4,7 @@ import { DS } from "./helpers";
 
 test("U14 wheel placeholder initial is readable large text", async ({ page }) => {
   await page.goto(`/?view=recipes&${DS}`);
+  await expect(page.locator('[role="option"]').first()).toBeVisible();
   const initials = page.locator('[role="option"] > span');
   expect(await initials.count()).toBeGreaterThan(0);
   for (const s of await initials.all()) {
