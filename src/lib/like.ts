@@ -1,4 +1,4 @@
-/** Makes a search term safe to wrap in % for LIKE. */
+/** Makes a search term literal inside a LIKE pattern: % and _ aren't wildcards. */
 export function escapeLike(term: string): string {
-  return term;
+  return term.replace(/[\\%_]/g, "\\$&");
 }

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { COOKIE } from "@/proxy";
+import { passcodeMatches, safeNextPath } from "@/lib/passcode";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,10 @@ export default async function UnlockPage({
 
     const passcode = process.env.APP_PASSCODE;
     const entered = String(formData.get("passcode") ?? "");
-    const target = String(formData.get("next") ?? "/") || "/";
+    // Only ever a path on this site, never somewhere the query string names.
+    const target = safeNextPath(String(formData.get("next") ?? "/"));
 
-    if (!passcode || entered !== passcode) {
+    if (!passcode || !passcodeMatches(entered, passcode)) {
       redirect(`/unlock?bad=1${target === "/" ? "" : `&next=${encodeURIComponent(target)}`}`);
     }
 
@@ -32,7 +34,7 @@ export default async function UnlockPage({
       maxAge: 60 * 60 * 24 * 365,
     });
 
-    redirect(target.startsWith("/") ? target : "/");
+    redirect(target);
   }
 
   return (
@@ -40,7 +42,7 @@ export default async function UnlockPage({
       <h1 className="font-serif text-3xl font-semibold">My Table</h1>
 
       <form action={unlock} className="mt-6 space-y-3">
-        <input type="hidden" name="next" value={params.next ?? "/"} />
+        <input type="hidden" name="next" value={safeNextPath(params.next)} />
         <input
           name="passcode"
           type="password"

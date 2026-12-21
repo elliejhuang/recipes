@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { passcodeMatches, unlockSearch } from "@/lib/passcode";
 
 /**
  * A single shared passcode in front of everything.
@@ -25,12 +26,14 @@ export function proxy(request: NextRequest) {
   // Vercel Cron can't hold the passcode cookie; the route checks CRON_SECRET.
   if (pathname === "/api/keepalive") return;
 
-  if (request.cookies.get(COOKIE)?.value === passcode) return;
+  const given = request.cookies.get(COOKIE)?.value;
+  if (given !== undefined && passcodeMatches(given, passcode)) return;
 
   const url = request.nextUrl.clone();
   url.pathname = "/unlock";
   // Come back to whatever was being asked for.
-  url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname)}`;
+  // Keep the query string too — "/?view=week" shouldn't come back as "/".
+  url.search = unlockSearch(pathname, request.nextUrl.search);
   return NextResponse.redirect(url);
 }
 

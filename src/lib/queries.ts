@@ -11,6 +11,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { escapeLike } from "@/lib/like";
 import { db } from "@/db";
 import {
   cooks,
@@ -111,7 +112,7 @@ export async function listRecipes(options?: {
   const filters = [];
 
   if (options?.search?.trim()) {
-    const term = `%${options.search.trim()}%`;
+    const term = `%${escapeLike(options.search.trim())}%`;
     filters.push(
       or(
         ilike(recipes.title, term),

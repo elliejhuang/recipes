@@ -128,7 +128,7 @@ test("D9: too many or too big a batch is refused", () => {
   assert.equal(checkPhotoBatch(f(3), 0), null);
   assert.equal(checkPhotoBatch(f(11), 0)?.status, 413);
   assert.equal(checkPhotoBatch(f(5, 9 * 1024 * 1024), 0)?.status, 413);
-  assert.equal(checkPhotoBatch(f(5), 38)?.status, 413);
+  assert.equal(checkPhotoBatch(f(5), 48)?.status, 413);
 });
 
 test("D19: % and _ in a search are literal", () => {

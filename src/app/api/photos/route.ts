@@ -4,11 +4,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { photos, recipes } from "@/db/schema";
 import { PHOTO_BUCKET, createAdminClient } from "@/lib/supabase";
+import { checkPhotoBatch, sniffImageType } from "@/lib/photo-validate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = new Set([
   "image/jpeg",
   "image/png",
@@ -56,20 +56,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No photos in that upload." }, { status: 400 });
   }
 
+  // The client-declared type and size are only a first filter: the type that
+  // gets stored comes from the file's own bytes, and the batch has caps.
+  const types = new Map<File, string>();
   for (const file of files) {
-    if (!ALLOWED.has(file.type)) {
+    const real = sniffImageType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    if (!real || !ALLOWED.has(real)) {
       return NextResponse.json(
-        { error: `${file.name} is a ${file.type || "unknown"} — photos only.` },
+        { error: `${file.name} isn't a photo we can take.` },
         { status: 415 },
       );
     }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json(
-        { error: `${file.name} is over the 10 MB limit.` },
-        { status: 413 },
-      );
-    }
+    types.set(file, real);
   }
+
+  const [{ existing }] = await db
+    .select({ existing: sql<number>`count(*)::int` })
+    .from(photos)
+    .where(eq(photos.recipeId, recipeId));
+  const tooMuch = checkPhotoBatch(files, existing);
+  if (tooMuch) return NextResponse.json({ error: tooMuch.error }, { status: tooMuch.status });
 
   let storage;
   try {
@@ -96,11 +102,12 @@ export async function POST(request: Request) {
 
   try {
     for (const [index, file] of files.entries()) {
-      const extension = EXTENSIONS[file.type] ?? "jpg";
+      const type = types.get(file)!;
+      const extension = EXTENSIONS[type] ?? "jpg";
       const path = `recipes/${recipeId}/${randomUUID()}.${extension}`;
 
       const { error } = await storage.upload(path, file, {
-        contentType: file.type,
+        contentType: type,
         cacheControl: "31536000",
         upsert: false,
       });
