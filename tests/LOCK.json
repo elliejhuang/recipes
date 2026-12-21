@@ -1,6 +1,8 @@
 {
   "tests/lock.mjs": "ebfb9d4e62bda21dcf0f791b009683c2d125858b1a7b1a514acc7d6130e5feef",
   "tests/unit/grader-parsers.test.ts": "b263c72aecaffeee7457119f7fffa70f4b165a763d259caed743024d80893b33",
+  "tests/unit/grader-voice.test.ts": "78c110b38a07da729b6bf6f7d7b35b31a3daecdb4e758707eb683721644279aa",
   "tests/unit/parsers.test.ts": "b6bfdb2fc495d29104cc4d98db9eab15ba89c4f73eb75bae5b3267dc3821cabe",
-  "tests/unit/plan-format.test.ts": "34dd47b7d0e581ae8069c860336f7be582e88d90df6496becf4bbb07b44d01e5"
+  "tests/unit/plan-format.test.ts": "34dd47b7d0e581ae8069c860336f7be582e88d90df6496becf4bbb07b44d01e5",
+  "tests/unit/voice.test.ts": "ba9ad31b27537cebda942c7a6a106b5f28364203d3f90d489fd30b0da8d15b97"
 }
