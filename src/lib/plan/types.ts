@@ -74,8 +74,10 @@ export type DeckMeal = {
 export type DeckIngredient = { name: string; amount: string };
 
 export type DayProgress = {
+  /** The server's idea of today. The deck replaces it with the device's date once it's on screen. */
   date: string;
-  eaten: PlanMacros;
+  /** What was marked done, by meal date, so any day's total is a lookup. */
+  eatenByDate: Record<string, PlanMacros>;
   targets: Partial<Pick<PlanMacros, "calories" | "proteinG" | "fatG" | "fiberG">>;
 };
 

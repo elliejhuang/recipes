@@ -12,6 +12,8 @@ import { TodayStrip } from "./today-strip";
 import { TopBar } from "./top-bar";
 import { MealCard } from "./meal-card";
 import { useReducedMotion } from "./use-reduced-motion";
+import { useToday } from "./use-today";
+import { dayLabel } from "./format";
 
 type Override = { status: MealStatus; swap?: SwapOption };
 type Undo = { mealId: number; prev: Override | undefined };
@@ -19,11 +21,15 @@ type Toast = { id: number; text: string; undo?: Undo };
 
 const TOAST_MS = 8000;
 
-/** "Monday, Dec 21" from an ISO date. */
-const dayHeader = (iso: string) => {
+/** "Monday, Dec 21" from an ISO date; "Today · Wednesday, Dec 16" when it's near. */
+const dayHeader = (iso: string, today: string) => {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  const date = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
+  const near = dayLabel(iso, today);
+  return ["Today", "Tomorrow", "Yesterday"].includes(near) ? `${near} · ${date}` : date;
 };
+
+const NOTHING: PlanMacros = { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 };
 
 const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
   if (!o) return m;
@@ -88,11 +94,13 @@ export function MealDeck({
   const queue = meals.filter((m) => m.status === "queued");
   const top = queue[0];
 
+  const today = useToday(data.today.date);
+
   // Today's eaten total = what the server says + what was marked done in this session.
   const eaten = useMemo<PlanMacros>(() => {
-    const sum = { ...data.today.eaten };
+    const sum = { ...(data.today.eatenByDate[today] ?? NOTHING) };
     for (const m of meals) {
-      if (m.date !== data.today.date || over[m.id]?.status !== "done") continue;
+      if (m.date !== today || over[m.id]?.status !== "done") continue;
       const orig = data.meals.find((x) => x.id === m.id);
       if (orig?.status === "done") continue;
       sum.calories += m.macros.calories;
@@ -101,7 +109,7 @@ export function MealDeck({
       sum.fiberG += m.macros.fiberG;
     }
     return sum;
-  }, [meals, over, data]);
+  }, [meals, over, data, today]);
 
   // The toast clears itself.
   // Its clock starts once the sheets are out of the way, so it's seen for its full 8 s.
@@ -265,7 +273,7 @@ export function MealDeck({
           <Fragment key={m.id}>
             {(i === 0 || queue[i - 1].date !== m.date) && (
               <h2 className={`${i === 0 ? "" : "mt-4 "}px-1 text-[13px] leading-5 font-medium text-secondary`}>
-                {dayHeader(m.date)}
+                {dayHeader(m.date, today)}
               </h2>
             )}
             <MealCard

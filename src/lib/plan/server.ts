@@ -295,23 +295,27 @@ export async function getDeckData(): Promise<DeckData | null> {
     };
   });
 
-  const day = meals[0]?.date ?? rows.at(-1)?.meal.date ?? week.weekOf;
-  const eaten = rows
-    .filter((r) => r.meal.date === day && r.meal.status === "done")
-    .reduce(
-      (sum, r) => {
-        const m = macrosOf(r.meal);
-        return { calories: sum.calories + m.calories, proteinG: sum.proteinG + m.proteinG, fatG: sum.fatG + m.fatG, fiberG: sum.fiberG + m.fiberG, carbsG: (sum.carbsG ?? 0) + (m.carbsG ?? 0) };
-      },
-      { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 } as PlanMacros,
-    );
+  // Totals for every day, not just one: which day is "today" is the device's call (see useToday).
+  const eatenByDate: Record<string, PlanMacros> = {};
+  for (const r of rows) {
+    if (r.meal.status !== "done") continue;
+    const m = macrosOf(r.meal);
+    const sum = (eatenByDate[r.meal.date] ??= { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 });
+    sum.calories += m.calories;
+    sum.proteinG += m.proteinG;
+    sum.fatG += m.fatG;
+    sum.fiberG += m.fiberG;
+    sum.carbsG = (sum.carbsG ?? 0) + (m.carbsG ?? 0);
+  }
+  const now = new Date();
+  const serverToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   return {
     weekOf: week.weekOf,
     meals,
     today: {
-      date: day,
-      eaten,
+      date: serverToday,
+      eatenByDate,
       targets: { calories: week.targets.calories, proteinG: week.targets.protein_g, fatG: week.targets.fat_g, fiberG: week.targets.fiber_g },
     },
   };
