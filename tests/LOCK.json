@@ -1,1 +1,4 @@
-{}
+{
+  "tests/lock.mjs": "ebfb9d4e62bda21dcf0f791b009683c2d125858b1a7b1a514acc7d6130e5feef",
+  "tests/unit/plan-format.test.ts": "34dd47b7d0e581ae8069c860336f7be582e88d90df6496becf4bbb07b44d01e5"
+}
