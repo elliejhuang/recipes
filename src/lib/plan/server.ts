@@ -329,20 +329,39 @@ async function getMeal(id: number) {
   return meal;
 }
 
+/**
+ * The meal now in this card's place. The deck keeps a card's id after a swap
+ * until the page refreshes, and Next runs actions one at a time, so "Made it"
+ * tapped right after a swap arrives naming the swapped-out row.
+ */
+async function current(id: number) {
+  let meal = await getMeal(id);
+  for (let hop = 0; hop < 10 && meal.status === "swapped" && meal.swappedTo; hop++) {
+    meal = await getMeal(meal.swappedTo);
+  }
+  return meal;
+}
+
 export async function markDone(id: number) {
-  const meal = await getMeal(id);
+  const meal = await current(id);
   if (meal.status !== "queued") return;
   await db.transaction(async (tx) => {
-    await tx.update(planMeals).set({ status: "done", actedAt: new Date() }).where(eq(planMeals.id, id));
-    await tx.insert(cooks).values({ recipeId: meal.recipeId });
+    // The status check is in the update itself, so two quick taps can't log two cooks.
+    const done = await tx
+      .update(planMeals)
+      .set({ status: "done", actedAt: new Date() })
+      .where(and(eq(planMeals.id, meal.id), eq(planMeals.status, "queued")))
+      .returning({ id: planMeals.id });
+    if (done.length) await tx.insert(cooks).values({ recipeId: meal.recipeId });
   });
 }
 
 export async function markSkipped(id: number) {
+  const meal = await current(id);
   await db
     .update(planMeals)
     .set({ status: "skipped", actedAt: new Date() })
-    .where(and(eq(planMeals.id, id), eq(planMeals.status, "queued")));
+    .where(and(eq(planMeals.id, meal.id), eq(planMeals.status, "queued")));
 }
 
 /**
@@ -351,8 +370,9 @@ export async function markSkipped(id: number) {
  * earlier this week), "rot:<recipe id>" (a Rotation recipe).
  */
 export async function swapMeal(id: number, optionKey: string) {
-  const meal = await getMeal(id);
+  const meal = await current(id);
   if (meal.status !== "queued") return;
+  id = meal.id;
   const [kind, raw] = optionKey.split(":");
   const ref = Number(raw);
   if (!Number.isInteger(ref)) throw new Error(`Unknown swap option "${optionKey}".`);
@@ -418,7 +438,15 @@ export async function swapMeal(id: number, optionKey: string) {
 
 /** Reverses the last done/skip/swap on this card. */
 export async function undoMeal(id: number) {
-  const meal = await getMeal(id);
+  let meal = await getMeal(id);
+  // Swapped, then the swapped-in meal was marked: the last thing done on this
+  // card is that mark, so undo it and leave the swap. Resetting the original
+  // instead would put two meals in one slot.
+  const tail = await current(id);
+  if (tail.id !== meal.id && tail.status !== "queued") {
+    meal = tail;
+    id = tail.id;
+  }
   await db.transaction(async (tx) => {
     if (meal.status === "done") {
       // Remove the cook this card logged: the newest one for the recipe.
