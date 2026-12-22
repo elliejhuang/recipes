@@ -80,7 +80,7 @@ export default function ImportWeekPage() {
 
   return (
     <div className="mx-auto max-w-xl pb-16">
-      <Link href="/" aria-label="Back to this week" className="icon-btn">
+      <Link href="/" aria-label="Back to meal plan" className="icon-btn">
         <ChevronLeft size={20} strokeWidth={1.75} />
       </Link>
       <h1 className="mt-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">

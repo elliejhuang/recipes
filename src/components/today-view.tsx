@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
-import { MEAL_PERIODS, periodNow, type MealPeriod } from "@/lib/meal-periods";
+import { Check, ChevronDown } from "lucide-react";
+import { periodNow, type MealPeriod } from "@/lib/meal-periods";
+import { primeWheelSound, wheelClick, wheelLand } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
 import { RecipeImage } from "./recipe-image";
 
@@ -15,7 +17,7 @@ function subscribeMinute(callback: () => void) {
   const id = setInterval(callback, 60_000);
   return () => clearInterval(id);
 }
-const clockSnapshot = () => periodNow().period;
+const clockSnapshot = () => periodNow().heading.toLowerCase() as MealWord;
 const serverClock = () => null;
 
 function subscribeReducedMotion(callback: () => void) {
@@ -26,39 +28,124 @@ function subscribeReducedMotion(callback: () => void) {
 const reducedMotionSnapshot = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** What the heading can say. Lunch and dinner share one pool of recipes. */
+type MealWord = "breakfast" | "lunch" | "dinner" | "snack";
+const MEAL_WORDS: { key: MealWord; period: MealPeriod; menu: string; inline: string; wheel: string }[] = [
+  { key: "breakfast", period: "breakfast", menu: "Breakfast", inline: "breakfast", wheel: "Breakfast" },
+  { key: "lunch", period: "main", menu: "Lunch", inline: "lunch", wheel: "Lunch" },
+  { key: "dinner", period: "main", menu: "Dinner", inline: "dinner", wheel: "Dinner" },
+  { key: "snack", period: "snack", menu: "Snacks", inline: "a snack", wheel: "Snacks" },
+];
+
 /**
- * Today: the three meals as chips, and one dial of dishes beneath them,
- * centred in the screen. It opens on whatever the clock says is next.
+ * Recipes: "What's for dinner?" with the meal as the control, and one dial of
+ * dishes beneath it. It opens on whatever the clock says is next.
  */
 export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
-  const clockPeriod = useSyncExternalStore(subscribeMinute, clockSnapshot, serverClock);
-  const [chosen, setChosen] = useState<MealPeriod | null>(null);
-  const period = chosen ?? clockPeriod;
+  const clockWord = useSyncExternalStore(subscribeMinute, clockSnapshot, serverClock);
+  const [chosen, setChosen] = useState<MealWord | null>(null);
+  const word = chosen ?? clockWord;
+  const meal = MEAL_WORDS.find((m) => m.key === word);
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
-      <div role="tablist" aria-label="Meal" className="flex justify-center gap-2">
-        {MEAL_PERIODS.map(({ key, label }) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={period === key}
-            onClick={() => setChosen(key)}
-            className={clsx("chip", period === key && "chip-on")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <h2 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
+        <span>What&apos;s for</span>
+        {meal && <MealPicker value={meal.key} onChange={setChosen} />}
+      </h2>
 
-      {period && (
+      {meal && (
         <MealWheel
-          key={period}
-          recipes={recipes.filter((r) => r.mealPeriods.includes(period))}
-          label={MEAL_PERIODS.find((p) => p.key === period)!.label}
+          key={meal.period}
+          recipes={recipes.filter((r) => r.mealPeriods.includes(meal.period))}
+          label={meal.wheel}
         />
       )}
     </div>
+  );
+}
+
+/** The meal word, as a button that opens a small menu of the four meals. */
+function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWord) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const current = MEAL_WORDS.find((m) => m.key === value)!;
+
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const onPointer = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !trigger.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+
+  return (
+    <span className="relative inline-block">
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1 rounded-xl bg-lemon py-0.5 pr-2 pl-2.5 text-ink hover:bg-[#e6e1a8]"
+      >
+        {current.inline}?
+        <ChevronDown aria-hidden className={clsx("size-5 text-grape transition-transform duration-150", open && "rotate-180")} strokeWidth={2.25} />
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          id={id}
+          role="menu"
+          aria-label="Meal"
+          onKeyDown={(e) => {
+            const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
+            const at = items.indexOf(document.activeElement as HTMLElement);
+            if (e.key === "Escape") {
+              e.preventDefault();
+              close();
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              items[(at + 1) % items.length]?.focus();
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              items[(at - 1 + items.length) % items.length]?.focus();
+            } else if (e.key === "Tab") {
+              setOpen(false);
+            }
+          }}
+          className="absolute top-full left-1/2 z-20 mt-2 w-44 -translate-x-1/2 rounded-2xl border border-rule bg-white p-1.5 text-left text-[16px] leading-6 font-medium tracking-normal shadow-[0_8px_28px_rgba(34,34,34,0.12)]"
+        >
+          {MEAL_WORDS.map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={m.key === value}
+              onClick={() => {
+                onChange(m.key);
+                close();
+              }}
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-ink hover:bg-lemon focus-visible:bg-lemon focus-visible:outline-none"
+            >
+              {m.menu}
+              {m.key === value && <Check aria-hidden className="size-4 text-grape" strokeWidth={2.5} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -161,6 +248,8 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
   // The dial as it is on screen this frame — every new motion starts here.
   const live = useRef({ rotation: 0, velocity: 0, index: 0 });
   const frame = useRef<number | null>(null);
+  // The dish the dial last came to rest on, so only a move to a new one chimes.
+  const landed = useRef(0);
   const drag = useRef<{
     startX: number;
     startY: number;
@@ -190,8 +279,15 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     if (i !== live.current.index) {
       live.current.index = i;
       tick();
+      wheelClick(live.current.velocity);
     }
     setRotation(r);
+  };
+
+  const land = () => {
+    if (live.current.index === landed.current) return;
+    landed.current = live.current.index;
+    wheelLand();
   };
 
   const stopGlide = () => {
@@ -212,7 +308,8 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     const to = Math.round(target / step) * step;
     if (reduceMotion) {
       live.current.velocity = 0;
-      return turnTo(to);
+      turnTo(to);
+      return land();
     }
     // Apple's two designer-facing numbers, turned back into physics.
     const stiffness = (2 * Math.PI / spring.response) ** 2;
@@ -234,6 +331,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
       live.current.velocity = done ? 0 : v;
       turnTo(done ? to : x);
       frame.current = done ? null : requestAnimationFrame(run);
+      if (done) land();
     };
     frame.current = requestAnimationFrame(run);
   };
@@ -283,6 +381,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
           if (e.key === "Enter") router.push(`/recipes/${current.id}`);
         }}
         onPointerDown={(e) => {
+          primeWheelSound();
           if (drag.current || e.button !== 0) return;
           drag.current = {
             startX: e.clientX,
@@ -338,7 +437,7 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
               aria-label={recipe.title}
               className={clsx(
                 "absolute top-1/2 left-1/2 cursor-pointer overflow-hidden rounded-full bg-placeholder transition-shadow duration-150 ease-out",
-                "shadow-[0_0_0_2px_white]",
+                atTop ? "shadow-[0_0_0_2px_white,0_0_0_4px_var(--color-grape)]" : "shadow-[0_0_0_2px_white]",
               )}
               style={{
                 width: photo,

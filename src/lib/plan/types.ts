@@ -24,13 +24,13 @@ export type PlanMacros = {
   carbsG: number | null;
 };
 
-/** One fixed muted card colour per period; white text on each is at least 5.4:1. */
+/** Card grounds: three pale tones from the palette, all for dark (#222) text. */
 export const PERIOD_COLOR: Record<PlanPeriod, string> = {
-  breakfast: "#8A6100",
-  lunch: "#5B6F4F",
-  snack: "#6F5A91",
-  dinner: "#8A3A3E",
-  dessert: "#A04B33",
+  breakfast: "#efebc0",
+  lunch: "#efebc0",
+  snack: "#d3e7f4",
+  dinner: "#e9d2f4",
+  dessert: "#d3e7f4",
 };
 
 export type MealStatus = "queued" | "done" | "skipped" | "swapped";

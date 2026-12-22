@@ -18,7 +18,7 @@
   --color-stone: #f2f2f7; /* round icon buttons, the segmented control */
   --color-pill: #e8e8ed; /* hover and pressed fills */
   --color-placeholder: #e5e5ea; /* behind a photo that hasn't loaded */
-  --color-ink: #1d1d1f;
+  --color-ink: #222222; /* Carbon Black */
   --color-secondary: #6e6e73; /* supporting text: kcal, meal names */
   --color-muted: #86868b; /* section labels, quiet controls */
   --color-faint: #aeaeb2; /* placeholders, hints */
@@ -29,6 +29,14 @@
   --color-accent-soft: #f2f2f7;
   --color-leaf: oklch(50% 0.1 150);
   --color-leaf-soft: oklch(96.5% 0.025 150);
+
+  /* Ellie's palette (21 Dec): pale cards, Dusty Grape for accents and rings.
+     Never white text on lemon, thistle or sky: they're light grounds for ink. */
+  --color-lemon: #efebc0; /* Lemon Chiffon */
+  --color-sky: #6daedb; /* Sky Reflection: fills and orb colour only, not text */
+  --color-sky-soft: #d3e7f4; /* Sky at 30% on white, a card ground */
+  --color-grape: #4b4e6d; /* Dusty Grape: accent buttons, ring fills */
+  --color-thistle: #e9d2f4; /* Thistle */
 }
 
 @layer base {

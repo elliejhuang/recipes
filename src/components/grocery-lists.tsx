@@ -83,8 +83,8 @@ export function GroceryLists({
   }
 
   return (
-    <div>
-      <Link href="/" aria-label="Back to this week" className="icon-btn">
+    <div className="pb-28">
+      <Link href="/" aria-label="Back to meal plan" className="icon-btn">
         <ChevronLeft size={20} strokeWidth={1.75} />
       </Link>
       <h1 className="mt-4 mb-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">Groceries</h1>
@@ -288,7 +288,7 @@ function SingleList({
     <section ref={rootRef} className="pb-28">
       <div className="flex items-center justify-between">
         {backHref ? (
-          <Link href={backHref} aria-label="Back to this week" className="icon-btn">
+          <Link href={backHref} aria-label="Back to meal plan" className="icon-btn">
             <ChevronLeft size={20} strokeWidth={1.75} />
           </Link>
         ) : (

@@ -42,7 +42,6 @@ function Preview() {
       initialCooked={cooked}
       cookHref={() => "/cook/preview"}
       importHref="/plan/import"
-      groceriesHref="/groceries"
     />
   );
 }

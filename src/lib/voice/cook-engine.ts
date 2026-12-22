@@ -50,6 +50,9 @@ export type Outcome = { reply: string; ok: boolean; ignore?: boolean; effects: E
 
 const done = (reply: string, effects: Effect[] = [], ok = true): Outcome => ({ reply, ok, effects });
 
+/** What the rules say when nothing matched; the screen can ask Claude instead. */
+export const UNKNOWN_REPLY = "I can't help with that one yet.";
+
 /** Applies one effect to the cook state (the screen and the tests share this). */
 export function applyEffect(ctx: CookCtx, e: Effect): CookCtx {
   const edit = (id: string, fn: (i: CookIngredient) => CookIngredient) => ({
@@ -242,6 +245,23 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     steps.length === 0
       ? done("This recipe doesn't have steps saved.")
       : done(`Step ${index + 1} of ${steps.length}. ${steps[index]}`, [{ type: "step", index }]);
+
+  /* "Read all the steps": every step, in order. */
+  if (/\b(all|every|each)( of)?( the)? (steps|instructions|directions)\b|\bread (me )?(the )?(whole|entire|full) (recipe|thing|method)\b/.test(s) && !/\bhow many\b/.test(s)) {
+    if (!steps.length) return done("This recipe doesn't have steps saved.");
+    return done(`${steps.map((t, i) => `Step ${i + 1}. ${t}`).join(" ")} That's all ${steps.length}.`);
+  }
+
+  /* "Walk me through it": the shape of the meal, then the step she's on. */
+  if (
+    /\b(walk|talk|take) (me |us )?through\b|\bguide me\b|\bhow do (i|we|you) (make|cook|do) (this|it|that)\b|\b(give me )?(an |the )?overview\b|\bwhat am i making\b|\b(lets|let us|can we|how do i) (start|begin|get started)\b/.test(s) &&
+    !/\bstep (number )?\d|\bnext\b/.test(s)
+  ) {
+    if (!steps.length) return done(`${ctx.title}. This recipe doesn't have steps saved, but I can read the ingredients.`);
+    const intro = `${ctx.title}. ${steps.length} step${steps.length === 1 ? "" : "s"}${ctx.ingredients.length ? ` and ${ctx.ingredients.length} ingredient${ctx.ingredients.length === 1 ? "" : "s"}` : ""}.`;
+    const at = ctx.step > 0 ? `You're on step ${ctx.step + 1}.` : "Here's the first one.";
+    return done(`${intro} ${at} Step ${ctx.step + 1}. ${steps[ctx.step]} Say next when you're ready.`, [{ type: "step", index: ctx.step }]);
+  }
 
   if (/\bhow many steps\b|\bsteps? (are )?(left|remaining)\b/.test(s)) {
     if (!steps.length) return done("This recipe doesn't have steps saved.");
@@ -510,7 +530,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   /* Noise: a stray word or two that matched nothing gets no answer at all. */
   const FILLER = new Set(["um", "uh", "huh", "hmm", "mm", "ok", "okay", "oh", "ah", "so", "the", "a", "and", "yeah", "well", "like", "right", "hey"]);
   if (s.length < 4 || wordCount < 2 || s.split(" ").every((w) => FILLER.has(w))) return { reply: "", ok: true, ignore: true, effects: [] };
-  return done("I can't help with that one yet.", [], false);
+  return done(UNKNOWN_REPLY, [], false);
 }
 
 /** "625 calories, 55 grams of protein, 28 of fat and 6 of fiber per serving." after an effect. */

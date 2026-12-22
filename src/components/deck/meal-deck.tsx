@@ -21,6 +21,16 @@ type Toast = { id: number; text: string; undo?: Undo };
 
 const TOAST_MS = 8000;
 
+/** iOS only lets speech play after a tap: a silent utterance on the press unlocks it for the voice screen. */
+function primeSpeech() {
+  if (!(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))) return;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis?.speak(u);
+  } catch {}
+}
+
 /** "Monday, Dec 21" from an ISO date; "Today · Wednesday, Dec 16" when it's near. */
 const dayHeader = (iso: string, today: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -63,7 +73,6 @@ export function MealDeck({
   cookedActions,
   initialCooked,
   importHref,
-  groceriesHref,
   cookHref = (id) => `/cook/${id}`,
 }: {
   data: DeckData;
@@ -72,7 +81,6 @@ export function MealDeck({
   /** Opens the cooked sheet on load (`?cooked=<mealId>`). */
   initialCooked?: CookedMeal | null;
   importHref?: string;
-  groceriesHref?: string;
   /** Where a card or the voice button goes. */
   cookHref?: (mealId: number) => string;
 }) {
@@ -235,7 +243,7 @@ export function MealDeck({
   if (!top && !swapMeal) {
     return (
       <div className="mx-auto max-w-md">
-        <TopBar title="This week" groceriesHref={groceriesHref} onUndo={last && !toast ? undo : undefined} />
+        <TopBar title="Meal plan" action="import" onUndo={last && !toast ? undo : undefined} />
         <TodayStrip eaten={eaten} targets={data.today.targets} />
         <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
@@ -255,17 +263,22 @@ export function MealDeck({
 
   return (
     <div className="relative mx-auto max-w-md">
-      <TopBar title="This week" groceriesHref={groceriesHref} onUndo={last && !toast ? undo : undefined} />
+      <TopBar title="Meal plan" action="import" onUndo={last && !toast ? undo : undefined} />
       <TodayStrip eaten={eaten} targets={data.today.targets} />
 
       {top && (
-        <Link
-          href={`${cookHref(top.id)}?listen=1`}
-          aria-label="Voice mode"
-          className="no-print fixed right-4 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center overflow-hidden rounded-full bg-white shadow-[0_6px_24px_rgba(0,0,0,0.14)]"
-        >
-          <Orb state="idle" readLevel={() => 0} size={56} />
-        </Link>
+        <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-30">
+          <div className="mx-auto flex h-16 max-w-md items-center justify-end px-4">
+            <Link
+              href={`${cookHref(top.id)}?listen=1`}
+              aria-label="Voice mode"
+              onPointerDown={primeSpeech}
+              className="pointer-events-auto flex size-16 items-center justify-center overflow-hidden rounded-full bg-white shadow-[0_0_0_2px_rgba(75,78,109,0.35),0_6px_24px_rgba(75,78,109,0.28)]"
+            >
+              <Orb state="idle" readLevel={() => 0} size={64} />
+            </Link>
+          </div>
+        </div>
       )}
 
       <div className="mt-6 flex flex-col gap-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
@@ -282,6 +295,7 @@ export function MealDeck({
               open={openId === m.id}
               reduced={reduced}
               cookHref={cookHref(m.id)}
+              targets={data.today.targets}
               onToggle={(el) => toggle(m.id, el)}
               onDone={() => {
                 refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;
@@ -318,7 +332,7 @@ function Toasts({ toast, onUndo }: { toast: Toast | null; onUndo(): void }) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-5"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-5"
     >
       {toast && (
         <div

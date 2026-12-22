@@ -31,6 +31,29 @@ const getCtor = (): Ctor | null => {
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/** A clear English voice if the device has one loaded; otherwise the default. */
+function pickVoice(): SpeechSynthesisVoice | null {
+  const all = window.speechSynthesis?.getVoices?.() ?? [];
+  const en = all.filter((v) => /^en[-_]US/i.test(v.lang));
+  return en.find((v) => v.localService && /samantha|ava|allison|google us english/i.test(v.name)) ?? en.find((v) => v.localService) ?? en[0] ?? null;
+}
+
+/** Splits a long reply at sentence ends into pieces of about 220 characters. */
+function chunk(text: string): string[] {
+  if (text.length <= 280) return [text];
+  const out: string[] = [];
+  let cur = "";
+  for (const sentence of text.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) ?? [text]) {
+    if (cur && (cur + sentence).length > 220) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += sentence;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
 const noSubscribe = () => () => {};
 let cached: boolean | null = null;
 const hearingSupported = () => (cached ??= !!getCtor());
@@ -241,7 +264,10 @@ export function useVoice(onHeard: HeardHandler) {
       if (activeRef.current && modeRef.current === "hands-free") restart.current = setTimeout(listen, 250);
     };
     if (!synth) return resume();
-    synth.cancel();
+    // Cancelling an idle queue can swallow the next utterance in Chrome and Safari.
+    if (synth.speaking || synth.pending) synth.cancel();
+    // Chrome can leave the queue paused (tab switch, long reply); a paused queue says nothing.
+    if (synth.paused) synth.resume?.();
     // Don't let the mic hear the answer.
     speakingRef.current = true;
     setSpeaking(true);
@@ -252,8 +278,10 @@ export function useVoice(onHeard: HeardHandler) {
       old.abort();
       setListening(false);
     }
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.02;
+    // Long replies ("read all the steps") are queued in sentence groups: Chrome
+    // cuts a single utterance off after about 15 seconds.
+    const parts = chunk(text);
+    const voice = pickVoice();
     let finished = false;
     const finish = () => {
       // The reply this belonged to was replaced or stopped: stay out of the new one's way.
@@ -261,18 +289,36 @@ export function useVoice(onHeard: HeardHandler) {
       finished = true;
       resume();
     };
-    u.onend = finish;
-    u.onerror = finish;
+    const utterances = parts.map((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.rate = 1.02;
+      u.volume = 1;
+      u.lang = voice?.lang ?? "en-US";
+      if (voice) u.voice = voice;
+      if (i === parts.length - 1) u.onend = finish;
+      u.onerror = finish;
+      return u;
+    });
     // Some browsers never fire onend on long utterances.
     speakTimers.current.push(setTimeout(finish, 3000 + text.length * 95));
-    speakTimers.current.push(setTimeout(() => synth.speak(u), 40));
+    // iOS keeps the audio session in record mode for a moment after the mic
+    // closes, and speech started inside that window comes out silent.
+    const wait = old && isIOS() ? 320 : 40;
+    speakTimers.current.push(
+      setTimeout(() => {
+        if (tok !== speakTok.current) return;
+        utterances.forEach((u) => synth.speak(u));
+      }, wait),
+    );
   }
 
   /** First tap: unlock speech (iOS only allows it from a gesture) and start. */
   const unlock = () => {
-    if ("speechSynthesis" in window && !speakingRef.current) {
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-    }
+    if (!("speechSynthesis" in window) || speakingRef.current) return;
+    // iOS ignores an empty utterance, so the unlock is a silent space there.
+    const u = new SpeechSynthesisUtterance(isIOS() ? " " : "");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
   };
 
   const start = (quiet = false) => {
