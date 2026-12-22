@@ -38,6 +38,12 @@ export function parseIngredientLine(line: string): ParsedIngredient {
   // Strip a leading bullet or dash some sites include in their markup.
   working = working.replace(/^[-•*▢□]\s*/, "");
 
+  // "1 15-oz can beans": the 15-oz belongs to the can, like "1 (15 oz) can".
+  working = working.replace(
+    /^(\d+ )(\d+(?:\.\d+)?)[- ]?(oz|ounces?|g|grams?|lbs?|ml)\b[- ]?(?=(?:cans?|jars?|packages?|bottles?|bags?|boxes|box)\b)/i,
+    "$1($2 $3) ",
+  );
+
   // A parenthetical is nearly always a size or a clarification, not the name.
   // "2 (14.5 oz) cans" -> pull "(14.5 oz)" out before parsing the count.
   const parentheticals: string[] = [];
@@ -72,7 +78,12 @@ export function parseIngredientLine(line: string): ParsedIngredient {
   // The unit is the next token, if we recognize it.
   let unit: string | null = null;
   const unitMatch = working.match(/^([A-Za-z.]+)\b/);
-  if (unitMatch && isUnitToken(unitMatch[1])) {
+  // "fl oz" is two words, so the single-token match below can't see it.
+  const flOz = working.match(/^(?:fl\.?\s*oz\.?|fluid\s+ounces?)(?=\s|$)/i);
+  if (flOz) {
+    unit = "floz";
+    working = working.slice(flOz[0].length).trim();
+  } else if (unitMatch && isUnitToken(unitMatch[1])) {
     unit = normalizeUnit(unitMatch[1]);
     working = working.slice(unitMatch[0].length).trim();
   }
@@ -90,17 +101,20 @@ export function parseIngredientLine(line: string): ParsedIngredient {
   // are compatible, so this merges with plain "2 tbsp flour" on a shopping
   // list instead of becoming its own line named "1 tbsp. flour".
   const joiner = working.match(/^(?:plus|and|\+)\s+/i);
-  if (joiner && quantity !== null) {
-    const rest = working.slice(joiner[0].length);
+  // "1 lb. 2 oz. potatoes" has no joiner at all; it's the same compound when
+  // the second amount is a smaller unit of the same kind.
+  const bareCompound = !joiner && /^\d/.test(working);
+  if ((joiner || bareCompound) && quantity !== null) {
+    const rest = joiner ? working.slice(joiner[0].length) : working;
     const second = parseQuantity(rest);
 
     if (second.value !== null) {
-      let afterSecond = rest.slice(second.length).trim();
+      const afterSecond = rest.slice(second.length).trim();
       const secondUnitMatch = afterSecond.match(/^([A-Za-z.]+)\b/);
 
       if (secondUnitMatch && isUnitToken(secondUnitMatch[1])) {
         const secondUnit = normalizeUnit(secondUnitMatch[1]);
-        afterSecond = afterSecond
+        const afterUnit = afterSecond
           .slice(secondUnitMatch[0].length)
           .replace(/^\.\s*/, "")
           .trim();
@@ -110,8 +124,21 @@ export function parseIngredientLine(line: string): ParsedIngredient {
         const unitSize = unit ? toBase(1, unit) : null;
 
         if (primaryBase !== null && secondBase !== null && unitSize) {
-          quantity = (primaryBase + secondBase) / unitSize;
-          working = afterSecond;
+          if (!bareCompound || secondBase < unitSize) {
+            quantity = (primaryBase + secondBase) / unitSize;
+            working = afterUnit;
+          }
+        } else if (
+          unit === null &&
+          joiner &&
+          /^and/i.test(joiner[0]) &&
+          second.value < 1 &&
+          secondUnit
+        ) {
+          // "1 and 1/2 cups milk" is a mixed number with the word spelled out.
+          quantity += second.value;
+          unit = secondUnit;
+          working = afterUnit;
         }
       }
     }
@@ -159,7 +186,12 @@ export function parseIngredientLine(line: string): ParsedIngredient {
   // them leaves something behind — "ground beef" must stay "ground beef".
   const words = working.split(" ");
   let start = 0;
-  while (start < words.length - 1 && MODIFIERS.has(words[start].toLowerCase())) {
+  while (
+    start < words.length - 1 &&
+    MODIFIERS.has(words[start].toLowerCase()) &&
+    // "ground" is prep for cinnamon but part of the name for meat.
+    !(words[start].toLowerCase() === "ground" && GROUND_MEATS.has(words[start + 1].toLowerCase()))
+  ) {
     start++;
   }
   if (start > 0) {
@@ -183,6 +215,10 @@ export function parseIngredientLine(line: string): ParsedIngredient {
   };
 }
 
+const GROUND_MEATS = new Set([
+  "beef", "turkey", "pork", "chicken", "lamb", "veal", "bison", "meat", "sausage",
+]);
+
 function isUnitToken(token: string): boolean {
   const key = token.toLowerCase().replace(/\.$/, "");
   // "T" means tablespoon, but only capitalized — lowercase "t" is teaspoon.
@@ -202,6 +238,9 @@ export function canonicalName(name: string): string {
     // -ves words need their singular back before the generic -s rule turns
     // "leaves" into "leave".
     if (/(?:^|\s)(?:lea|loa|kni|hal|shel)ves$/.test(n)) n = n.slice(0, -3) + "f";
+    // "chilies" is chili, not "chily"; same for the other -ie words.
+    else if (/(?:^|\s)chilies$/.test(n)) n = n.slice(0, -2);
+    else if (/(?:^|\s)(?:cook|brown|smooth|veggi|p|bagg)ies$/.test(n)) n = n.slice(0, -1);
     else if (n.endsWith("ies")) n = n.slice(0, -3) + "y";
     else if (/(ch|sh|ss|x|z)es$/.test(n)) n = n.slice(0, -2);
     else if (n.endsWith("oes")) n = n.slice(0, -2);

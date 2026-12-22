@@ -1,19 +1,20 @@
 "use client";
 
 /**
- * Voice mode: a light, full-screen cook view. The ingredients are the hero, in
- * big type, with the current step right under them. A compact dock holds the
- * orb (tap to start or stop, hold to talk), the last thing said, and a
- * keyboard for when talking isn't an option. Groceries are voice-only here.
+ * Voice mode: one flat, full-screen cook view on a single background. The
+ * recipe name and the close button sit at the top, the ingredients fill the
+ * middle, the current step sits above a bottom row with the step controls on
+ * the left and the orb (tap to start or stop, hold to talk) on the right.
+ * Voice only: no keyboard. Groceries are voice-only here too.
  */
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Keyboard, Send, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
-import { applyEffect, interpret, type CookCtx } from "@/lib/voice/cook-engine";
+import { applyEffect, interpret, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { useVoice, type VoiceState } from "@/lib/voice/use-voice";
 import css from "./cook.module.css";
 import { Orb } from "./orb";
@@ -59,13 +60,6 @@ export function CookScreen({
   const ctxRef = useRef(ctx);
   const [log, setLog] = useState<Line[]>([]);
   const logId = useRef(0);
-  const [typing, setTyping] = useState(false);
-  const typeBtn = useRef<HTMLButtonElement>(null);
-  const closeTyping = () => {
-    setTyping(false);
-    setTimeout(() => typeBtn.current?.focus(), 0);
-  };
-  const [typed, setTyped] = useState("");
   const [timerEnd, setTimerEnd] = useState<number | null>(null);
   const timerEndRef = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -129,11 +123,48 @@ export function CookScreen({
     }
   }
 
-  /** One heard (or typed) sentence in, one spoken reply out. */
-  function handle(text: string): string | null {
+  /** Asks Claude (Haiku) about the recipe; null if it's not set up, slow or fails. */
+  async function askClaude(question: string, c: CookCtx): Promise<string | null> {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10_000);
+    try {
+      const res = await fetch("/api/cook/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          question,
+          title: c.title,
+          servings: c.recipeServings,
+          steps: c.steps,
+          step: c.step,
+          ingredients: c.ingredients.map((i) => i.line),
+          recent: log.slice(-3).map(({ heard, reply }) => ({ heard, reply })),
+        }),
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { reply?: unknown };
+      return typeof body.reply === "string" && body.reply ? body.reply : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  /** One heard sentence in, one spoken reply out. */
+  async function handle(text: string): Promise<string | null> {
     const base = { ...ctxRef.current, timerLeft: timerLeft() };
     const out = interpret(text, base);
     if (out.ignore) return null;
+    if (out.reply === UNKNOWN_REPLY && !out.effects.length) {
+      // The rules had nothing; ask Claude. Taps made while it thinks stay put.
+      const answer = await askClaude(text, base);
+      const reply = answer ?? out.reply;
+      commit({ ...ctxRef.current, timerLeft: null, lastReply: reply });
+      setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok: answer !== null }]);
+      return reply;
+    }
     let next = base;
     for (const e of out.effects) {
       next = applyEffect(next, e);
@@ -200,10 +231,14 @@ export function CookScreen({
   /* Keep the screen on while cooking. */
   useEffect(() => {
     let lock: { release(): Promise<void> } | null = null;
+    let gone = false;
     const request = async () => {
       try {
         const nav = navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } };
-        lock = (await nav.wakeLock?.request("screen")) ?? null;
+        const got = (await nav.wakeLock?.request("screen")) ?? null;
+        // Unmounted while the request was pending: nothing will release it later.
+        if (gone) void got?.release();
+        else lock = got;
       } catch {
         /* Not allowed, or not supported: the screen may dim, nothing breaks. */
       }
@@ -212,6 +247,7 @@ export function CookScreen({
     const again = () => document.visibilityState === "visible" && void request();
     document.addEventListener("visibilitychange", again);
     return () => {
+      gone = true;
       document.removeEventListener("visibilitychange", again);
       void lock?.release();
     };
@@ -236,14 +272,6 @@ export function CookScreen({
   const goStep = (index: number) => {
     const i = Math.min(Math.max(0, index), Math.max(0, ctx.steps.length - 1));
     commit({ ...ctxRef.current, step: i });
-  };
-
-  const submitTyped = (e: React.FormEvent) => {
-    e.preventDefault();
-    const t = typed.trim();
-    if (!t) return;
-    setTyped("");
-    voice.submit(t);
   };
 
   /* One button, two gestures: a tap starts or stops hands-free, a press-and-hold is hold-to-talk. */
@@ -277,7 +305,9 @@ export function CookScreen({
     },
   };
 
-  const hint = voice.error
+  const hint = !voice.canHear
+    ? "Voice isn't available in this browser. Try Safari or Chrome."
+    : voice.error
     ? voice.error
     : voice.holding
       ? "Release to send"
@@ -285,26 +315,19 @@ export function CookScreen({
         ? STATE_LABEL[voice.state]
         : voice.active
           ? `Try: ${sample}`
-          : last
-            ? "Tap to start, or hold to talk"
-            : `Tap to start, or hold to talk`;
+          : "Tap the orb to start, or hold to talk";
+
+  const stepBtn =
+    "flex size-11 items-center justify-center rounded-full text-ink hover:bg-black/[0.05] disabled:opacity-30";
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-col">
-        {/* Header: the one way out, a quiet label, the timer. */}
-        <header className="flex items-center gap-3 px-4 pt-[calc(8px+env(safe-area-inset-top))]">
-          <Link
-            href="/"
-            aria-label="Close voice mode"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-stone text-ink hover:bg-pill"
-          >
-            <X {...ICON} />
-          </Link>
-          <span className="flex flex-1 items-center gap-2 text-[13px] leading-5 text-secondary">
-            <span aria-hidden="true" className={clsx("size-2 rounded-full bg-[#7b7dff]", voice.active ? css.live : "opacity-40")} />
-            Voice mode
-          </span>
+        {/* Top: the recipe on the left, the timer and the way out on the right. */}
+        <header className="flex items-start gap-2 px-6 pt-[calc(12px+env(safe-area-inset-top))]">
+          <h1 className="line-clamp-2 min-w-0 flex-1 pt-2 text-[20px] font-semibold leading-7 tracking-[-0.01em] [overflow-wrap:anywhere]">
+            {data.title}
+          </h1>
           {timerEnd !== null || timerDone ? (
             <div className={clsx("flex shrink-0 items-center", css.fresh)}>
               {timerOpen && !timerDone && (
@@ -315,7 +338,7 @@ export function CookScreen({
                     setTimerEnd(null);
                     setTimerOpen(false);
                   }}
-                  className="h-11 rounded-full px-4 text-[16px] leading-6 text-secondary hover:bg-stone"
+                  className="h-11 rounded-full px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
                 >
                   Stop
                 </button>
@@ -327,41 +350,42 @@ export function CookScreen({
                   if (timerDone) setTimerDone(false);
                   else setTimerOpen((o) => !o);
                 }}
-                className="h-11 rounded-full bg-stone px-4 text-[16px] font-medium leading-6 tabular-nums hover:bg-pill"
+                className="h-11 rounded-full bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
               >
                 {timerDone ? "Time's up" : fmtClock(left)}
-                {!timerDone && <span className="ml-2 text-[13px] font-normal text-secondary">Stop</span>}
               </button>
             </div>
           ) : null}
+          <Link
+            href="/"
+            aria-label="Close voice mode"
+            className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
+          >
+            <X {...ICON} />
+          </Link>
         </header>
 
-        {/* The recipe being made. */}
-        <section className="px-6 pt-3">
-          <h1 className="line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-medium leading-6 text-secondary">{data.title}</h1>
-        </section>
-
-        {/* Ingredients, big: the one scroll. */}
-        <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("min-h-[180px] flex-1 overflow-y-auto px-6 pb-4 pt-4", css.fade)}>
-          <h2 className="mb-1 text-[13px] leading-5 text-secondary">Ingredients</h2>
-          {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-secondary">Ingredients not listed</p>}
+        {/* Ingredients: the one scroll. */}
+        <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("min-h-[160px] flex-1 overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
+          <h2 className="mb-1 text-[13px] font-medium leading-5 text-grape">Ingredients</h2>
+          {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-grape">Ingredients not listed</p>}
           <ul>
             {ctx.ingredients.map((ing) => {
               const a = describeAmount(ing);
               const was = describeAmount({ ...ing, line: ing.original.line, quantity: ing.original.quantity, unit: ing.original.unit });
               const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
               return (
-                <li key={ing.id} className="flex items-baseline gap-4 py-2.5">
+                <li key={ing.id} className="flex items-baseline gap-4 py-2">
                   <span
                     key={a.primary + ing.name}
-                    className={clsx("min-w-[116px] shrink-0 whitespace-nowrap text-[21px] font-medium leading-7 tracking-tight text-ink tabular-nums", css.pop)}
+                    className={clsx("min-w-[104px] shrink-0 whitespace-nowrap text-[17px] font-medium leading-6 tabular-nums", css.pop)}
                   >
                     {a.primary}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] leading-6 [overflow-wrap:anywhere]">{ing.name}</span>
+                    <span className="block text-[17px] leading-6 [overflow-wrap:anywhere]">{ing.name}</span>
                     {(a.secondary || changed) && (
-                      <span className="block text-[13px] leading-5 text-secondary">
+                      <span className="block text-[13px] leading-5 text-grape">
                         {[a.secondary, changed && `was ${was.primary}`].filter(Boolean).join(" · ")}
                       </span>
                     )}
@@ -372,71 +396,34 @@ export function CookScreen({
           </ul>
         </div>
 
-        {/* The current step: pinned above the dock, always whole. */}
-        {(
-          <section className="bg-stone/40 px-6 pb-3">
-            <div className="flex h-11 items-center justify-between">
-              <h2 className="text-[13px] leading-5 text-secondary">
-                {ctx.steps.length > 0 ? `Step ${ctx.step + 1} of ${ctx.steps.length}` : "Recipe"}
-              </h2>
-              <div className="flex items-center">
-                {ctx.steps.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Previous step"
-                      disabled={ctx.step === 0}
-                      onClick={() => goStep(ctx.step - 1)}
-                      className="flex size-11 items-center justify-center rounded-full text-secondary hover:bg-stone disabled:opacity-30"
-                    >
-                      <ChevronLeft {...ICON} />
-                    </button>
-                    {!lastStep && (
-                      <button
-                        type="button"
-                        aria-label="Next step"
-                        onClick={() => goStep(ctx.step + 1)}
-                        className="flex size-11 items-center justify-center rounded-full text-secondary hover:bg-stone"
-                      >
-                        <ChevronRight {...ICON} />
-                      </button>
-                    )}
-                  </>
-                )}
-                {(lastStep || ctx.steps.length === 0) && (
-                  <button
-                    type="button"
-                    disabled={finishing}
-                    onClick={() => void doFinish()}
-                    className="ml-1 h-11 rounded-full bg-ink px-5 text-[16px] font-medium leading-6 text-white"
-                  >
-                    Made it
-                  </button>
-                )}
-              </div>
-            </div>
-            {ctx.steps.length > 0 && (
-              <p
-                key={ctx.step}
-                onClick={() => setStepOpen((o) => !o)}
-                className={clsx("text-center text-[20px] leading-7", !stepOpen && "[@media(max-height:700px)]:line-clamp-3", css.fresh)}
-              >
-                {ctx.steps[ctx.step]}
-              </p>
-            )}
-          </section>
+        {/* The current step, always whole, on the same ground as everything else. */}
+        {ctx.steps.length > 0 && (
+          <p
+            key={ctx.step}
+            onClick={() => setStepOpen((o) => !o)}
+            className={clsx("px-6 pb-2 pt-1 text-[22px] font-medium leading-8 tracking-[-0.01em]", !stepOpen && "[@media(max-height:700px)]:line-clamp-4", css.fresh)}
+          >
+            {ctx.steps[ctx.step]}
+          </p>
         )}
 
-        {/* Dock: what it heard and said, the orb, the keyboard. */}
-        <div className="relative px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2">
-          <div
-            aria-hidden="true"
-            className={clsx(
-              "pointer-events-none absolute inset-0 transition-opacity duration-300 ease-out",
-              voice.state === "idle" && !voice.active ? "opacity-30" : "opacity-100",
-            )}
-            style={{ background: "radial-gradient(ellipse 70% 90% at 50% 75%, rgba(123,125,255,0.14), rgba(123,125,255,0) 70%)" }}
-          />
+        {/* What it heard and said, or a hint. */}
+        <div aria-live="polite" className="min-h-[44px] px-6 pt-1">
+          {voice.interim ? (
+            <p className="text-[15px] leading-5 text-grape">{voice.interim}</p>
+          ) : last && last.id !== fadedId ? (
+            <div key={last.id} className={css.fresh}>
+              <p className="truncate text-[13px] leading-5 text-grape">You: {last.heard}</p>
+              <p className={clsx("line-clamp-2 text-[15px] leading-5", !last.ok && "text-grape")}>{last.reply}</p>
+            </div>
+          ) : (
+            <p className="text-[13px] leading-5 text-grape">{hint}</p>
+          )}
+          {note && <p className="text-[13px] leading-5 text-grape">{note}</p>}
+        </div>
+
+        {/* Bottom row: steps on the left, the orb on the right. */}
+        <div className="relative flex items-center justify-between gap-3 pb-[calc(12px+env(safe-area-inset-bottom))] pl-4 pr-3 pt-1">
           {ctx.pendingFinish && (
             <div
               role="alertdialog"
@@ -448,7 +435,7 @@ export function CookScreen({
                 }
               }}
               className={clsx(
-                "absolute inset-x-4 bottom-full z-10 mb-2 flex items-center justify-between rounded-[20px] border border-rule bg-paper p-3 pl-5 shadow-[0_8px_32px_rgba(0,0,0,0.08)]",
+                "absolute inset-x-4 bottom-full z-10 mb-2 flex items-center justify-between rounded-[20px] border border-black/10 bg-paper p-3 pl-5 shadow-[0_8px_32px_rgba(0,0,0,0.08)]",
                 css.sheet,
               )}
             >
@@ -457,7 +444,7 @@ export function CookScreen({
                 <button
                   type="button"
                   onClick={() => commit({ ...ctxRef.current, pendingFinish: false })}
-                  className="h-11 rounded-full px-4 text-[16px] leading-6 hover:bg-stone"
+                  className="h-11 rounded-full px-4 text-[16px] leading-6 hover:bg-black/[0.05]"
                 >
                   Not yet
                 </button>
@@ -466,7 +453,7 @@ export function CookScreen({
                   type="button"
                   disabled={finishing}
                   onClick={() => void doFinish()}
-                  className="h-11 rounded-full bg-ink px-4 text-[16px] font-medium leading-6 text-white"
+                  className="h-11 rounded-full bg-grape px-4 text-[16px] font-medium leading-6 text-white"
                 >
                   Made it
                 </button>
@@ -474,78 +461,44 @@ export function CookScreen({
             </div>
           )}
 
-          <div aria-live="polite" className={clsx("relative px-2 text-center", (voice.interim || (last && last.id !== fadedId) || note) && "mb-1")}>
-              {voice.interim ? (
-                <p className="text-[16px] leading-6 text-secondary">{voice.interim}</p>
-              ) : last && last.id !== fadedId ? (
-                <div key={last.id} className={css.fresh}>
-                  <p className="truncate text-[13px] leading-5 text-secondary">You: {last.heard}</p>
-                  <p className={clsx("line-clamp-2 text-[16px] leading-6", !last.ok && "text-secondary")}>{last.reply}</p>
-                </div>
-              ) : null}
-              {note && <p className="text-[13px] leading-5 text-secondary">{note}</p>}
-          </div>
-
-          <div className="relative flex flex-col items-center">
-            <button
-              type="button"
-              aria-label={voice.active ? "Stop listening (hold to talk)" : "Start listening (hold to talk)"}
-              className="flex size-[96px] touch-none select-none items-center justify-center rounded-full text-[32px] [@media(max-height:700px)]:h-[80px]"
-              onContextMenu={(e) => e.preventDefault()}
-              {...orbProps}
-            >
-              <Orb state={voice.state} readLevel={voice.readLevel} size={80} />
-            </button>
-            {!typing && voice.canHear && (
+          <div className="flex min-w-0 items-center">
+            {ctx.steps.length > 0 && (
+              <>
+                <button type="button" aria-label="Previous step" disabled={ctx.step === 0} onClick={() => goStep(ctx.step - 1)} className={stepBtn}>
+                  <ChevronLeft {...ICON} />
+                </button>
+                <h2 className="px-1 text-[15px] font-medium leading-5 tabular-nums whitespace-nowrap">
+                  Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
+                </h2>
+                {!lastStep && (
+                  <button type="button" aria-label="Next step" onClick={() => goStep(ctx.step + 1)} className={stepBtn}>
+                    <ChevronRight {...ICON} />
+                  </button>
+                )}
+              </>
+            )}
+            {(lastStep || ctx.steps.length === 0) && (
               <button
                 type="button"
-                ref={typeBtn}
-                aria-label="Type instead"
-                onClick={() => setTyping(true)}
-                className="absolute right-0 top-[26px] flex size-11 items-center justify-center rounded-full text-secondary hover:bg-stone [@media(max-height:700px)]:top-[18px]"
+                disabled={finishing}
+                onClick={() => void doFinish()}
+                className="ml-2 h-11 shrink-0 rounded-full bg-grape px-5 text-[15px] font-medium leading-5 text-white"
               >
-                <Keyboard {...ICON} />
+                Made it
               </button>
             )}
           </div>
 
-          {typing || !voice.canHear ? (
-            <form onSubmit={submitTyped} className={clsx("mt-1 flex items-center gap-2", css.fresh)}>
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                aria-label="Type a question"
-                placeholder={voice.canHear ? "Type a question" : "Type, or use the keyboard mic"}
-                autoFocus={voice.canHear}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && voice.canHear) {
-                    e.preventDefault();
-                    closeTyping();
-                  }
-                }}
-                className="h-11 min-w-0 flex-1 rounded-full bg-stone px-4 text-[16px] leading-6 outline-none placeholder:text-secondary focus:ring-2 focus:ring-ink"
-              />
-              <button
-                type="submit"
-                aria-label="Send"
-                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-white outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
-              >
-                <Send {...ICON} />
-              </button>
-              {voice.canHear && (
-                <button
-                  type="button"
-                  aria-label="Close keyboard"
-                  onClick={closeTyping}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-stone"
-                >
-                  <X {...ICON} />
-                </button>
-              )}
-            </form>
-          ) : (
-            <p className="h-5 text-center text-[13px] leading-5 text-secondary">{hint}</p>
-          )}
+          <button
+            type="button"
+            disabled={!voice.canHear}
+            aria-label={voice.active ? "Stop listening (hold to talk)" : "Start listening (hold to talk)"}
+            className="flex size-[88px] shrink-0 touch-none select-none items-center justify-center rounded-full disabled:opacity-40"
+            onContextMenu={(e) => e.preventDefault()}
+            {...orbProps}
+          >
+            <Orb state={voice.state} readLevel={voice.readLevel} size={72} />
+          </button>
         </div>
       </div>
     </div>

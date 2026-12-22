@@ -295,23 +295,27 @@ export async function getDeckData(): Promise<DeckData | null> {
     };
   });
 
-  const day = meals[0]?.date ?? rows.at(-1)?.meal.date ?? week.weekOf;
-  const eaten = rows
-    .filter((r) => r.meal.date === day && r.meal.status === "done")
-    .reduce(
-      (sum, r) => {
-        const m = macrosOf(r.meal);
-        return { calories: sum.calories + m.calories, proteinG: sum.proteinG + m.proteinG, fatG: sum.fatG + m.fatG, fiberG: sum.fiberG + m.fiberG, carbsG: (sum.carbsG ?? 0) + (m.carbsG ?? 0) };
-      },
-      { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 } as PlanMacros,
-    );
+  // Totals for every day, not just one: which day is "today" is the device's call (see useToday).
+  const eatenByDate: Record<string, PlanMacros> = {};
+  for (const r of rows) {
+    if (r.meal.status !== "done") continue;
+    const m = macrosOf(r.meal);
+    const sum = (eatenByDate[r.meal.date] ??= { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 });
+    sum.calories += m.calories;
+    sum.proteinG += m.proteinG;
+    sum.fatG += m.fatG;
+    sum.fiberG += m.fiberG;
+    sum.carbsG = (sum.carbsG ?? 0) + (m.carbsG ?? 0);
+  }
+  const now = new Date();
+  const serverToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   return {
     weekOf: week.weekOf,
     meals,
     today: {
-      date: day,
-      eaten,
+      date: serverToday,
+      eatenByDate,
       targets: { calories: week.targets.calories, proteinG: week.targets.protein_g, fatG: week.targets.fat_g, fiberG: week.targets.fiber_g },
     },
   };
@@ -325,20 +329,39 @@ async function getMeal(id: number) {
   return meal;
 }
 
+/**
+ * The meal now in this card's place. The deck keeps a card's id after a swap
+ * until the page refreshes, and Next runs actions one at a time, so "Made it"
+ * tapped right after a swap arrives naming the swapped-out row.
+ */
+async function current(id: number) {
+  let meal = await getMeal(id);
+  for (let hop = 0; hop < 10 && meal.status === "swapped" && meal.swappedTo; hop++) {
+    meal = await getMeal(meal.swappedTo);
+  }
+  return meal;
+}
+
 export async function markDone(id: number) {
-  const meal = await getMeal(id);
+  const meal = await current(id);
   if (meal.status !== "queued") return;
   await db.transaction(async (tx) => {
-    await tx.update(planMeals).set({ status: "done", actedAt: new Date() }).where(eq(planMeals.id, id));
-    await tx.insert(cooks).values({ recipeId: meal.recipeId });
+    // The status check is in the update itself, so two quick taps can't log two cooks.
+    const done = await tx
+      .update(planMeals)
+      .set({ status: "done", actedAt: new Date() })
+      .where(and(eq(planMeals.id, meal.id), eq(planMeals.status, "queued")))
+      .returning({ id: planMeals.id });
+    if (done.length) await tx.insert(cooks).values({ recipeId: meal.recipeId });
   });
 }
 
 export async function markSkipped(id: number) {
+  const meal = await current(id);
   await db
     .update(planMeals)
     .set({ status: "skipped", actedAt: new Date() })
-    .where(and(eq(planMeals.id, id), eq(planMeals.status, "queued")));
+    .where(and(eq(planMeals.id, meal.id), eq(planMeals.status, "queued")));
 }
 
 /**
@@ -347,8 +370,9 @@ export async function markSkipped(id: number) {
  * earlier this week), "rot:<recipe id>" (a Rotation recipe).
  */
 export async function swapMeal(id: number, optionKey: string) {
-  const meal = await getMeal(id);
+  const meal = await current(id);
   if (meal.status !== "queued") return;
+  id = meal.id;
   const [kind, raw] = optionKey.split(":");
   const ref = Number(raw);
   if (!Number.isInteger(ref)) throw new Error(`Unknown swap option "${optionKey}".`);
@@ -414,7 +438,15 @@ export async function swapMeal(id: number, optionKey: string) {
 
 /** Reverses the last done/skip/swap on this card. */
 export async function undoMeal(id: number) {
-  const meal = await getMeal(id);
+  let meal = await getMeal(id);
+  // Swapped, then the swapped-in meal was marked: the last thing done on this
+  // card is that mark, so undo it and leave the swap. Resetting the original
+  // instead would put two meals in one slot.
+  const tail = await current(id);
+  if (tail.id !== meal.id && tail.status !== "queued") {
+    meal = tail;
+    id = tail.id;
+  }
   await db.transaction(async (tx) => {
     if (meal.status === "done") {
       // Remove the cook this card logged: the newest one for the recipe.
@@ -491,10 +523,10 @@ export async function getCookedMeal(mealId: number): Promise<CookedMeal | null> 
   };
 }
 
-/** Writes. Rating is 1 to 5; the note is trimmed, empty means none. */
-export async function rateMealRow(mealId: number, rating: number, note: string) {
-  const r = Math.round(rating);
-  if (!Number.isInteger(r) || r < 1 || r > 5) throw new Error("Rating is 1 to 5.");
+/** Writes. Rating is 1 to 5, or null for none; the note is trimmed, empty means none. */
+export async function rateMealRow(mealId: number, rating: number | null, note: string) {
+  const r = rating === null ? null : Math.round(rating);
+  if (r !== null && (!Number.isInteger(r) || r < 1 || r > 5)) throw new Error("Rating is 1 to 5.");
   await db
     .update(planMeals)
     .set({ rating: r, note: note.trim() || null })

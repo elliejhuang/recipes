@@ -8,7 +8,8 @@ import { useFocusTrap } from "./use-focus-trap";
 import type { CookedMeal } from "@/lib/plan/types";
 
 export type CookedActions = {
-  rate(mealId: number, rating: number, note: string): Promise<void>;
+  /** rating null = not rated; a note can be saved on its own. */
+  rate(mealId: number, rating: number | null, note: string): Promise<void>;
   saveToWheel(mealId: number): Promise<void>;
   /** Uploads a photo to the recipe and returns its URL. Defaults to POST /api/photos. */
   uploadPhoto?(recipeId: number, file: File): Promise<string>;
@@ -76,16 +77,22 @@ export function CookedSheet({
     }
   }
 
+  const saving = useRef(false);
   async function save() {
+    // Esc or a backdrop tap while Done is already saving would save twice.
+    if (saving.current) return;
+    saving.current = true;
     setError(null);
     setBusy("save");
     try {
-      if (rating > 0 && (rating !== (meal.rating ?? 0) || note.trim() !== (meal.note ?? ""))) {
-        await actions.rate(meal.mealId, rating, note);
+      // A note alone is worth keeping: don't make a rating the price of saving it.
+      if (rating !== (meal.rating ?? 0) || note.trim() !== (meal.note ?? "")) {
+        await actions.rate(meal.mealId, rating > 0 ? rating : null, note);
       }
       if (wheel && !meal.inRotation) await actions.saveToWheel(meal.mealId);
       onClose();
     } catch {
+      saving.current = false;
       setError("Couldn’t save that. Try again.");
       setBusy(null);
     }

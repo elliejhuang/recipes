@@ -212,5 +212,21 @@ function applyAll(ctx: CookCtx, o: ReturnType<typeof interpret>) {
   return o.effects.reduce(applyEffect, ctx);
 }
 
+/* Walk-through and read-all (added 21 Dec: "can you walk me through the meal" got "I can't help"). */
+for (const q of ["can you walk me through the meal", "walk me through this", "talk me through it", "how do I make this", "give me an overview", "let's get started"]) {
+  const o = interpret(q, fresh());
+  check(`walk: ${q}`, o.ok && o.reply.includes("Step 1.") && o.reply.includes("5 steps"), o.reply);
+}
+{
+  const o = interpret("walk me through it", fresh({ step: 2 }));
+  check("walk mid-cook stays on the current step", o.ok && o.reply.includes("You're on step 3") && o.reply.includes(fixtureCook.steps[2]), o.reply);
+  const n = interpret("walk me through the next step", fresh());
+  check("walk + next goes to next", n.reply.startsWith("Step 2 of"), n.reply);
+}
+for (const q of ["read me all the steps", "what are all the steps", "read the whole recipe"]) {
+  const o = interpret(q, fresh());
+  check(`all steps: ${q}`, o.ok && fixtureCook.steps.every((t) => o.reply.includes(t)), o.reply);
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

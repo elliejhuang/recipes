@@ -1,34 +1,36 @@
 import type { DayProgress, PlanMacros } from "@/lib/plan/types";
 import { num } from "./format";
+import { MacroRing } from "./macro-ring";
 
 const ROWS = [
-  { key: "calories", label: "Calories", unit: "" },
-  { key: "proteinG", label: "Protein", unit: " g" },
-  { key: "fatG", label: "Fat", unit: " g" },
-  { key: "fiberG", label: "Fiber", unit: " g" },
+  { key: "calories", label: "Calories" },
+  { key: "proteinG", label: "Protein" },
+  { key: "fatG", label: "Fat" },
+  { key: "fiberG", label: "Fiber" },
 ] as const;
 
-/** The daily count: eaten / target for calories, protein, fat and fiber, with a thin bar each. */
+/** The daily count as four rings: eaten / target for calories, protein, fat and fiber. */
 export function TodayStrip({ eaten, targets }: { eaten: PlanMacros; targets: DayProgress["targets"] }) {
   const rows = ROWS.filter((r) => targets[r.key]);
   if (!rows.length) return null;
   return (
-    <section aria-label="Today" className="mt-4 rounded-[20px] bg-card p-4">
-      <h2 className="text-[13px] leading-5 font-medium text-secondary">Today</h2>
-      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-3">
+    <section aria-label="Today" className="mt-4">
+      <h2 className="sr-only">Today</h2>
+      <dl className="grid grid-cols-4 gap-x-1">
         {rows.map((r) => {
           const t = targets[r.key] as number;
           const v = eaten[r.key];
           return (
-            <div key={r.key} className="min-w-0">
-              <dt className="truncate text-[13px] leading-5 text-secondary">{r.label}</dt>
-              <dd className="mt-0.5 text-[15px] leading-5 font-medium text-ink tabular-nums">
-                {num(v)}
-                <span className="font-normal text-secondary"> / {num(t)}</span>
+            <div key={r.key} className="flex min-w-0 flex-col items-center">
+              <dt className="order-last mt-1.5 text-[13px] leading-5 text-grape">{r.label}</dt>
+              {/* The ring, with eaten over target inside it. */}
+              <dd className="relative tabular-nums">
+                <MacroRing label={r.label} fraction={v / t} size={72} stroke={6} inside={false} below={false} />
+                <span className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[15px] leading-5 font-medium text-ink">{num(v)}</span>
+                  <span className="text-[11px] leading-4 text-grape">/ {num(t)}</span>
+                </span>
               </dd>
-              <div role="presentation" className="mt-2 h-1 overflow-hidden rounded-full bg-black/10">
-                <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, (v / t) * 100)}%` }} />
-              </div>
             </div>
           );
         })}

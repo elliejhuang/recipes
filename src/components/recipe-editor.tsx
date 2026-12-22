@@ -13,7 +13,7 @@ import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
 import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
 import { RecipeImage } from "./recipe-image";
-import { shrinkPhoto } from "@/lib/shrink-photo";
+import { leaveAfterSave, uploadCoverPhoto } from "@/lib/photo-upload";
 
 /** Everything the editor carries, so nothing an import brought in is lost on save. */
 export type EditorDraft = Omit<RecipeInput, "id" | "ingredientLines" | "slots"> & {
@@ -96,6 +96,7 @@ export function RecipeEditor({
   const [draft, setDraft] = useState(initial);
   const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -142,7 +143,7 @@ export function RecipeEditor({
       try {
         id = await saveRecipe({
           ...draft,
-          id: recipeId,
+          id: recipeId ?? savedId ?? undefined,
           ingredientLines: selectedLines(draft.slots),
           slots: draft.slots,
           // Anything the source published stays; an estimate is recomputed
@@ -156,18 +157,13 @@ export function RecipeEditor({
       }
 
       if (photo) {
-        const form = new FormData();
-        form.set("recipeId", String(id));
-        form.set("cover", "1");
-        form.append("files", await shrinkPhoto(photo));
-        try {
-          const response = await fetch("/api/photos", { method: "POST", body: form });
-          if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            setError(data.error ?? "The recipe saved, but the photo didn't upload.");
-          }
-        } catch {
-          setError("The recipe saved, but the photo didn't upload.");
+        const uploadError = await uploadCoverPhoto(id, photo);
+        if (!leaveAfterSave(uploadError)) {
+          // The recipe is saved; stay here so the message can be read, and
+          // remember its id so saving again updates it rather than adding a copy.
+          setSavedId(id);
+          setError(uploadError);
+          return;
         }
       }
       onSaved(id);

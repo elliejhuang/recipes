@@ -12,9 +12,20 @@ import type { CookIngredient, CookSlot } from "./types";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function nameOfLine(line: string): string {
-  return cap((parseIngredientLine(line).name || line).trim());
+/** The parser hands names back lowercased; take the same words from the line as written. */
+function asWritten(name: string, line: string): string {
+  const at = line.toLowerCase().indexOf(name.toLowerCase());
+  return at >= 0 ? line.slice(at, at + name.length) : name;
 }
+
+export function nameOfLine(line: string): string {
+  const parsed = (parseIngredientLine(line).name || line).trim();
+  return cap(asWritten(parsed, line));
+}
+
+/** Mid-sentence form: drop the sentence-start capital, keep "Greek", "BBQ". */
+const midSentence = (name: string) =>
+  /^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 
 /** The chosen option of every slot (a slot can have several chosen). */
 export function buildIngredients(slots: CookSlot[]): CookIngredient[] {
@@ -41,8 +52,16 @@ export function buildIngredients(slots: CookSlot[]): CookIngredient[] {
 
 export const swapsOf = (ing: CookIngredient) => ing.options.filter((l) => l !== ing.base);
 
-export function lineFor(name: string, quantity: number | null, unit: string | null): string {
-  return `${formatMeasure(quantity, unit)} ${name.toLowerCase()}`.trim();
+/**
+ * `written` is the line the name came from: when given, the name keeps that line's casing,
+ * except a capital that only starts the line ("Salt, to taste"), which drops mid-sentence.
+ */
+export function lineFor(name: string, quantity: number | null, unit: string | null, written?: string): string {
+  const from = written?.trimStart() ?? "";
+  const at = from ? from.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  const asWrote = at >= 0 ? from.slice(at, at + name.length) : name;
+  const shown = at > 0 ? asWrote : midSentence(asWrote);
+  return `${formatMeasure(quantity, unit)} ${shown}`.trim();
 }
 
 const asInput = (ing: Pick<CookIngredient, "name" | "line" | "quantity" | "unit">): EstimateInput => ({

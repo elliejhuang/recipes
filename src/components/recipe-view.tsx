@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Minus, Plus } from "lucide-react";
+import { ChevronLeft, Loader2, Minus, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { addOption, setServings, toggleOption, updateRecipeField } from "@/lib/actions";
 import { mealsLabel, mealsList } from "@/lib/meal-periods";
+import { singleFlight } from "@/lib/once";
 import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
@@ -150,13 +151,13 @@ export function RecipeView({
         <button
           onClick={() => router.push("/")}
           aria-label="Back"
-          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-stone"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-stone"
         >
-          <ArrowLeft size={18} strokeWidth={2.4} />
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
         <button
           onClick={() => setEditing(true)}
-          className="rounded-full bg-stone px-4 py-2.5 text-sm leading-[18px] font-semibold"
+          className="inline-flex min-h-11 items-center rounded-full bg-stone px-5 text-sm leading-[18px] font-semibold"
         >
           Edit
         </button>
@@ -275,13 +276,15 @@ function Ingredients({
                       aria-pressed={option.selected}
                       title={option.raw}
                       className={clsx(
-                        "max-w-full truncate rounded-full border-[1.5px] px-3.5 py-2 text-[15px] leading-[18px] transition-colors",
+                        "inline-flex min-h-11 max-w-full items-center rounded-full border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
                         option.selected
                           ? "border-ink bg-ink font-semibold text-white"
                           : "border-rule font-medium hover:border-faint",
                       )}
                     >
-                      <OptionLabel raw={option.raw} name={option.name} />
+                      <span className="min-w-0 truncate">
+                        <OptionLabel raw={option.raw} name={option.name} />
+                      </span>
                     </button>
                   ))}
                   <AddOptionPill recipeId={recipeId} slot={slot.options[0].slot ?? slot.name} />
@@ -299,11 +302,11 @@ function Ingredients({
                 aria-pressed={line.selected}
                 title={line.selected ? "Tap to leave it out" : "Left out — tap to put it back"}
                 className={clsx(
-                  "flex w-full items-baseline gap-3 py-2.5 text-left text-base leading-5 transition-opacity",
+                  "flex min-h-11 w-full items-baseline gap-3 py-3 text-left text-base leading-5 transition-opacity",
                   !line.selected && "opacity-45",
                 )}
               >
-                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-muted tabular-nums">
+                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
                   <span className="sm:hidden">{shortenAmount(amount)}</span>
                   <span className="hidden sm:inline">{amount}</span>
                 </span>
@@ -324,7 +327,7 @@ function OptionLabel({ raw, name }: { raw: string; name: string | null }) {
   const { amount, rest } = splitAmount(raw);
   return (
     <>
-      {amount && <span className="mr-1 font-medium opacity-60">{amount}</span>}
+      {amount && <span className="mr-1 font-medium opacity-70">{amount}</span>}
       {amount ? rest : (name ?? raw)}
     </>
   );
@@ -333,15 +336,23 @@ function OptionLabel({ raw, name }: { raw: string; name: string | null }) {
 function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
+  // Enter submits, then the field disables itself and blurs — which would
+  // submit again and add the option twice.
+  const flight = useRef(singleFlight());
 
   const submit = () => {
     const line = value.trim();
     if (!line) return setOpen(false);
-    startTransition(async () => {
-      await addOption(recipeId, slot, line);
-      setValue("");
-      setOpen(false);
+    void flight.current(async () => {
+      setPending(true);
+      try {
+        await addOption(recipeId, slot, line);
+        setValue("");
+        setOpen(false);
+      } finally {
+        setPending(false);
+      }
     });
   };
 
@@ -350,7 +361,7 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
       <button
         onClick={() => setOpen(true)}
         aria-label={`Add an option to ${slot}`}
-        className="rounded-full border-[1.5px] border-dashed border-strong px-3.5 py-2 text-[15px] leading-[18px] font-semibold text-faint hover:border-muted hover:text-muted"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-[1.5px] border-dashed border-strong px-4 py-2 text-[15px] leading-[18px] font-semibold text-secondary hover:border-muted hover:text-ink"
       >
         +
       </button>
@@ -442,7 +453,7 @@ function CaloriesLine({
 
   return (
     <div>
-      <button onClick={onOpen} className="text-left" aria-label="Calories by ingredient">
+      <button onClick={onOpen} className="min-h-11 text-left" aria-label="Calories by ingredient">
         {calories != null ? (
           <>
             {/* Phone: kcal rides the same line as the number, and fat joins
@@ -476,14 +487,16 @@ function CaloriesLine({
 /** How many servings it makes — the calories above are one of them. */
 function ServingsStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center gap-1 rounded-full bg-stone p-1" role="group" aria-label="Servings">
+    <div className="flex items-center rounded-full bg-stone" role="group" aria-label="Servings">
       <button
         onClick={() => onChange(value - 1)}
         disabled={value <= 1}
         aria-label="Fewer servings"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+        className="group flex size-11 items-center justify-center rounded-full disabled:opacity-35"
       >
-        <Minus size={16} strokeWidth={2.4} />
+        <span className="flex size-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)]">
+          <Minus size={16} strokeWidth={2.4} />
+        </span>
       </button>
       <span aria-live="polite" className="min-w-[5.5rem] text-center text-sm leading-[18px] font-semibold tabular-nums">
         {value === 1 ? "1 serving" : `${value} servings`}
@@ -492,9 +505,11 @@ function ServingsStepper({ value, onChange }: { value: number; onChange: (n: num
         onClick={() => onChange(value + 1)}
         disabled={value >= 99}
         aria-label="More servings"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)] disabled:opacity-35"
+        className="group flex size-11 items-center justify-center rounded-full disabled:opacity-35"
       >
-        <Plus size={16} strokeWidth={2.4} />
+        <span className="flex size-9 items-center justify-center rounded-full bg-white shadow-[0_0_0_0.5px_rgba(0,0,0,0.06),0_1px_3px_rgba(0,0,0,0.08)]">
+          <Plus size={16} strokeWidth={2.4} />
+        </span>
       </button>
     </div>
   );

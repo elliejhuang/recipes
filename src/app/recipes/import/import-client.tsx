@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Link2, Loader2, Type } from "lucide-react";
+import Link from "next/link";
+import { Camera, ChevronLeft, Link2, Loader2, Type } from "lucide-react";
 import { RecipeEditor, type EditorDraft } from "@/components/recipe-editor";
 import type { ImportedRecipe } from "@/lib/import-recipe";
 import type { LearnedFoods } from "@/lib/nutrition";
@@ -181,7 +182,7 @@ export function ImportClient({
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-3 pt-16 text-center">
         <Loader2 size={22} className="animate-spin text-muted" />
-        <p className="text-sm text-muted">
+        <p className="text-sm text-secondary">
           {scanning !== null
             ? readingLabel(scanning)
             : "Reading that now…"}
@@ -191,12 +192,15 @@ export function ImportClient({
   }
 
   return (
-    <div className="mx-auto max-w-xl pt-6">
-      <h1 className="font-serif text-2xl font-semibold">
+    <div className="mx-auto max-w-xl">
+      <Link href="/?view=recipes" aria-label="Back to recipes" className="icon-btn">
+        <ChevronLeft size={20} strokeWidth={1.75} />
+      </Link>
+      <h1 className="mt-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">
         {error ? "Couldn't read that" : "Add a recipe"}
       </h1>
       {!error && (
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+        <p className="mt-2 text-[15px] leading-6 text-secondary">
           Paste a link and it&rsquo;ll pull the ingredients, steps and any
           nutrition the site published — Pinterest pins get followed through to
           the blog behind them. Or paste the recipe&rsquo;s text, or scan a
@@ -212,7 +216,7 @@ export function ImportClient({
 
       {mode === "text" ? (
         <div className="mt-4">
-          <p className="mb-1.5 text-xs leading-relaxed text-faint">
+          <p className="mb-1.5 text-xs leading-relaxed text-secondary">
             {fromScan
               ? "Here's what the photo says. Fix anything it misread — an l for a 1, a stray symbol — then read it again."
               : needsCaption
@@ -227,7 +231,7 @@ export function ImportClient({
             placeholder={
               "Creamy Tuscan Chicken\n\nIngredients:\n4 chicken breasts\n1 cup heavy cream\n\nMethod:\nSear the chicken 5 min a side.\nSimmer in the cream 8 min."
             }
-            className="field resize-y font-mono !text-[13px] leading-relaxed"
+            className="field resize-y leading-relaxed"
           />
           <button
             onClick={() => void run({ text })}

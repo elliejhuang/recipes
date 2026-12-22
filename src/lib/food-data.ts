@@ -68,6 +68,10 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["whole milk", "milk"], kcal: 61, protein: 3.2, carbs: 4.8, fat: 3.3, sugar: 5.1, sodium: 43, gramsPerCup: 244 },
   { keywords: ["heavy cream", "whipping cream", "double cream"], kcal: 340, protein: 2.8, carbs: 2.8, fat: 36, sodium: 27, gramsPerCup: 238 },
   { keywords: ["half and half", "half-and-half"], kcal: 130, protein: 3, carbs: 4.3, fat: 11.5, gramsPerCup: 242 },
+  // Plant milks, unsweetened (USDA). Longest keyword wins, so these beat "milk", "almond", "oat".
+  { keywords: ["almond milk"], kcal: 15, protein: 0.6, carbs: 0.6, fat: 1.2, sodium: 72, gramsPerCup: 240 },
+  { keywords: ["soy milk", "soymilk"], kcal: 33, protein: 2.9, carbs: 1.7, fat: 1.6, sodium: 39, gramsPerCup: 243 },
+  { keywords: ["oat milk", "oatmilk"], kcal: 48, protein: 1, carbs: 6.7, fat: 1.5, sugar: 4, sodium: 42, gramsPerCup: 240 },
   { keywords: ["buttermilk"], kcal: 40, protein: 3.3, carbs: 4.8, fat: 0.9, sodium: 105, gramsPerCup: 245 },
   { keywords: ["sour cream", "creme fraiche", "crème fraîche"], kcal: 198, protein: 2.4, carbs: 4.6, fat: 19.4, sodium: 41, gramsPerCup: 230 },
   { keywords: ["greek yogurt"], kcal: 59, protein: 10, carbs: 3.6, fat: 0.4, sugar: 3.2, sodium: 36, gramsPerCup: 245 },
@@ -136,14 +140,14 @@ export const FOODS: FoodEntry[] = [
   { keywords: ["zucchini", "courgette", "summer squash"], kcal: 17, protein: 1.2, carbs: 3.1, fat: 0.3, fiber: 1, sodium: 8, gramsPerCup: 124, gramsPerUnit: { piece: 196 } },
   { keywords: ["butternut squash", "squash", "pumpkin"], kcal: 45, protein: 1, carbs: 12, fat: 0.1, fiber: 2, gramsPerCup: 140 },
   { keywords: ["eggplant", "aubergine"], kcal: 25, protein: 1, carbs: 6, fat: 0.2, fiber: 3, gramsPerCup: 82, gramsPerUnit: { piece: 458 } },
-  { keywords: ["broccoli"], kcal: 34, protein: 2.8, carbs: 6.6, fat: 0.4, fiber: 2.6, sodium: 33, gramsPerCup: 91, gramsPerUnit: { head: 550 } },
+  { keywords: ["broccoli", "broccolini"], kcal: 34, protein: 2.8, carbs: 6.6, fat: 0.4, fiber: 2.6, sodium: 33, gramsPerCup: 91, gramsPerUnit: { head: 550 } },
   { keywords: ["cauliflower"], kcal: 25, protein: 1.9, carbs: 5, fat: 0.3, fiber: 2, sodium: 30, gramsPerCup: 107, gramsPerUnit: { head: 588 } },
   { keywords: ["spinach"], kcal: 23, protein: 2.9, carbs: 3.6, fat: 0.4, fiber: 2.2, sodium: 79, gramsPerCup: 30 },
   { keywords: ["kale", "chard", "arugula", "arugala", "rocket", "lettuce", "romaine", "salad green", "mixed green"], kcal: 25, protein: 2.2, carbs: 4.4, fat: 0.4, fiber: 2, sodium: 30, gramsPerCup: 30 },
   { keywords: ["cabbage"], kcal: 25, protein: 1.3, carbs: 5.8, fat: 0.1, fiber: 2.5, sodium: 18, gramsPerCup: 89, gramsPerUnit: { head: 900 } },
   { keywords: ["brussels sprout"], kcal: 43, protein: 3.4, carbs: 9, fat: 0.3, fiber: 3.8, sodium: 25, gramsPerCup: 88 },
-  { keywords: ["green bean"], kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fiber: 3.4, sodium: 6, gramsPerCup: 100 },
-  { keywords: ["pea"], kcal: 81, protein: 5.4, carbs: 14, fat: 0.4, fiber: 5.1, sodium: 5, gramsPerCup: 145 },
+  { keywords: ["green bean", "string bean"], kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fiber: 3.4, sodium: 6, gramsPerCup: 100 },
+  { keywords: ["pea", "snap pea"], kcal: 81, protein: 5.4, carbs: 14, fat: 0.4, fiber: 5.1, sodium: 5, gramsPerCup: 145 },
   { keywords: ["corn"], kcal: 86, protein: 3.3, carbs: 19, fat: 1.4, fiber: 2, sugar: 3.2, sodium: 15, gramsPerCup: 154, gramsPerUnit: { ear: 90 } },
   { keywords: ["cucumber"], kcal: 15, protein: 0.7, carbs: 3.6, fat: 0.1, fiber: 0.5, gramsPerCup: 119, gramsPerUnit: { piece: 301 } },
   { keywords: ["asparagus"], kcal: 20, protein: 2.2, carbs: 3.9, fat: 0.1, fiber: 2.1, gramsPerCup: 134, gramsPerUnit: { bunch: 450 } },
@@ -155,8 +159,9 @@ export const FOODS: FoodEntry[] = [
   // ---- Fruit -------------------------------------------------------------
   { keywords: ["lemon juice", "lime juice"], kcal: 22, protein: 0.4, carbs: 6.9, fat: 0.2, sugar: 2.5, gramsPerCup: 244 },
   { keywords: ["lemon", "lime"], kcal: 29, protein: 1.1, carbs: 9.3, fat: 0.3, fiber: 2.8, gramsPerUnit: { piece: 84 } },
+  { keywords: ["watermelon"], kcal: 30, protein: 0.6, carbs: 7.6, fat: 0.2, fiber: 0.4, sugar: 6.2, gramsPerCup: 152 },
   { keywords: ["orange"], kcal: 47, protein: 0.9, carbs: 12, fat: 0.1, fiber: 2.4, sugar: 9.4, gramsPerUnit: { piece: 131 } },
-  { keywords: ["apple"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
+  { keywords: ["apple", "applesauce"], kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, fiber: 2.4, sugar: 10, gramsPerCup: 125, gramsPerUnit: { piece: 182 } },
   { keywords: ["kiwi"], kcal: 61, protein: 1.1, carbs: 15, fat: 0.5, fiber: 3, sugar: 9, gramsPerUnit: { piece: 75 } },
   { keywords: ["banana"], kcal: 89, protein: 1.1, carbs: 23, fat: 0.3, fiber: 2.6, sugar: 12, gramsPerCup: 150, gramsPerUnit: { piece: 118 } },
   { keywords: ["strawberr", "raspberr", "blueberr", "blackberr", "berry", "berries"], kcal: 50, protein: 0.9, carbs: 12, fat: 0.4, fiber: 3.5, sugar: 7, gramsPerCup: 145 },
@@ -164,6 +169,7 @@ export const FOODS: FoodEntry[] = [
 
   // ---- Nuts, seeds, spreads ---------------------------------------------
   { keywords: ["almond"], kcal: 579, protein: 21, carbs: 22, fat: 50, fiber: 12.5, gramsPerCup: 143 },
+  { keywords: ["peanut"], kcal: 567, protein: 25.8, carbs: 16.1, fat: 49.2, fiber: 8.5, gramsPerCup: 146 },
   { keywords: ["walnut", "pecan"], kcal: 691, protein: 15, carbs: 14, fat: 68, fiber: 7, gramsPerCup: 117 },
   { keywords: ["cashew"], kcal: 553, protein: 18, carbs: 30, fat: 44, fiber: 3.3, gramsPerCup: 137 },
   { keywords: ["peanut butter", "almond butter"], kcal: 588, protein: 25, carbs: 20, fat: 50, fiber: 6, sodium: 429, gramsPerCup: 258 },
@@ -195,16 +201,37 @@ export const FOODS: FoodEntry[] = [
 
   // ---- Seasoning ---------------------------------------------------------
   { keywords: ["salt"], kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 38758, gramsPerCup: 273 },
-  { keywords: ["black pepper", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
+  { keywords: ["black pepper", "peppercorn", "pepper", "cayenne", "chili flakes", "chilli flakes", "pepper flakes", "garlic powder", "onion powder", "chinnamon", "cumin", "paprika", "cinnamon", "oregano", "thyme", "rosemary", "coriander", "turmeric", "curry powder", "chili powder", "spice", "seasoning"], kcal: 255, protein: 11, carbs: 64, fat: 3.3, fiber: 25, sodium: 44, gramsPerCup: 100 },
 ];
+
+/** Names that contain a food's word without being that food. */
+const NOT_THAT_FOOD = /\b(?:ginger (?:ale|beer))\b/g;
+
+const keywordPatterns = new Map<string, RegExp>();
+
+/**
+ * A keyword matches as whole words, with an optional plural: "pea" is in
+ * "snap peas" but not "peanuts", "salt" is not in "saltines", "apple" is not
+ * in "pineapple". Keywords written as stems ("strawberr") take -y/-ies.
+ */
+function keywordPattern(kw: string): RegExp {
+  let re = keywordPatterns.get(kw);
+  if (!re) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stem = kw.endsWith("y") ? `(?:${escaped.slice(0, -1)}ies|${escaped})` : escaped;
+    re = new RegExp(`(?<![a-z])${stem}(?:e?s|y|ies)?(?![a-z])`);
+    keywordPatterns.set(kw, re);
+  }
+  return re;
+}
 
 /** Finds the best entry for a name — longest keyword match wins. */
 export function lookupFood(name: string): FoodEntry | null {
-  const n = name.toLowerCase();
+  const n = name.toLowerCase().replace(NOT_THAT_FOOD, " ");
   let best: { entry: FoodEntry; length: number } | null = null;
   for (const entry of FOODS) {
     for (const kw of entry.keywords) {
-      if (n.includes(kw) && (!best || kw.length > best.length)) {
+      if (keywordPattern(kw).test(n) && (!best || kw.length > best.length)) {
         best = { entry, length: kw.length };
       }
     }
@@ -223,7 +250,7 @@ const PORTION_GRAMS: Record<string, number> = {
   "rolled oat": 40, "white rice": 75, "brown rice": 75, quinoa: 45, couscous: 60, farro: 60, ravioli: 150, pasta: 75,
   bread: 60, tortilla: 45,
   "granulated sugar": 12, "brown sugar": 12, "powdered sugar": 10, honey: 21, "maple syrup": 20, molasses: 20,
-  "whole milk": 240, "heavy cream": 30, "half and half": 30, buttermilk: 240, "sour cream": 30, kefir: 240, skyr: 170,
+  "whole milk": 240, "almond milk": 240, "soy milk": 240, "oat milk": 240, "heavy cream": 30, "half and half": 30, buttermilk: 240, "sour cream": 30, kefir: 240, skyr: 170,
   "greek yogurt": 170, yogurt: 170, "coconut milk": 60,
   parmesan: 15, cheddar: 28, mozzarella: 28, "cream cheese": 28, ricotta: 60, feta: 28, "goat cheese": 28, gruyere: 28,
   "egg white": 33, "egg yolk": 17, egg: 50,

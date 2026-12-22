@@ -31,6 +31,29 @@ const getCtor = (): Ctor | null => {
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/** A clear English voice if the device has one loaded; otherwise the default. */
+function pickVoice(): SpeechSynthesisVoice | null {
+  const all = window.speechSynthesis?.getVoices?.() ?? [];
+  const en = all.filter((v) => /^en[-_]US/i.test(v.lang));
+  return en.find((v) => v.localService && /samantha|ava|allison|google us english/i.test(v.name)) ?? en.find((v) => v.localService) ?? en[0] ?? null;
+}
+
+/** Splits a long reply at sentence ends into pieces of about 220 characters. */
+function chunk(text: string): string[] {
+  if (text.length <= 280) return [text];
+  const out: string[] = [];
+  let cur = "";
+  for (const sentence of text.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) ?? [text]) {
+    if (cur && (cur + sentence).length > 220) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    cur += sentence;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
 const noSubscribe = () => () => {};
 let cached: boolean | null = null;
 const hearingSupported = () => (cached ??= !!getCtor());
@@ -62,6 +85,11 @@ export function useVoice(onHeard: HeardHandler) {
   const holdingRef = useRef(false);
   const buffer = useRef("");
   const restart = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Consecutive recognition errors that aren't silence; three in a row stop hands-free. */
+  const errorRun = useRef(0);
+  /** Which spoken reply is current, so a cancelled one can't resume listening. */
+  const speakTok = useRef(0);
+  const speakTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handler = useRef(onHeard);
   useEffect(() => {
     handler.current = onHeard;
@@ -81,7 +109,12 @@ export function useVoice(onHeard: HeardHandler) {
     return level.current;
   }, []);
 
+  /** Bumped by closeMeter so a getUserMedia still in flight knows it was cancelled. */
+  const meterGen = useRef(0);
+  const meterPending = useRef(false);
   const closeMeter = useCallback(() => {
+    meterGen.current++;
+    meterPending.current = false;
     const m = meter.current;
     meter.current = null;
     if (!m) return;
@@ -92,9 +125,17 @@ export function useVoice(onHeard: HeardHandler) {
   // iOS shares one audio session between recognition and a second mic stream
   // and drops the recognition, so the real level is for other browsers only.
   const openMeter = useCallback(async () => {
-    if (meter.current || isIOS() || !navigator.mediaDevices?.getUserMedia) return;
+    if (meter.current || meterPending.current || isIOS() || !navigator.mediaDevices?.getUserMedia) return;
+    const gen = meterGen.current;
+    meterPending.current = true;
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Paused or unmounted while the browser was asking: give the mic back.
+      if (gen !== meterGen.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const ctx = new AudioContext();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -102,6 +143,9 @@ export function useVoice(onHeard: HeardHandler) {
       meter.current = { ctx, analyser, stream, data: new Uint8Array(analyser.fftSize) };
     } catch {
       /* No mic permission for metering: the orb falls back to a gentle pulse. */
+      if (!meter.current) stream?.getTracks().forEach((t) => t.stop());
+    } finally {
+      if (gen === meterGen.current) meterPending.current = false;
     }
   }, []);
 
@@ -117,6 +161,9 @@ export function useVoice(onHeard: HeardHandler) {
     let reply: string | null = null;
     try {
       reply = await handler.current(text, source);
+    } catch {
+      // A handler that threw must not leave hands-free deaf: fall through to listening again.
+      reply = null;
     } finally {
       busyRef.current = false;
       setThinking(false);
@@ -139,6 +186,7 @@ export function useVoice(onHeard: HeardHandler) {
     r.interimResults = true;
     buffer.current = "";
     r.onresult = (e) => {
+      errorRun.current = 0;
       let text = "";
       let final = true;
       for (let i = 0; i < e.results.length; i++) {
@@ -163,7 +211,18 @@ export function useVoice(onHeard: HeardHandler) {
         if (!quietRef.current) setError("Microphone is blocked. Allow it in Settings, or type instead.");
         activeRef.current = false;
         setActive(false);
-      } else if (e.error !== "aborted" && e.error !== "no-speech") setError(e.error);
+      } else if (e.error === "audio-capture" || e.error === "language-not-supported") {
+        // Retrying can't fix these: stop and say so instead of looping.
+        setError(e.error === "audio-capture" ? "No microphone found. Type instead." : "Speech recognition isn't available here. Type instead.");
+        activeRef.current = false;
+        setActive(false);
+      } else if (e.error !== "aborted" && e.error !== "no-speech") {
+        setError(e.error);
+        if (++errorRun.current >= 3) {
+          activeRef.current = false;
+          setActive(false);
+        }
+      }
     };
     r.onend = () => {
       rec.current = null;
@@ -189,16 +248,26 @@ export function useVoice(onHeard: HeardHandler) {
     }
   }
 
+  const clearSpeakTimers = () => {
+    speakTimers.current.forEach(clearTimeout);
+    speakTimers.current = [];
+  };
+
   function speak(text: string) {
     const synth = window.speechSynthesis;
     clearRestart();
+    clearSpeakTimers();
+    const tok = ++speakTok.current;
     const resume = () => {
       speakingRef.current = false;
       setSpeaking(false);
       if (activeRef.current && modeRef.current === "hands-free") restart.current = setTimeout(listen, 250);
     };
     if (!synth) return resume();
-    synth.cancel();
+    // Cancelling an idle queue can swallow the next utterance in Chrome and Safari.
+    if (synth.speaking || synth.pending) synth.cancel();
+    // Chrome can leave the queue paused (tab switch, long reply); a paused queue says nothing.
+    if (synth.paused) synth.resume?.();
     // Don't let the mic hear the answer.
     speakingRef.current = true;
     setSpeaking(true);
@@ -209,31 +278,53 @@ export function useVoice(onHeard: HeardHandler) {
       old.abort();
       setListening(false);
     }
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.02;
+    // Long replies ("read all the steps") are queued in sentence groups: Chrome
+    // cuts a single utterance off after about 15 seconds.
+    const parts = chunk(text);
+    const voice = pickVoice();
     let finished = false;
     const finish = () => {
-      if (finished) return;
+      // The reply this belonged to was replaced or stopped: stay out of the new one's way.
+      if (finished || tok !== speakTok.current) return;
       finished = true;
       resume();
     };
-    u.onend = finish;
-    u.onerror = finish;
+    const utterances = parts.map((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.rate = 1.02;
+      u.volume = 1;
+      u.lang = voice?.lang ?? "en-US";
+      if (voice) u.voice = voice;
+      if (i === parts.length - 1) u.onend = finish;
+      u.onerror = finish;
+      return u;
+    });
     // Some browsers never fire onend on long utterances.
-    setTimeout(finish, 3000 + text.length * 95);
-    setTimeout(() => synth.speak(u), 40);
+    speakTimers.current.push(setTimeout(finish, 3000 + text.length * 95));
+    // iOS keeps the audio session in record mode for a moment after the mic
+    // closes, and speech started inside that window comes out silent.
+    const wait = old && isIOS() ? 320 : 40;
+    speakTimers.current.push(
+      setTimeout(() => {
+        if (tok !== speakTok.current) return;
+        utterances.forEach((u) => synth.speak(u));
+      }, wait),
+    );
   }
 
   /** First tap: unlock speech (iOS only allows it from a gesture) and start. */
   const unlock = () => {
-    if ("speechSynthesis" in window && !speakingRef.current) {
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-    }
+    if (!("speechSynthesis" in window) || speakingRef.current) return;
+    // iOS ignores an empty utterance, so the unlock is a silent space there.
+    const u = new SpeechSynthesisUtterance(isIOS() ? " " : "");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
   };
 
   const start = (quiet = false) => {
     unlock();
     quietRef.current = quiet;
+    errorRun.current = 0;
     activeRef.current = true;
     setActive(true);
     void openMeter();
@@ -255,6 +346,8 @@ export function useVoice(onHeard: HeardHandler) {
     setSpeaking(false);
     setListening(false);
     setInterim("");
+    speakTok.current++;
+    clearSpeakTimers();
     closeMeter();
   };
 
@@ -276,6 +369,8 @@ export function useVoice(onHeard: HeardHandler) {
         old.onend = null;
         old.abort();
       }
+      speakTok.current++;
+      clearSpeakTimers();
       window.speechSynthesis?.cancel();
       speakingRef.current = false;
       setSpeaking(false);
@@ -296,6 +391,8 @@ export function useVoice(onHeard: HeardHandler) {
   };
 
   const stopSpeaking = () => {
+    speakTok.current++;
+    clearSpeakTimers();
     window.speechSynthesis?.cancel();
     speakingRef.current = false;
     setSpeaking(false);
@@ -312,6 +409,8 @@ export function useVoice(onHeard: HeardHandler) {
     () => () => {
       activeRef.current = false;
       clearRestart();
+      speakTok.current++;
+      speakTimers.current.forEach(clearTimeout);
       rec.current?.abort();
       rec.current = null;
       window.speechSynthesis?.cancel();

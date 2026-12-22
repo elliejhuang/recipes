@@ -3,7 +3,7 @@ import { MealDeck } from "@/components/deck";
 import { TopBar } from "@/components/deck/top-bar";
 import { TodayView } from "@/components/today-view";
 import { deckDone, deckSkip, deckSwap, deckUndo, rateMeal, saveToWheel } from "@/lib/plan/actions";
-import { getCookedMeal, getDeckData, getGroceriesHref, getRotationRecipeIds } from "@/lib/plan/server";
+import { getCookedMeal, getDeckData, getRotationRecipeIds } from "@/lib/plan/server";
 import { listRecipes } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const DECK_ACTIONS = { done: deckDone, skip: deckSkip, swap: deckSwap, undo: dec
 const COOKED_ACTIONS = { rate: rateMeal, saveToWheel };
 
 /**
- * Home. This week is the meal deck; ?view=recipes is the wheel, which hides
+ * Home. Meal plan is the deck; ?view=recipes is the wheel, which hides
  * recipes tagged `meal plan` unless they've been saved to the Rotation list.
  */
 export default async function HomePage({
@@ -21,7 +21,6 @@ export default async function HomePage({
   searchParams: Promise<{ view?: string; cooked?: string }>;
 }) {
   const { view, cooked } = await searchParams;
-  const groceriesHref = await getGroceriesHref();
 
   if (view === "recipes") {
     const rotation = await getRotationRecipeIds();
@@ -30,7 +29,7 @@ export default async function HomePage({
     );
     return (
       <>
-        <TopBar title="Recipes" groceriesHref={groceriesHref} />
+        <TopBar title="Recipes" action="add" />
         <TodayView recipes={recipes} />
       </>
     );
@@ -40,7 +39,7 @@ export default async function HomePage({
   if (!deck) {
     return (
       <div className="mx-auto max-w-md">
-        <TopBar title="This week" groceriesHref={groceriesHref} />
+        <TopBar title="Meal plan" action="import" />
         <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">No week yet</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
@@ -64,7 +63,6 @@ export default async function HomePage({
       cookedActions={COOKED_ACTIONS}
       initialCooked={initialCooked}
       importHref="/plan/import"
-      groceriesHref={groceriesHref}
     />
   );
 }

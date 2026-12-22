@@ -170,7 +170,7 @@ for (const m of meals) {
 
 const today: DayProgress = {
   date: iso(0),
-  eaten,
+  eatenByDate: { [iso(0)]: eaten },
   targets: { calories: 2100, proteinG: 140, fatG: 70, fiberG: 30 },
 };
 

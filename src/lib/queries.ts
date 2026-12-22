@@ -11,6 +11,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { escapeLike } from "@/lib/like";
 import { db } from "@/db";
 import {
   cooks,
@@ -111,7 +112,7 @@ export async function listRecipes(options?: {
   const filters = [];
 
   if (options?.search?.trim()) {
-    const term = `%${options.search.trim()}%`;
+    const term = `%${escapeLike(options.search.trim())}%`;
     filters.push(
       or(
         ilike(recipes.title, term),
@@ -316,16 +317,19 @@ export async function getList(id: number): Promise<ListWithCount | null> {
  * The undeletable "To Make" list, created on first use. It's the one the
  * grocery list is built from.
  */
-export async function ensureDefaultList(): Promise<RecipeList> {
+/** Either the shared connection or a transaction, so a rebuild can read inside its lock. */
+export type Executor = Pick<typeof db, "select" | "insert">;
+
+export async function ensureDefaultList(exec: Executor = db): Promise<RecipeList> {
   if (OFFLINE) return OFFLINE_DEFAULT_LIST;
-  const [existing] = await db
+  const [existing] = await exec
     .select()
     .from(lists)
     .where(eq(lists.isDefault, true))
     .limit(1);
   if (existing) return existing;
 
-  const [created] = await db
+  const [created] = await exec
     .insert(lists)
     .values({ name: "To Make", isDefault: true, position: -1 })
     .returning();
@@ -333,11 +337,11 @@ export async function ensureDefaultList(): Promise<RecipeList> {
 }
 
 /** Every ingredient the default list calls for, one batch of each recipe. */
-export async function getPlanIngredients() {
+export async function getPlanIngredients(exec: Executor = db) {
   if (OFFLINE) return [];
-  const defaultList = await ensureDefaultList();
+  const defaultList = await ensureDefaultList(exec);
 
-  const planned = await db
+  const planned = await exec
     .select({ recipeId: listMembers.recipeId, title: recipes.title })
     .from(listMembers)
     .innerJoin(recipes, eq(listMembers.recipeId, recipes.id))
@@ -345,7 +349,7 @@ export async function getPlanIngredients() {
 
   if (!planned.length) return [];
 
-  const rows = await db
+  const rows = await exec
     .select({
       recipeId: ingredients.recipeId,
       name: ingredients.name,
@@ -402,16 +406,16 @@ export async function getGroceryLists(): Promise<GroceryListWithItems[]> {
 }
 
 /** The auto grocery list, created on first use. */
-export async function ensureAutoList(): Promise<GroceryList> {
+export async function ensureAutoList(exec: Executor = db): Promise<GroceryList> {
   if (OFFLINE) return OFFLINE_AUTO_LIST;
-  const [existing] = await db
+  const [existing] = await exec
     .select()
     .from(groceryLists)
     .where(eq(groceryLists.isAuto, true))
     .limit(1);
   if (existing) return existing;
 
-  const [created] = await db
+  const [created] = await exec
     .insert(groceryLists)
     .values({ name: "To Make", isAuto: true, position: 0 })
     .returning();

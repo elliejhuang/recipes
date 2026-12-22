@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { ChevronDown } from "lucide-react";
-import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
+import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal, type DayProgress } from "@/lib/plan/types";
 import { macroRow, splitIngredient } from "./format";
+import { MacroRing } from "./macro-ring";
+
+const RING_KEYS = ["calories", "proteinG", "fatG", "fiberG"] as const;
 
 const DRAG_START = 10; // px of clear horizontal travel before a swipe is captured
 const COMMIT_X = 96;
@@ -17,13 +20,14 @@ type Props = {
   open: boolean;
   reduced: boolean;
   cookHref: string;
+  targets: DayProgress["targets"];
   onToggle(trigger: HTMLElement): void;
   onDone(): void;
   onSkip(): void;
   onSwap(): void;
 };
 
-const act = "h-11 rounded-full text-[15px] leading-5 font-medium focus-visible:outline-white";
+const act = "h-11 rounded-full text-[15px] leading-5 font-medium focus-visible:outline-ink";
 
 /** Height animates 0 → auto via grid rows. Closed content is inert (out of tab order and the a11y tree) and invisible once the fold ends. */
 function Collapse({ open, reduced, children }: { open: boolean; reduced: boolean; children: React.ReactNode }) {
@@ -43,7 +47,7 @@ function Collapse({ open, reduced, children }: { open: boolean; reduced: boolean
 }
 
 /** One meal as a solid coloured card. Tap to open ingredients; swipe right = Made it, left = Skip. */
-export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone, onSkip, onSwap }: Props) {
+export function MealCard({ meal, next, open, reduced, cookHref, targets, onToggle, onDone, onSkip, onSwap }: Props) {
   const [x, setX] = useState(0);
   const [mode, setMode] = useState<"idle" | "drag" | "snap">("idle");
   const [exiting, setExiting] = useState(false);
@@ -114,7 +118,7 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={back}
-      className="relative overflow-hidden rounded-[24px] text-white select-none"
+      className="relative overflow-hidden rounded-[24px] text-ink select-none"
       style={{
         backgroundColor: PERIOD_COLOR[meal.period],
         touchAction: "pan-y",
@@ -128,7 +132,7 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
         <span
           aria-hidden
           className={clsx(
-            "pointer-events-none absolute top-4 rounded-full bg-black/25 px-3 py-1 text-[13px] font-medium",
+            "pointer-events-none absolute top-4 rounded-full bg-black/10 text-ink px-3 py-1 text-[13px] font-medium",
             x > 0 ? "left-4" : "right-4",
           )}
           style={{ opacity: cue }}
@@ -145,9 +149,9 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
           if (moved.current) moved.current = false;
           else onToggle(e.currentTarget);
         }}
-        className="block w-full cursor-pointer rounded-none p-5 pb-4 text-left hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/90"
+        className="block w-full cursor-pointer rounded-none p-5 pb-4 text-left hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
       >
-        <span className="flex items-center justify-between text-[13px] leading-5 text-white">
+        <span className="flex items-center justify-between text-[13px] leading-5 text-grape">
           <span>{meta}</span>
           <ChevronDown
             size={18}
@@ -160,37 +164,46 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
           {meal.title}
         </span>
         {meal.leftoverOf && (
-          <span className="mt-1 block text-[13px] leading-5 text-white">Leftover of {meal.leftoverOf}</span>
+          <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>
         )}
-        <dl className="mt-4 grid grid-cols-4 gap-2">
-          {macros.map((m) => (
-            <div key={m.label} className="min-w-0">
-              <dd className="truncate text-[15px] leading-5 font-medium tabular-nums">{m.value}</dd>
-              <dt className="truncate text-[13px] leading-5 text-white">{m.label}</dt>
-            </div>
-          ))}
-        </dl>
+        <span className="mt-4 grid grid-cols-4 gap-1">
+          {macros.map((m, k) => {
+            const key = RING_KEYS[k];
+            const t = targets[key];
+            return (
+              <MacroRing
+                key={m.label}
+                label={m.label}
+                value={m.value.replace(/ g$/, "")}
+                fraction={t ? meal.macros[key] / t : null}
+                size={52}
+                stroke={5}
+                aria={`${m.label} ${m.value}${t ? ` of ${Math.round(t).toLocaleString("en-US")}` : ""}`}
+              />
+            );
+          })}
+        </span>
       </button>
 
       <Collapse open={open} reduced={reduced}>
-        <div className="px-5 pb-1">
+        <div className="px-5 pb-2">
           {meal.ingredients.length ? (
-            <ul className="border-t border-white/20 py-2">
+            <ul className="border-t border-black/10 py-2">
               {meal.ingredients.map((i, n) => {
                 const row = splitIngredient(i.amount, i.name);
                 return (
                   <li key={n} className="flex gap-3 py-1 text-[15px] leading-5">
-                    <span className="w-16 shrink-0 text-white tabular-nums">{row.amount}</span>
+                    <span className="w-16 shrink-0 text-grape tabular-nums">{row.amount}</span>
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       {row.name}
-                      {row.note && <span className="ml-1.5 text-[13px] text-white">{row.note}</span>}
+                      {row.note && <span className="ml-1.5 text-[13px] text-grape">{row.note}</span>}
                     </span>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="border-t border-white/20 py-3 text-[13px] leading-5 text-white">
+            <p className="border-t border-black/10 py-3 text-[13px] leading-5 text-grape">
               Ingredients appear in voice mode.
             </p>
           )}
@@ -200,18 +213,18 @@ export function MealCard({ meal, next, open, reduced, cookHref, onToggle, onDone
       <Collapse open={showActions} reduced={reduced}>
         <div className="px-5 pb-5">
           <div className="flex gap-2">
-            <button type="button" disabled={exiting} onClick={() => fling("done")} className={clsx(act, "flex-[1.4] bg-white text-ink hover:bg-white/90")}>
+            <button type="button" disabled={exiting} onClick={() => fling("done")} className={clsx(act, "flex-[1.4] bg-grape text-white hover:bg-grape/90")}>
               Made it
             </button>
-            <button type="button" disabled={exiting} onClick={onSwap} className={clsx(act, "flex-1 bg-black/15 text-white hover:bg-black/25")}>
+            <button type="button" disabled={exiting} onClick={onSwap} className={clsx(act, "flex-1 bg-black/[0.06] text-ink hover:bg-black/[0.1]")}>
               Swap
             </button>
-            <button type="button" disabled={exiting} onClick={() => fling("skip")} className={clsx(act, "flex-1 bg-black/15 text-white hover:bg-black/25")}>
+            <button type="button" disabled={exiting} onClick={() => fling("skip")} className={clsx(act, "flex-1 bg-black/[0.06] text-ink hover:bg-black/[0.1]")}>
               Skip
             </button>
           </div>
           <Collapse open={open} reduced={reduced}>
-            <Link href={cookHref} className="mt-1 flex min-h-11 items-center justify-center text-center text-[13px] leading-5 text-white underline-offset-4 hover:underline focus-visible:outline-white">
+            <Link href={cookHref} className="mt-1 flex min-h-11 items-center justify-center text-center text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
               Cook with voice
             </Link>
           </Collapse>

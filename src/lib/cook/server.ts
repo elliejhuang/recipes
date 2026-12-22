@@ -8,10 +8,11 @@ import { groceryItems, ingredients, planMeals, planWeeks, recipes } from "@/db/s
 import { groupSlots } from "@/lib/slots";
 import type { CookData } from "./types";
 
-const stepsOf = (method: string | null) =>
+export const stepsOf = (method: string | null) =>
   (method ?? "")
     .split(/\n+/)
-    .map((l) => l.replace(/^\s*(?:step\s*)?\d+\s*[.):-]\s*/i, "").trim())
+    // "1." or "Step 1:" alone on its line is a marker for the next line, not a step.
+    .map((l) => l.replace(/^\s*(?:step\s*)?\d+\s*(?:[.)](?=\s|[a-z]|$)|:(?!\d)|[\-–—](?=\s|$))\s*/i, "").trim())
     .filter(Boolean);
 
 export async function getCookData(mealId: number): Promise<CookData | null> {

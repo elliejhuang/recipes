@@ -80,7 +80,7 @@ export default function ImportWeekPage() {
 
   return (
     <div className="mx-auto max-w-xl pb-16">
-      <Link href="/" aria-label="Back to this week" className="icon-btn">
+      <Link href="/" aria-label="Back to meal plan" className="icon-btn">
         <ChevronLeft size={20} strokeWidth={1.75} />
       </Link>
       <h1 className="mt-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">
@@ -171,9 +171,8 @@ export default function ImportWeekPage() {
                           : "text-[13px] leading-5 text-warn tabular-nums"
                       }
                     >
-                      {Math.round(d.calories)} cal · {Math.round(d.protein)}g
-                      protein · {Math.round(d.fat)}g fat · {Math.round(d.fiber)}
-                      g fiber
+                      {Math.round(d.calories)} kcal · {Math.round(d.protein)} g protein ·{" "}
+                      {Math.round(d.fat)} g fat · {Math.round(d.fiber)} g fiber
                     </span>
                   </div>
                   <p className="mt-1 text-[13px] leading-5 text-secondary">
