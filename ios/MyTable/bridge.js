@@ -1,0 +1,148 @@
+/*
+ * Injected by the iPhone app before the page loads. It replaces the browser's
+ * SpeechRecognition, speechSynthesis and navigator.wakeLock with versions
+ * backed by the app (NativeBridge.swift), keeping the same shapes the site
+ * already uses (src/lib/voice/use-voice.ts, cook-screen.tsx). In Safari none
+ * of this runs, so the site behaves exactly as before.
+ */
+(() => {
+  if (window.__myTableNative) return;
+  const post = (msg) => window.webkit.messageHandlers.myTable.postMessage(msg);
+  const listeners = new Map();
+  const utterances = new Map();
+  let nextId = 1;
+
+  const call = (fn, arg) => {
+    try {
+      if (typeof fn === "function") fn(arg);
+    } catch (err) {
+      setTimeout(() => {
+        throw err;
+      });
+    }
+  };
+
+  window.__myTableNative = {
+    receive(e) {
+      if (e.type === "speak.start" || e.type === "speak.end") {
+        const u = utterances.get(e.id);
+        if (!u) return;
+        if (e.type === "speak.end") utterances.delete(e.id);
+        call(e.type === "speak.end" ? u.onend : u.onstart, { type: e.type === "speak.end" ? "end" : "start", utterance: u });
+        return;
+      }
+      const r = listeners.get(e.id);
+      if (!r) return;
+      if (e.type === "result") {
+        const alternative = { transcript: e.text, confidence: 1 };
+        const result = [alternative];
+        result.isFinal = !!e.isFinal;
+        call(r.onresult, { results: [result], resultIndex: 0 });
+      } else if (e.type === "error") {
+        call(r.onerror, { error: e.error });
+      } else if (e.type === "end") {
+        listeners.delete(e.id);
+        r._id = 0;
+        call(r.onend);
+      }
+    },
+  };
+
+  class NativeSpeechRecognition {
+    constructor() {
+      this.lang = "en-US";
+      this.continuous = false;
+      this.interimResults = true;
+      this.onresult = null;
+      this.onerror = null;
+      this.onend = null;
+      this._id = 0;
+    }
+    start() {
+      if (this._id) return;
+      this._id = nextId++;
+      listeners.set(this._id, this);
+      post({ type: "listen.start", id: this._id, continuous: !!this.continuous });
+    }
+    stop() {
+      if (this._id) post({ type: "listen.stop", id: this._id });
+    }
+    abort() {
+      if (this._id) post({ type: "listen.abort", id: this._id });
+    }
+  }
+
+  const define = (target, key, value) => {
+    try {
+      Object.defineProperty(target, key, { value, configurable: true, writable: true });
+    } catch {
+      /* leave the browser's own */
+    }
+  };
+  define(window, "SpeechRecognition", NativeSpeechRecognition);
+  define(window, "webkitSpeechRecognition", NativeSpeechRecognition);
+
+  if (typeof window.SpeechSynthesisUtterance !== "function") {
+    define(
+      window,
+      "SpeechSynthesisUtterance",
+      class {
+        constructor(text = "") {
+          this.text = text;
+          this.lang = "en-US";
+          this.rate = 1;
+          this.pitch = 1;
+          this.volume = 1;
+          this.voice = null;
+          this.onstart = this.onend = this.onerror = null;
+        }
+      },
+    );
+  }
+
+  const synth = {
+    get speaking() {
+      return utterances.size > 0;
+    },
+    pending: false,
+    paused: false,
+    onvoiceschanged: null,
+    speak(u) {
+      const id = nextId++;
+      utterances.set(id, u);
+      post({ type: "speak", id, text: String(u.text ?? ""), rate: Number(u.rate ?? 1), volume: Number(u.volume ?? 1) });
+    },
+    cancel() {
+      utterances.clear();
+      post({ type: "speak.cancel" });
+    },
+    pause() {},
+    resume() {},
+    // The app picks its own best English voice.
+    getVoices: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  define(window, "speechSynthesis", synth);
+
+  const wakeLock = {
+    async request() {
+      post({ type: "awake", on: true });
+      let released = false;
+      return {
+        type: "screen",
+        get released() {
+          return released;
+        },
+        async release() {
+          if (released) return;
+          released = true;
+          post({ type: "awake", on: false });
+        },
+        addEventListener() {},
+        removeEventListener() {},
+      };
+    },
+  };
+  define(navigator, "wakeLock", wakeLock);
+})();

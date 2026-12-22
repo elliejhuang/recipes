@@ -14,34 +14,41 @@ async function madeIt(page: Page, day: string) {
 }
 
 const strip = (page: Page) => page.getByRole("region", { name: "Today" });
-const calories = (page: Page) => strip(page).locator("dd").first();
+const kcalOf = (page: Page, day: string) => firstCardOn(page, day).getByText(/\d[\d,]* kcal/).first();
 const firstCardOn = (page: Page, day: string) =>
   page.locator(`xpath=//h2[contains(., "${day}")]/following-sibling::article[1]`);
 
-test("B4: Today counts what was eaten today, not on the first unfinished day", async ({ page }) => {
+// Round 1 removed the daily totals strip. These keep the intent (marking meals never corrupts what Today shows):
+// the strip stays gone and each card's own macro numbers stay correct after Made it.
+test("B4: Made it keeps the meal's macro numbers correct, and no daily totals strip returns", async ({ page }) => {
   const errors = watchErrors(page);
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  await expect(calories(page)).toHaveText(/^0\s*\/\s*1,900$/);
-
+  await expect(strip(page)).toHaveCount(0);
   // Wednesday breakfast is 340 calories in the seed.
+  await expect(kcalOf(page, "Wednesday, Dec 16")).toContainText("340 kcal");
+  const mine = page.getByText(/^340 kcal/);
+  const count = await mine.count();
+  expect(count).toBeGreaterThan(0);
   await madeIt(page, "Wednesday, Dec 16");
-  await expect(calories(page)).toHaveText(/^340\s*\/\s*1,900$/);
-
-  // And it still says so after a reload (the server's total, not just the optimistic one).
+  // The made card folds its macro line away; every other card keeps its numbers, before and after a reload.
+  await expect(mine).toHaveCount(count - 1);
   await page.waitForTimeout(500);
   await page.reload();
-  await expect(calories(page)).toHaveText(/^340\s*\/\s*1,900$/);
+  await expect(mine).toHaveCount(count - 1);
+  await expect(strip(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("B4: a meal done on another day doesn't count toward today", async ({ page }) => {
+test("B4: a meal done on another day doesn't change today's meal numbers", async ({ page }) => {
   await pinClock(page);
   await page.goto(`/?${DS}`);
+  const before = await kcalOf(page, "Wednesday, Dec 16").innerText();
   await madeIt(page, "Monday, Dec 14");
   await page.waitForTimeout(500);
   await page.reload();
-  await expect(calories(page)).toHaveText(/^0\s*\/\s*1,900$/);
+  await expect(kcalOf(page, "Wednesday, Dec 16")).toHaveText(before);
+  await expect(strip(page)).toHaveCount(0);
 });
 
 test("B4: today's day header says Today", async ({ page }) => {
