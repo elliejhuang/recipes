@@ -253,17 +253,42 @@ export function CookScreen({
     };
   }, []);
 
-  /* The last reply fades a few seconds after it has been spoken. */
-  const [fadedId, setFadedId] = useState(0);
-  const [stepOpen, setStepOpen] = useState(false);
-  useEffect(() => {
-    const id = log.at(-1)?.id;
-    if (!id || voice.state === "speaking" || voice.state === "thinking" || voice.interim) return;
-    const t = setTimeout(() => setFadedId(id), 5000);
-    return () => clearTimeout(t);
-  }, [log, voice.state, voice.interim]);
+  /* Pager: Talk, Ingredients, Steps. Native scroll-snap; the dots follow the scroll. */
+  const pagerRef = useRef<HTMLDivElement>(null);
+  const [pageIx, setPageIx] = useState(0);
+  const raf = useRef(0);
+  const onPagerScroll = () => {
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => {
+      const el = pagerRef.current;
+      if (el && el.clientWidth) setPageIx(Math.min(2, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+    });
+  };
+  const showPage = (i: number) => {
+    const el = pagerRef.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth });
+  };
+  /* A tap on the Steps page (under 10px and 300ms, not on a button) is next step. */
+  const tap = useRef<{ x: number; y: number; t: number } | null>(null);
+  const stepTap = {
+    onPointerDown: (e: React.PointerEvent) => {
+      tap.current = (e.target as HTMLElement).closest("button") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = tap.current;
+      tap.current = null;
+      if (!s || e.timeStamp - s.t >= 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 10) return;
+      goStep(ctxRef.current.step + 1);
+    },
+    onPointerCancel: () => {
+      tap.current = null;
+    },
+  };
+  const PAGES = ["Talk", "Ingredients", "Steps"] as const;
+
   const left = timerEnd === null ? 0 : Math.max(0, Math.ceil((timerEnd - now) / 1000));
   const last = log.at(-1);
+  const heard = voice.interim || last?.heard || "";
   const lastStep = ctx.steps.length > 0 && ctx.step >= ctx.steps.length - 1;
   const byLength = [...ctx.ingredients].sort((a, b) => a.name.length - b.name.length);
   const countable = byLength.find((i) => !i.unit && i.quantity !== null);
@@ -359,68 +384,101 @@ export function CookScreen({
           <Link
             href="/"
             aria-label="Close voice mode"
-            className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
+            className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
           >
             <X {...ICON} />
           </Link>
         </header>
 
-        {/* Ingredients: the one scroll. */}
-        <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("min-h-[160px] flex-1 overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
-          <h2 className="mb-1 text-[13px] font-medium leading-5 text-grape">Ingredients</h2>
-          {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-grape">Ingredients not listed</p>}
-          <ul>
-            {ctx.ingredients.map((ing) => {
-              const a = describeAmount(ing);
-              const was = describeAmount({ ...ing, line: ing.original.line, quantity: ing.original.quantity, unit: ing.original.unit });
-              const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
-              return (
-                <li key={ing.id} className="flex items-baseline gap-4 py-2">
-                  <span
-                    key={a.primary + ing.name}
-                    className={clsx("min-w-[104px] shrink-0 whitespace-nowrap text-[17px] font-medium leading-6 tabular-nums", css.pop)}
-                  >
-                    {a.primary}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[17px] leading-6 [overflow-wrap:anywhere]">{ing.name}</span>
-                    {(a.secondary || changed) && (
-                      <span className="block text-[13px] leading-5 text-grape">
-                        {[a.secondary, changed && `was ${was.primary}`].filter(Boolean).join(" · ")}
+        {/* Only the middle swipes: Talk, Ingredients, Steps. */}
+        <div
+          ref={pagerRef}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Voice pages"
+          onScroll={onPagerScroll}
+          className="flex min-h-[160px] flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
+        >
+          <div role="group" aria-label="Talk" className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto px-6 pb-4 pt-5">
+            {heard ? (
+              <>
+                <p className="text-[13px] font-medium leading-5 text-secondary">You said</p>
+                <p className="mb-5 text-[17px] leading-6 text-grape [overflow-wrap:anywhere]">{heard}</p>
+                {!voice.interim && last && (
+                  <p key={last.id} className={clsx("text-[28px] font-medium leading-[1.25] tracking-[-0.015em] [overflow-wrap:anywhere]", last.ok ? "text-ink" : "text-grape", css.fresh)}>
+                    {last.reply}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="pt-4 text-[28px] leading-[1.3] text-grape">Ask anything. Try “what’s next?” or “{sample}”</p>
+            )}
+          </div>
+
+          <div role="group" aria-label="Ingredients" className="h-full w-full shrink-0 snap-start snap-always">
+            <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("h-full overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
+              <h2 className="mb-1 text-[13px] font-medium leading-5 text-grape">Ingredients</h2>
+              {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-grape">Ingredients not listed</p>}
+              <ul>
+                {ctx.ingredients.map((ing) => {
+                  const a = describeAmount(ing);
+                  const was = describeAmount({ ...ing, line: ing.original.line, quantity: ing.original.quantity, unit: ing.original.unit });
+                  const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
+                  return (
+                    <li key={ing.id} className="flex items-baseline gap-4 py-2">
+                      <span key={a.primary + ing.name} className={clsx("min-w-[104px] shrink-0 whitespace-nowrap text-[17px] font-medium leading-6 tabular-nums", css.pop)}>
+                        {a.primary}
                       </span>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* The current step, always whole, on the same ground as everything else. */}
-        {ctx.steps.length > 0 && (
-          <p
-            key={ctx.step}
-            onClick={() => setStepOpen((o) => !o)}
-            className={clsx("px-6 pb-2 pt-1 text-[22px] font-medium leading-8 tracking-[-0.01em]", !stepOpen && "[@media(max-height:700px)]:line-clamp-4", css.fresh)}
-          >
-            {ctx.steps[ctx.step]}
-          </p>
-        )}
-
-        {/* What it heard and said, or a hint. */}
-        <div aria-live="polite" className="min-h-[44px] px-6 pt-1">
-          {voice.interim ? (
-            <p className="text-[15px] leading-5 text-grape">{voice.interim}</p>
-          ) : last && last.id !== fadedId ? (
-            <div key={last.id} className={css.fresh}>
-              <p className="truncate text-[13px] leading-5 text-grape">You: {last.heard}</p>
-              <p className={clsx("line-clamp-2 text-[15px] leading-5", !last.ok && "text-grape")}>{last.reply}</p>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] leading-6 [overflow-wrap:anywhere]">{ing.name}</span>
+                        {(a.secondary || changed) && (
+                          <span className="block text-[13px] leading-5 text-grape">
+                            {[a.secondary, changed && `was ${was.primary}`].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          ) : (
-            <p className="text-[13px] leading-5 text-grape">{hint}</p>
-          )}
-          {note && <p className="text-[13px] leading-5 text-grape">{note}</p>}
+          </div>
+
+          <div role="group" aria-label="Steps" {...stepTap} className="flex h-full w-full shrink-0 snap-start snap-always select-none flex-col overflow-y-auto px-6 pb-2 pt-5">
+            {ctx.steps.length > 0 ? (
+              <>
+                <div className="flex items-center">
+                  <button type="button" aria-label="Previous step" disabled={ctx.step === 0} onClick={() => goStep(ctx.step - 1)} className={clsx(stepBtn, "-ml-3")}>
+                    <ChevronLeft {...ICON} />
+                  </button>
+                  <h2 className="px-1 text-[15px] font-medium leading-5 tabular-nums whitespace-nowrap">
+                    Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
+                  </h2>
+                  {!lastStep && (
+                    <button type="button" aria-label="Next step" onClick={() => goStep(ctx.step + 1)} className={stepBtn}>
+                      <ChevronRight {...ICON} />
+                    </button>
+                  )}
+                </div>
+                <p aria-live="polite" aria-atomic="true" key={ctx.step} className={clsx("mt-3 text-[28px] font-medium leading-[1.3] tracking-[-0.015em]", css.fresh)}>
+                  {ctx.steps[ctx.step]}
+                </p>
+              </>
+            ) : (
+              <p className="text-[16px] leading-6 text-grape">No steps listed</p>
+            )}
+          </div>
         </div>
+
+        {/* Page dots. */}
+        <div role="group" aria-label="Pages" className="flex justify-center">
+          {PAGES.map((n, i) => (
+            <button key={n} type="button" aria-label={`Show ${n} page`} aria-current={pageIx === i ? "true" : undefined} onClick={() => showPage(i)} className="flex h-11 w-11 items-center justify-center">
+              <span className={clsx("block size-2 rounded-full", pageIx === i ? "bg-grape" : "bg-grape/25")} />
+            </button>
+          ))}
+        </div>
+
 
         {/* Bottom row: steps on the left, the orb on the right. */}
         <div className="relative flex items-center justify-between gap-3 pb-[calc(12px+env(safe-area-inset-bottom))] pl-4 pr-3 pt-1">
@@ -461,28 +519,17 @@ export function CookScreen({
             </div>
           )}
 
-          <div className="flex min-w-0 items-center">
-            {ctx.steps.length > 0 && (
-              <>
-                <button type="button" aria-label="Previous step" disabled={ctx.step === 0} onClick={() => goStep(ctx.step - 1)} className={stepBtn}>
-                  <ChevronLeft {...ICON} />
-                </button>
-                <h2 className="px-1 text-[15px] font-medium leading-5 tabular-nums whitespace-nowrap">
-                  Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
-                </h2>
-                {!lastStep && (
-                  <button type="button" aria-label="Next step" onClick={() => goStep(ctx.step + 1)} className={stepBtn}>
-                    <ChevronRight {...ICON} />
-                  </button>
-                )}
-              </>
-            )}
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1 pl-2">
+            <div aria-live="polite" className="min-h-5 text-[13px] leading-5 text-grape">
+              {hint}
+              {note && <span className="block">{note}</span>}
+            </div>
             {(lastStep || ctx.steps.length === 0) && (
               <button
                 type="button"
                 disabled={finishing}
                 onClick={() => void doFinish()}
-                className="ml-2 h-11 shrink-0 rounded-full bg-grape px-5 text-[15px] font-medium leading-5 text-white"
+                className="h-11 shrink-0 rounded-full bg-grape px-5 text-[15px] font-medium leading-5 text-white"
               >
                 Made it
               </button>

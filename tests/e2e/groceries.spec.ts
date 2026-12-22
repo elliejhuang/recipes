@@ -42,11 +42,9 @@ test("E2: clearing the list name puts the old name back instead of showing a bla
   await expect(name).toHaveValue(before);
 });
 
-test("E2: clearing an item's name in Edit puts the old name back", async ({ page }) => {
+test("E2: clearing an item's inline name puts the old name back", async ({ page }) => {
   await openWeekList(page);
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("button", { name: "Edit" }).click();
-  const item = page.getByLabel("Item").first();
+  const item = page.getByRole("textbox", { name: "Item" }).first();
   const before = await item.inputValue();
   await item.fill("");
   await item.blur();

@@ -2,13 +2,14 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { periodNow, type MealPeriod } from "@/lib/meal-periods";
 import { primeWheelSound, wheelClick, wheelLand } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
+import { PERIOD_COLOR } from "@/lib/plan/types";
 import { RecipeImage } from "./recipe-image";
+import { RecipeSheet } from "./recipe-sheet";
 
 /* The clock, as an external store: re-read every minute so Today flips from
    breakfast to lunch without a reload, and absent on the server so the first
@@ -46,20 +47,28 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const [chosen, setChosen] = useState<MealWord | null>(null);
   const word = chosen ?? clockWord;
   const meal = MEAL_WORDS.find((m) => m.key === word);
+  const [openId, setOpenId] = useState<number | null>(null);
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
-      <h2 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
-        <span>What&apos;s for</span>
+      {/* Feedback r1: one h1, "Recipes for [dinner]": no question mark, and no separate "Recipes" title in the corner. */}
+      <h1 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
+        <span>Recipes for</span>
         {meal && <MealPicker value={meal.key} onChange={setChosen} />}
-      </h2>
+      </h1>
 
       {meal && (
         <MealWheel
           key={meal.period}
           recipes={recipes.filter((r) => r.mealPeriods.includes(meal.period))}
           label={meal.wheel}
+          onOpen={(id) => setOpenId(id)}
         />
+      )}
+
+      {/* Feedback r1: a recipe opens as a tall sheet over this view, tinted like the meal cards. */}
+      {openId !== null && meal && (
+        <RecipeSheet key={openId} id={openId} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
       )}
     </div>
   );
@@ -98,9 +107,10 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 rounded-xl bg-lemon py-0.5 pr-2 pl-2.5 text-ink hover:bg-[#e6e1a8]"
+        // Feedback r1: a flat lemon pill, no border, outline or shadow.
+        className="inline-flex items-center gap-1 rounded-xl border-0 bg-lemon py-0.5 pr-2 pl-2.5 text-ink shadow-none outline-none hover:bg-[#e6e1a8] focus-visible:ring-2 focus-visible:ring-ink"
       >
-        {current.inline}?
+        {current.inline}
         <ChevronDown aria-hidden className={clsx("size-5 text-grape transition-transform duration-150", open && "rotate-180")} strokeWidth={2.25} />
       </button>
       {open && (
@@ -125,7 +135,7 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
               setOpen(false);
             }
           }}
-          className="absolute top-full left-1/2 z-20 mt-2 w-44 -translate-x-1/2 rounded-2xl border border-rule bg-white p-1.5 text-left text-[16px] leading-6 font-medium tracking-normal shadow-[0_8px_28px_rgba(34,34,34,0.12)]"
+          className="absolute top-full left-1/2 z-20 mt-2 w-44 -translate-x-1/2 rounded-2xl border-0 bg-lemon p-1.5 text-left text-[16px] leading-6 font-medium tracking-normal shadow-none" /* Feedback r1: lemon menu, no border */
         >
           {MEAL_WORDS.map((m) => (
             <button
@@ -137,7 +147,7 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
                 onChange(m.key);
                 close();
               }}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-ink hover:bg-lemon focus-visible:bg-lemon focus-visible:outline-none"
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-ink hover:bg-black/[0.06] focus-visible:bg-black/[0.06] focus-visible:outline-none"
             >
               {m.menu}
               {m.key === value && <Check aria-hidden className="size-4 text-grape" strokeWidth={2.5} />}
@@ -181,82 +191,46 @@ function tick() {
 /* ----------------------------------------------------------------- wheel --- */
 
 /**
- * The dishes for this part of the day, set around a dial. Spin it — drag
- * around the ring, or flick it — and whichever dish comes to rest under the
- * marker at the top is the one named in the middle. Each dish that passes the
- * marker ticks, on a phone, like a detent. Tap the middle to open it; tap any
- * photo on the ring to turn it to the top.
+ * Feedback r1b: the "Orbit". Recipe photos ride a huge circle whose centre is below the screen, so the
+ * top of the arc sweeps across the middle of the viewport. The pick sits centred and largest;
+ * neighbours are smaller, lower and fainter along the arc, the outer ones peeking off the edges.
+ * The first stop is a "+" tile that adds a recipe.
  *
- * The dial is flat and stays upright: photos travel the circle but never
- * tilt, so every face stays readable mid-spin.
- *
- * The motion follows Apple's fluid-interface rules:
- * - while a finger is down the dial tracks it 1:1, from wherever it was grabbed;
- * - on release, the flick's speed projects where the dial *would* coast to
- *   (Apple's scroll-deceleration formula), and the dish nearest that point is
- *   the target — so a hard flick travels further, like throwing it;
- * - a spring carries the finger's exact speed into the glide, so there's no
- *   seam between dragging and coasting, and settles with a touch of overshoot
- *   (Apple's rotation spring: damping 0.8, response 0.4s). A tap or arrow key
- *   carried no momentum, so its spring is critically damped — no bounce;
- * - it can be caught mid-glide, and a new target picks up from the current
- *   speed rather than stopping dead.
- * Driven frame by frame, not by a CSS transition, so the ticks keep coming
- * as it glides.
+ * Motion (Apple fluid-interface rules, as the old dial): a finger drags 1:1; on release the
+ * flick's speed projects where it would coast and the nearest item is the target; a spring
+ * (carrying the finger's speed) settles there; it can be caught mid-glide. Driven per frame
+ * so the click sounds keep coming. Spin glides to a random recipe. Reduced motion jumps.
  */
-const SIZE = 330; // px, the whole dial
-const RING = 112; // px from the centre to each photo's centre
-const TRACK_PAD = 12; // px of table around the photos
-const CENTRE_GAP = 16; // px between the photos and the middle
-const DRAG_THRESHOLD = 6; // px before a press counts as a spin
-// How quickly a flick coasts to a stop: Apple uses 0.998 for scrolling; a
-// dial wants to come to rest sooner.
+const STAGE_H = 300; // px, height of the orbit area
+const PICK = 190; // px, the selected photo
+const RADIUS = 520; // px, the big circle
+const STEP_ANGLE = 0.26; // rad between neighbours
+const PX_PER_ITEM = 150; // px of drag per item
+const TOP = 108; // px from the stage top to the pick's centre
+const DRAG_THRESHOLD = 6;
 const DECELERATION = 0.995;
 const FLICK_SPRING = { damping: 0.8, response: 0.4 };
 const TAP_SPRING = { damping: 1, response: 0.35 };
 
-/** Where a flick at `velocity` (deg/s) would coast to, from Apple's sample code. */
+/** Where a flick at `velocity` (items/s) would coast to (Apple's scroll projection). */
 function project(velocity: number) {
   return ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
 }
 
-/** The pointer's angle around the centre: 0 at the top, clockwise, in degrees. */
-function angleAt(el: HTMLElement, x: number, y: number) {
-  const box = el.getBoundingClientRect();
-  return (Math.atan2(x - (box.left + box.width / 2), -(y - (box.top + box.height / 2))) * 180) / Math.PI;
-}
-
-/** The same angle, brought into (-180, 180]. */
-function wrap(deg: number) {
-  const d = ((deg % 360) + 360) % 360;
-  return d > 180 ? d - 360 : d;
-}
-
-/** The time, for gestures and glides — only ever read in handlers, never in render. */
+/** The time, for gestures and glides: only ever read in handlers, never in render. */
 const now = () => performance.now();
+const randomInt = (max: number) => Math.floor(Math.random() * max);
 
-function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: string }) {
-  const router = useRouter();
+function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; label: string; onOpen: (id: number) => void }) {
   const reduceMotion = useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, () => false);
   const n = recipes.length;
-  const step = 360 / Math.max(n, 1);
-  const indexAt = (r: number) => (((Math.round(-r / step) % n) + n) % n);
+  const last = n; // item 0 is the "+" tile; items 1..n are recipes
 
-  // How far the dial has turned, in degrees. Dish i sits at i·step + rotation,
-  // so the one at the top is the one whose angle is nearest zero.
-  const [rotation, setRotation] = useState(0);
-  // The dial as it is on screen this frame — every new motion starts here.
-  const live = useRef({ rotation: 0, velocity: 0, index: 0 });
+  const [pos, setPos] = useState(1);
+  const live = useRef({ pos: 1, velocity: 0, index: 1 });
   const frame = useRef<number | null>(null);
-  // The dish the dial last came to rest on, so only a move to a new one chimes.
-  const landed = useRef(0);
-  const drag = useRef<{
-    startX: number;
-    startY: number;
-    lastAngle: number;
-    moved: boolean;
-    samples: { r: number; t: number }[];
-  } | null>(null);
+  const landed = useRef(1);
+  const drag = useRef<{ startX: number; startY: number; lastX: number; moved: boolean; samples: { p: number; t: number }[] } | null>(null);
 
   useEffect(() => () => void (frame.current && cancelAnimationFrame(frame.current)), []);
 
@@ -272,16 +246,18 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     );
   }
 
-  /** Move the dial, ticking whenever a different dish reaches the marker. */
-  const turnTo = (r: number) => {
-    live.current.rotation = r;
-    const i = indexAt(r);
+  const clampPos = (p: number) => Math.max(0, Math.min(last, p));
+
+  const turnTo = (p: number) => {
+    p = clampPos(p);
+    live.current.pos = p;
+    const i = Math.round(p);
     if (i !== live.current.index) {
       live.current.index = i;
       tick();
       wheelClick(live.current.velocity);
     }
-    setRotation(r);
+    setPos(p);
   };
 
   const land = () => {
@@ -296,38 +272,30 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     live.current.velocity = 0;
   };
 
-  /**
-   * Spring to the dish nearest `target`, starting from where the dial is and
-   * how fast it's already turning (deg/s).
-   */
-  const settleTo = (
-    target: number,
-    { velocity = live.current.velocity, spring = TAP_SPRING } = {},
-  ) => {
+  /** Spring to the item nearest `target`, from where it is and how fast it's moving (items/s). */
+  const settleTo = (target: number, { velocity = live.current.velocity, spring = TAP_SPRING } = {}) => {
     if (frame.current) cancelAnimationFrame(frame.current);
-    const to = Math.round(target / step) * step;
+    const to = clampPos(Math.round(target));
     if (reduceMotion) {
       live.current.velocity = 0;
       turnTo(to);
       return land();
     }
-    // Apple's two designer-facing numbers, turned back into physics.
-    const stiffness = (2 * Math.PI / spring.response) ** 2;
+    const stiffness = ((2 * Math.PI) / spring.response) ** 2;
     const friction = (4 * Math.PI * spring.damping) / spring.response;
-    let x = live.current.rotation;
+    let x = live.current.pos;
     let v = velocity;
-    let last = now();
+    let prev = now();
     const run = (time: number) => {
-      // Small fixed steps keep the spring stable whatever the frame rate.
-      let dt = Math.min(0.064, (time - last) / 1000);
-      last = time;
+      let dt = Math.min(0.064, (time - prev) / 1000);
+      prev = time;
       while (dt > 0) {
         const h = Math.min(dt, 1 / 240);
         v += (-stiffness * (x - to) - friction * v) * h;
         x += v * h;
         dt -= h;
       }
-      const done = Math.abs(x - to) < 0.05 && Math.abs(v) < 2;
+      const done = Math.abs(x - to) < 0.002 && Math.abs(v) < 0.02;
       live.current.velocity = done ? 0 : v;
       turnTo(done ? to : x);
       frame.current = done ? null : requestAnimationFrame(run);
@@ -336,60 +304,98 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
     frame.current = requestAnimationFrame(run);
   };
 
-  /** Turn the short way round until dish `i` is at the top. */
-  const bringToTop = (i: number) =>
-    settleTo(live.current.rotation + wrap(-i * step - live.current.rotation));
+  /** Spin: an ease-out glide to a random recipe (never the + tile, never the current pick). */
+  const spin = () => {
+    primeWheelSound();
+    const choices = Array.from({ length: n }, (_, k) => k + 1).filter((k) => k !== live.current.index);
+    const to = choices.length ? choices[randomInt(choices.length)] : live.current.index;
+    if (frame.current) cancelAnimationFrame(frame.current);
+    if (reduceMotion) {
+      turnTo(to);
+      return land();
+    }
+    const from = live.current.pos;
+    const t0 = now();
+    const dur = 1100;
+    const run = (time: number) => {
+      const k = Math.min(1, (time - t0) / dur);
+      turnTo(from + (to - from) * (1 - (1 - k) ** 3));
+      frame.current = k < 1 ? requestAnimationFrame(run) : null;
+      if (k >= 1) land();
+    };
+    frame.current = requestAnimationFrame(run);
+  };
 
   const release = () => {
     const d = drag.current;
     drag.current = null;
     if (!d?.moved) return;
-    // Speed over the last ~100ms, so a flick at the end of a slow drag counts.
     const at = now();
     const recent = d.samples.filter((s) => at - s.t < 100);
     const first = recent[0] ?? d.samples[0];
-    const last = d.samples[d.samples.length - 1];
-    const velocity = last.t > first.t ? ((last.r - first.r) / (last.t - first.t)) * 1000 : 0; // deg/s
-    const throwBy = Math.max(-720, Math.min(720, project(velocity)));
-    settleTo(live.current.rotation + throwBy, { velocity, spring: FLICK_SPRING });
+    const end = d.samples[d.samples.length - 1];
+    const velocity = end.t > first.t ? ((end.p - first.p) / (end.t - first.t)) * 1000 : 0; // items/s
+    const throwBy = Math.max(-6, Math.min(6, project(velocity)));
+    settleTo(live.current.pos + throwBy, { velocity, spring: FLICK_SPRING });
   };
 
-  const index = indexAt(rotation);
-  const current = recipes[index];
-  const photo = Math.min(58, Math.max(30, ((2 * Math.PI * RING) / n) * 0.74));
-  const trackInset = SIZE / 2 - RING - photo / 2 - TRACK_PAD;
-  const centre = 2 * (RING - photo / 2 - CENTRE_GAP);
-  const place = (angle: number) =>
-    `translate(-50%, -50%) rotate(${angle}deg) translateY(${-RING}px) rotate(${-angle}deg)`;
+  const index = Math.round(pos);
+  const current = index >= 1 ? recipes[index - 1] : null;
+
+  const slot = (i: number) => {
+    const d = i - pos;
+    const a = d * STEP_ANGLE;
+    const size = PICK * Math.max(0.34, 1 - 0.38 * Math.abs(d));
+    return {
+      size,
+      x: RADIUS * Math.sin(a),
+      y: TOP + RADIUS * (1 - Math.cos(a)),
+      opacity: Math.max(0.35, 1 - 0.22 * Math.abs(d)),
+    };
+  };
+
+  const tile = (i: number, content: React.ReactNode, props: { id: string; title: string }) => {
+    const { size, x, y, opacity } = slot(i);
+    const atTop = i === index;
+    return (
+      <div
+        key={props.id}
+        id={props.id}
+        role="option"
+        aria-selected={atTop}
+        aria-label={props.title}
+        tabIndex={-1}
+        onClick={() => !atTop && settleTo(i)}
+        className="absolute top-0 left-1/2 cursor-pointer overflow-hidden rounded-full bg-placeholder shadow-[0_0_0_3px_white,0_8px_24px_rgba(34,34,34,0.12)]"
+        style={{ width: size, height: size, opacity, zIndex: 100 - Math.round(Math.abs(i - pos) * 10), transform: `translate(calc(-50% + ${x}px), ${y - size / 2}px)` }}
+      >
+        {content}
+      </div>
+    );
+  };
 
   return (
-    <section aria-label={`${label} wheel`} className="my-auto flex justify-center py-12">
+    <section aria-label={`${label} wheel`} className="my-auto flex flex-col items-center">
       <div
         role="listbox"
         tabIndex={0}
-        aria-label={`${label}. Use the arrow keys to turn the dial.`}
-        aria-activedescendant={`wheel-${current.id}`}
+        aria-label={`${label}. Use the arrow keys to turn the orbit.`}
+        aria-activedescendant={current ? `wheel-${current.id}` : "wheel-add"}
         onKeyDown={(e) => {
           if (e.key === "ArrowRight" || e.key === "ArrowDown") {
             e.preventDefault();
-            settleTo(live.current.rotation - step);
+            settleTo(live.current.pos + 1);
           }
           if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
             e.preventDefault();
-            settleTo(live.current.rotation + step);
+            settleTo(live.current.pos - 1);
           }
-          if (e.key === "Enter") router.push(`/recipes/${current.id}`);
+          if (e.key === "Enter" && current) onOpen(current.id);
         }}
         onPointerDown={(e) => {
           primeWheelSound();
           if (drag.current || e.button !== 0) return;
-          drag.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            lastAngle: angleAt(e.currentTarget, e.clientX, e.clientY),
-            moved: false,
-            samples: [{ r: live.current.rotation, t: now() }],
-          };
+          drag.current = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, moved: false, samples: [{ p: live.current.pos, t: now() }] };
         }}
         onPointerMove={(e) => {
           const d = drag.current;
@@ -397,96 +403,96 @@ function MealWheel({ recipes, label }: { recipes: RecipeWithCover[]; label: stri
           if (!d.moved) {
             if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD) return;
             d.moved = true;
-            // Catch a gliding dial where it is.
             stopGlide();
-            // Only now take the pointer, so a plain tap still lands on
-            // whatever was under it — a photo or the middle.
+            // Only now take the pointer, so a plain tap still lands on what was under it.
             e.currentTarget.setPointerCapture(e.pointerId);
           }
-          const angle = angleAt(e.currentTarget, e.clientX, e.clientY);
-          const next = live.current.rotation + wrap(angle - d.lastAngle);
-          d.lastAngle = angle;
-          d.samples.push({ r: next, t: now() });
+          const next = clampPos(live.current.pos - (e.clientX - d.lastX) / PX_PER_ITEM);
+          d.lastX = e.clientX;
+          d.samples.push({ p: next, t: now() });
           if (d.samples.length > 10) d.samples.shift();
           turnTo(next);
         }}
         onPointerUp={release}
         onPointerCancel={release}
-        // A press that starts on a photo or the link in the middle would
-        // otherwise start the browser's own image/link drag.
         onDragStart={(e) => e.preventDefault()}
-        className="relative cursor-grab touch-none select-none active:cursor-grabbing"
-        style={{ width: SIZE, height: SIZE }}
+        className="relative isolate w-screen max-w-md cursor-grab touch-pan-y overflow-hidden select-none active:cursor-grabbing"
+        style={{ height: STAGE_H }}
       >
-        {/* The table the photos sit on — just the shape, no outline. */}
-        <div aria-hidden className="absolute rounded-full bg-card" style={{ inset: trackInset }} />
+        {tile(
+          0,
+          <Link
+            href="/recipes/new"
+            aria-label="Add recipe"
+            onClick={(e) => {
+              if (index !== 0) {
+                e.preventDefault();
+                settleTo(0);
+              }
+            }}
+            className="flex h-full w-full items-center justify-center bg-lemon text-ink"
+          >
+            <Plus aria-hidden strokeWidth={1.75} style={{ width: "34%", height: "34%" }} />
+          </Link>,
+          { id: "wheel-add", title: "Add recipe" },
+        )}
 
-        {recipes.map((recipe, i) => {
-          const angle = i * step + rotation;
-          const away = Math.abs(wrap(angle)) / 180; // 0 at the top, 1 at the bottom
-          const atTop = i === index;
+        {recipes.map((recipe, k) => {
+          const i = k + 1;
+          const { size } = slot(i);
           const image = recipe.coverPhotoUrl ?? recipe.imageUrl;
-          return (
-            <div
-              key={recipe.id}
-              id={`wheel-${recipe.id}`}
-              role="option"
-              aria-selected={atTop}
-              tabIndex={-1}
-              onClick={() => (atTop ? router.push(`/recipes/${recipe.id}`) : bringToTop(i))}
-              aria-label={recipe.title}
-              className={clsx(
-                "absolute top-1/2 left-1/2 cursor-pointer overflow-hidden rounded-full bg-placeholder transition-shadow duration-150 ease-out",
-                atTop ? "shadow-[0_0_0_2px_white,0_0_0_4px_var(--color-grape)]" : "shadow-[0_0_0_2px_white]",
-              )}
-              style={{
-                width: photo,
-                height: photo,
-                transform: `${place(angle)} scale(${atTop ? 1.12 : 1})`,
-                opacity: 1 - away * 0.45,
-              }}
-            >
+          const atTop = i === index;
+          return tile(
+            i,
+            <>
               {image ? (
                 <RecipeImage
                   src={image}
-                  sizes={`${Math.round(photo * 1.2)}px`}
+                  sizes={`${Math.round(size * 1.2)}px`}
                   draggable={false}
                   crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
                 />
               ) : (
-                <span aria-hidden className="flex h-full items-center justify-center text-[20px] font-semibold text-secondary">
+                <span aria-hidden className="flex h-full items-center justify-center font-semibold text-secondary" style={{ fontSize: size * 0.3 }}>
                   {recipe.title.slice(0, 1).toUpperCase()}
                 </span>
               )}
-            </div>
+              {atTop && (
+                <Link
+                  href={`/recipes/${recipe.id}`}
+                  // Feedback r1: opens the sheet; the href still works for a new tab or a cold load.
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    onOpen(recipe.id);
+                  }}
+                  aria-label={`Open ${recipe.title}`}
+                  draggable={false}
+                  className="absolute inset-0 rounded-full"
+                />
+              )}
+            </>,
+            { id: `wheel-${recipe.id}`, title: recipe.title },
           );
         })}
+      </div>
 
-        {/* The middle: the dish at the top, by name, and its calories. */}
-        <Link
-          href={`/recipes/${current.id}`}
-          className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-white px-4 text-center"
-          style={{ width: centre, height: centre }}
-        >
-          <span key={current.id} className="wheel-fade flex flex-col items-center gap-1">
-            <span
-              className={clsx(
-                "font-medium tracking-[-0.01em] text-balance",
-                // Long names step down a size rather than lose their ending.
-                current.title.length > 18
-                  ? "line-clamp-4 text-[14px] leading-[18px]"
-                  : "line-clamp-3 text-[17px] leading-[21px]",
-              )}
-            >
-              {current.title}
-            </span>
-            {current.calories != null && (
-              <span className="text-[13px] leading-4 font-medium text-secondary tabular-nums">
-                {Math.round(current.calories)} kcal
-              </span>
-            )}
+      {/* Under the pick: its name and calories, and Spin. */}
+      <div className="flex min-h-[110px] flex-col items-center gap-1 px-6 text-center">
+        <span key={current?.id ?? "add"} className="wheel-fade flex flex-col items-center gap-1">
+          <span className="text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance">{current ? current.title : "Add a recipe"}</span>
+          <span className="min-h-4 text-[13px] leading-4 font-medium text-secondary tabular-nums">
+            {current?.calories != null ? `${Math.round(current.calories)} kcal` : ""}
           </span>
-        </Link>
+        </span>
+        <button
+          type="button"
+          onClick={spin}
+          className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-lemon px-6 text-[16px] font-medium text-ink hover:bg-[#e6e1a8] focus-visible:outline-ink"
+        >
+          <RefreshCw aria-hidden size={18} strokeWidth={2} />
+          Spin
+        </button>
       </div>
     </section>
   );

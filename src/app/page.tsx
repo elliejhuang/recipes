@@ -29,7 +29,8 @@ export default async function HomePage({
     );
     return (
       <>
-        <TopBar title="Recipes" action="add" />
+        {/* Feedback r1: the h1 lives in the wheel view now ("Recipes for dinner"), so no title in the corner. */}
+        {/* Feedback r1b: the "Add recipe" button moved onto the orbit as a + tile. */}
         <TodayView recipes={recipes} />
       </>
     );
@@ -39,7 +40,7 @@ export default async function HomePage({
   if (!deck) {
     return (
       <div className="mx-auto max-w-md">
-        <TopBar title="Meal plan" action="import" />
+        <TopBar title="Plan" action="import" />
         <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">No week yet</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">

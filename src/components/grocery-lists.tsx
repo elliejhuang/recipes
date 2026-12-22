@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronLeft, MoreHorizontal, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, Plus, Search, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
   addGroceryItem,
@@ -75,9 +75,8 @@ export function GroceryLists({
         key={open.id}
         list={open}
         actions={actions}
-        // Straight in from the basket: back goes home. From the index: back to the index.
-        backHref={open.id === initialOpenId ? "/" : undefined}
-        onBack={() => setOpenId(null)}
+        // Feedback r1: no back arrow on the list you land on from the tab; only a list opened from the index gets a way back to it.
+        onBack={open.id === initialOpenId ? undefined : () => setOpenId(null)}
       />
     );
   }
@@ -168,51 +167,22 @@ function groupByAisle(items: Item[]) {
 function SingleList({
   list,
   actions,
-  backHref,
   onBack,
 }: {
   list: GroceryListWithItems;
   actions: GroceryActions;
-  backHref?: string;
-  onBack(): void;
+  onBack?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const shownName = humanListName(list.name);
   const [name, setName] = useState(shownName);
-  const [editing, setEditing] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [gone, setGone] = useState<Set<number>>(new Set());
   const [ticks, setTicks] = useState<Record<number, boolean>>({});
   const [added, setAdded] = useState<string[]>([]);
   const [toast, setToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const toastSeq = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const rootRef = useRef<HTMLElement>(null);
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  // Where focus should land once a removal / undo has re-rendered: a Remove button by id (or name, after a restore) or the toast's Undo.
-  const refocus = useRef<{ id?: number; name?: string; undo?: boolean } | null>(null);
   const [, startTransition] = useTransition();
-
-  useEffect(() => {
-    if (menu) menuRef.current?.querySelector<HTMLElement>("button")?.focus();
-  }, [menu]);
-
-  useEffect(() => {
-    const r = refocus.current;
-    if (!r || !rootRef.current) return;
-    const root = rootRef.current;
-    const btns = [...root.querySelectorAll<HTMLElement>("[data-remove-id]")];
-    const el = r.undo
-      ? toast?.undo
-        ? root.querySelector<HTMLElement>("[data-undo]")
-        : null
-      : (btns.find((b) => b.dataset.removeId === String(r.id)) ?? btns.find((b) => b.dataset.removeName === r.name));
-    if (el) {
-      el.focus();
-      refocus.current = null;
-    }
-  });
 
   useEffect(() => {
     if (!toast) return;
@@ -222,8 +192,7 @@ function SingleList({
 
   const items = list.items.filter((i) => !gone.has(i.id));
   const isChecked = (i: Item) => ticks[i.id] ?? i.checked;
-  const checked = items.filter(isChecked).length;
-  const left = items.length - checked;
+  const left = items.filter((i) => !isChecked(i)).length;
 
   /** `keepTyping` only from return: after a tap elsewhere, pulling focus back would raise the keyboard again. */
   const add = (keepTyping: boolean) => {
@@ -244,16 +213,23 @@ function SingleList({
     startTransition(() => void actions.toggle(item.id, next));
   };
 
+  const asRestored = (item: Item): RestoredItem => ({
+    name: item.name,
+    quantity: item.quantity,
+    unit: item.unit,
+    checked: isChecked(item),
+    position: item.position,
+    detail: item.detail,
+    isManual: item.isManual,
+  });
+  const unhide = (ids: number[]) =>
+    setGone((g) => {
+      const n = new Set(g);
+      ids.forEach((id) => n.delete(id));
+      return n;
+    });
+
   const remove = (item: Item) => {
-    // Keyboard removal from Edit mode: keep focus on something real instead of dropping to <body>.
-    const active = document.activeElement as HTMLElement | null;
-    const wasEditing = !!active?.dataset.removeId;
-    if (wasEditing) {
-      const btns = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-remove-id]") ?? [])];
-      const i = btns.findIndex((b) => b.dataset.removeId === String(item.id));
-      const to = btns[i + 1] ?? btns[i - 1];
-      refocus.current = to ? { id: Number(to.dataset.removeId) } : { undo: true };
-    }
     setGone((g) => new Set(g).add(item.id));
     startTransition(() => void actions.remove(item.id));
     setToast({
@@ -261,176 +237,116 @@ function SingleList({
       text: `Removed ${item.name}`,
       undo: () => {
         setToast(null);
-        if (wasEditing) refocus.current = { id: item.id, name: item.name };
-        setGone((g) => {
-          const n = new Set(g);
-          n.delete(item.id);
-          return n;
-        });
+        unhide([item.id]);
         // Back in the database as a new row; the old one is gone for good.
-        startTransition(
-          () =>
-            void actions.restore(list.id, {
-              name: item.name,
-              quantity: item.quantity,
-              unit: item.unit,
-              checked: isChecked(item),
-              position: item.position,
-              detail: item.detail,
-              isManual: item.isManual,
-            }),
-        );
+        startTransition(() => void actions.restore(list.id, asRestored(item)));
+      },
+    });
+  };
+
+  // Feedback r1: Clear empties the list (replaces the More menu); Undo in the toast puts everything back.
+  const clearAll = () => {
+    if (!items.length) return;
+    const gone1 = items;
+    setGone((g) => new Set([...g, ...gone1.map((i) => i.id)]));
+    startTransition(() => void Promise.all(gone1.map((i) => actions.remove(i.id))));
+    setToast({
+      id: ++toastSeq.current,
+      text: `Cleared ${gone1.length} item${gone1.length === 1 ? "" : "s"}`,
+      undo: () => {
+        setToast(null);
+        unhide(gone1.map((i) => i.id));
+        startTransition(() => void (async () => { for (const i of gone1) await actions.restore(list.id, asRestored(i)); })());
       },
     });
   };
 
   return (
-    <section ref={rootRef} className="pb-28">
-      <div className="flex items-center justify-between">
-        {backHref ? (
-          <Link href={backHref} aria-label="Back to meal plan" className="icon-btn">
-            <ChevronLeft size={20} strokeWidth={1.75} />
-          </Link>
-        ) : (
-          <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn">
-            <ChevronLeft size={20} strokeWidth={1.75} />
-          </button>
-        )}
-        <div
-          className="relative flex items-center gap-1"
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && menu) {
-              setMenu(false);
-              moreRef.current?.focus();
-            }
-          }}
-          onBlur={(e) => {
-            if (menu && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMenu(false);
-          }}
-        >
-          {editing && (
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="fade-in h-11 rounded-full bg-ink px-4 text-[15px] leading-5 font-medium text-white hover:bg-black/80"
-            >
-              Done
-            </button>
-          )}
-          <button
-            ref={moreRef}
-            type="button"
-            onClick={() => setMenu(!menu)}
-            aria-label="More"
-            aria-expanded={menu}
-            className="inline-flex size-11 items-center justify-center rounded-full hover:bg-stone"
-          >
-            <MoreHorizontal size={20} strokeWidth={1.75} />
-          </button>
-          {menu && (
-            <>
-              <div aria-hidden className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
-              <div ref={menuRef} className="fade-in absolute top-12 right-0 z-20 w-48 overflow-hidden rounded-[20px] border border-black/[0.06] bg-white shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
-                <MenuItem
-                  onClick={() => {
-                    setEditing(true);
-                    setMenu(false);
-                  }}
-                >
-                  Edit
-                </MenuItem>
-                {checked > 0 && (
-                  <MenuItem
-                    onClick={() => {
-                      setMenu(false);
-                      startTransition(() => void actions.clearChecked(list.id));
-                    }}
-                  >
-                    Clear {checked} done
-                  </MenuItem>
-                )}
-                {!list.isAuto && (
-                  <MenuItem
-                    onClick={() => {
-                      setMenu(false);
-                      if (confirm(`Delete the "${shownName}" list?`)) {
-                        startTransition(async () => {
-                          await actions.deleteList(list.id);
-                          onBack();
-                        });
-                      }
-                    }}
-                  >
-                    Delete list
-                  </MenuItem>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {list.isAuto ? (
-        <h1 className="mt-4 text-[28px] leading-9 font-medium tracking-[-0.02em]">{shownName}</h1>
-      ) : (
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => {
-            // A blank name isn't saved, so don't leave a blank title on screen either.
-            if (!name.trim()) setName(shownName);
-            else if (name !== shownName) startTransition(() => void actions.renameList(list.id, name));
-          }}
-          aria-label="List name"
-          className="mt-4 h-11 w-full border-none bg-transparent p-0 text-[28px] leading-9 font-medium tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
-        />
+    // Feedback r1: a blue page (bleeding to the screen edges) with the list on a white rounded sheet.
+    <section className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-3 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-8">
+      {onBack && (
+        <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn mb-2">
+          <ChevronLeft size={20} strokeWidth={1.75} />
+        </button>
       )}
-      <p className="mb-4 text-[13px] leading-5 text-secondary tabular-nums">{left} to buy</p>
-
-      {groupByAisle(items).map((group) => (
-        <div key={group.aisle ?? "other"} className="mb-4">
-          {group.aisle && <h2 className="px-1 pb-1 text-[13px] leading-5 font-medium text-secondary">{group.aisle}</h2>}
-          <ul>
-            {group.items.map((item) => (
-              <Row
-                key={`${item.id}:${item.name}`}
-                item={item}
-                checked={isChecked(item)}
-                editing={editing}
-                onToggle={() => toggle(item)}
-                onRemove={() => remove(item)}
-                onRename={(n) => startTransition(() => void actions.rename(item.id, n))}
+      <div className="rounded-[28px] bg-white px-4 pt-5 pb-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            {list.isAuto ? (
+              <h1 className="text-[28px] leading-9 font-medium tracking-[-0.02em]">{shownName}</h1>
+            ) : (
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => {
+                  // A blank name isn't saved, so don't leave a blank title on screen either.
+                  if (!name.trim()) setName(shownName);
+                  else if (name !== shownName) startTransition(() => void actions.renameList(list.id, name));
+                }}
+                aria-label="List name"
+                className="h-9 w-full rounded-sm border-none bg-transparent p-0 text-[28px] leading-9 font-medium tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
               />
-            ))}
-          </ul>
+            )}
+            <p className="text-[13px] leading-5 text-secondary tabular-nums">{left} to buy</p>
+          </div>
+          <button
+            type="button"
+            onClick={clearAll}
+            disabled={!items.length}
+            className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-sky-soft px-4 text-[15px] leading-5 font-medium text-ink hover:bg-sky/40 disabled:opacity-40"
+          >
+            Clear
+          </button>
         </div>
-      ))}
 
-      {added.map((a) => (
-        <p key={a} className="px-1 py-3 text-[15px] leading-6 text-secondary">
-          {a}
-        </p>
-      ))}
+        {/* Feedback r1: Add sits at the top, above the items. */}
+        <div className="mt-3 flex min-h-12 items-center gap-3 border-b border-black/[0.06] pr-1 pl-1">
+          <Plus size={20} strokeWidth={1.75} className="shrink-0 text-faint" />
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add(true);
+            }}
+            onBlur={() => add(false)}
+            placeholder="Add an item"
+            // Feedback r1: kept distinct from the row fields, which are all named "Item".
+            aria-label="Add to list"
+            className="h-12 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+          />
+        </div>
+        {added.map((a) => (
+          <p key={a} className="px-1 py-3 text-[15px] leading-6 text-secondary">
+            {a}
+          </p>
+        ))}
 
-      {/* Always-present final row, the way a checklist works. */}
-      <div className="flex min-h-12 items-center gap-3 px-1">
-        <Plus size={20} strokeWidth={1.75} className="shrink-0 text-faint" />
-        <input
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") add(true);
-          }}
-          onBlur={() => add(false)}
-          placeholder="Add an item"
-          className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
-        />
+        {groupByAisle(items).map((group) => (
+          <div key={group.aisle ?? "other"} className="mt-4">
+            {group.aisle && <h2 className="px-1 pb-1 text-[13px] leading-5 font-medium text-secondary">{group.aisle}</h2>}
+            <ul>
+              {/* Feedback r1: a checked item drops to the bottom of its aisle (stable otherwise). */}
+              {[...group.items]
+                .sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)))
+                .map((item) => (
+                  <Row
+                    key={`${item.id}:${item.name}`}
+                    item={item}
+                    checked={isChecked(item)}
+                    onToggle={() => toggle(item)}
+                    onRemove={() => remove(item)}
+                    onRename={(n) => startTransition(() => void actions.rename(item.id, n))}
+                  />
+                ))}
+            </ul>
+          </div>
+        ))}
+
+        {items.length === 0 && added.length === 0 && (
+          <p className="mt-4 text-[13px] leading-5 text-secondary">Empty. Type above and press return.</p>
+        )}
       </div>
-
-      {items.length === 0 && !list.isAuto && (
-        <p className="mt-4 text-[13px] leading-5 text-secondary">Empty. Type above and press return.</p>
-      )}
 
       <div
         role="status"
@@ -460,29 +376,19 @@ function SingleList({
   );
 }
 
-function MenuItem({ onClick, children }: { onClick(): void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-12 w-full items-center px-4 text-left text-[15px] font-medium text-ink hover:bg-card"
-    >
-      {children}
-    </button>
-  );
-}
-
+/**
+ * Feedback r1: the round dot is the checkbox, the name is a text field you edit in place, and a left swipe deletes
+ * (a "Delete" reveal sits behind the row).
+ */
 function Row({
   item,
   checked,
-  editing,
   onToggle,
   onRemove,
   onRename,
 }: {
   item: Item;
   checked: boolean;
-  editing: boolean;
   onToggle(): void;
   onRemove(): void;
   onRename(name: string): void;
@@ -494,38 +400,10 @@ function Row({
 
   // "butter (¾ cup)": the thing you're looking for on the shelf leads, the amount follows.
   const amount = formatMeasure(item.quantity, item.unit);
-  const line = clsx("min-w-0 flex-1 truncate text-[15px] leading-6", checked ? "text-secondary line-through" : "text-ink");
-
-  if (editing) {
-    return (
-      <li className="flex min-h-12 items-center gap-2 border-b border-black/[0.06] px-1 last:border-b-0">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => {
-            if (!name.trim()) setName(item.name);
-            else if (name !== item.name) onRename(name);
-          }}
-          aria-label="Item"
-          className="h-12 min-w-0 flex-1 border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 rounded-sm"
-        />
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${item.name}`}
-          data-remove-id={item.id}
-          data-remove-name={item.name}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-secondary hover:bg-stone"
-        >
-          <X size={20} strokeWidth={1.75} />
-        </button>
-      </li>
-    );
-  }
 
   return (
     <li
-      className="border-b border-black/[0.06] last:border-b-0"
+      className="relative overflow-hidden border-b border-black/[0.06] last:border-b-0"
       onPointerDown={(e) => {
         swiped.current = false;
         swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
@@ -556,37 +434,65 @@ function Row({
         setDx(0);
       }}
     >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={checked}
-        onClick={() => {
-          if (swiped.current) return;
-          onToggle();
-        }}
-        className="flex min-h-12 w-full touch-pan-y items-center gap-3 px-1 text-left hover:bg-card"
+      {dx < 0 && (
+        // Feedback r1: the Delete reveal fills the gap the row leaves as it slides (the row itself stays transparent, so the sheet reads as one white surface).
+        <div aria-hidden className="absolute inset-y-0 right-0 flex items-center justify-end overflow-hidden bg-ink pr-5 text-[15px] font-medium text-white" style={{ width: -dx }}>
+          Delete
+        </div>
+      )}
+      <div
+        className="relative flex min-h-16 touch-pan-y items-center gap-1"
         style={{ transform: `translateX(${dx}px)`, transition: dx === 0 ? "transform 200ms ease-out" : "none" }}
       >
-        <span
-          aria-hidden
-          className={clsx(
-            "flex size-6 shrink-0 items-center justify-center rounded-full border",
-            checked ? "border-ink bg-ink text-white" : "border-strong",
-          )}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={checked}
+          aria-label={item.name}
+          onClick={() => {
+            if (swiped.current) return;
+            onToggle();
+          }}
+          className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-ink"
         >
-          {checked && (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m5 12.5 4.5 4.5L19 7.5" />
-            </svg>
+          <span
+            aria-hidden
+            className={clsx(
+              "flex size-6 items-center justify-center rounded-full border transition-colors",
+              checked ? "border-ink bg-ink text-white" : "border-strong",
+            )}
+          >
+            {checked && (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+        </button>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            if (!name.trim()) setName(item.name);
+            else if (name !== item.name) onRename(name);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            // Keyboard path to delete: Backspace in an empty field.
+            else if (e.key === "Backspace" && name === "") onRemove();
+          }}
+          aria-label="Item"
+          className={clsx(
+            "h-12 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ink",
+            checked ? "text-secondary line-through" : "text-ink",
           )}
-        </span>
-        <span className={line}>{item.name}</span>
+        />
         {amount && (
-          <span className={clsx("shrink-0 text-[15px] tabular-nums", checked ? "text-secondary line-through" : "text-secondary")}>
+          <span className={clsx("shrink-0 pr-1 text-[15px] tabular-nums", checked ? "text-secondary line-through" : "text-secondary")}>
             {amount}
           </span>
         )}
-      </button>
+      </div>
     </li>
   );
 }

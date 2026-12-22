@@ -26,11 +26,14 @@ export function RecipeView({
   uploadsEnabled,
   startEditing = false,
   learnedFoods,
+  sheet = false,
 }: {
   recipe: FullRecipe;
   uploadsEnabled: boolean;
   startEditing?: boolean;
   learnedFoods: LearnedFoods;
+  /** Feedback r1: shown inside the recipe bottom sheet: lighter chrome (no back bar, smaller photo, calories inline). */
+  sheet?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(startEditing);
@@ -146,7 +149,7 @@ export function RecipeView({
 
   return (
     <article>
-      {/* Pinned once you scroll, so back and Edit stay in reach. */}
+      {sheet ? null : (
       <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/72 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 backdrop-blur-xl backdrop-saturate-[1.8] material sm:-mt-8">
         <button
           onClick={() => router.push("/")}
@@ -162,9 +165,10 @@ export function RecipeView({
           Edit
         </button>
       </div>
+      )}
 
       {heroUrl && (
-        <div className="relative h-[200px] w-full overflow-hidden rounded-3xl bg-placeholder sm:h-[320px]">
+        <div className={clsx("relative w-full overflow-hidden rounded-3xl bg-placeholder", sheet ? "h-[160px]" : "h-[200px] sm:h-[320px]")}>
           {/* The wide photo follows the circle's focus point, not its zoom. */}
           <RecipeImage
             src={heroUrl}
@@ -176,9 +180,13 @@ export function RecipeView({
       )}
 
       <header className="flex flex-col gap-1 pt-[22px] pb-1">
-        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
-          {recipe.title}
-        </h1>
+        {sheet ? (
+          <h2 className="text-[28px] leading-9 font-semibold tracking-[-0.02em] text-balance">{recipe.title}</h2>
+        ) : (
+          <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
+            {recipe.title}
+          </h1>
+        )}
         {subtitle && (
           <>
             <p className="hidden text-sm leading-[18px] font-semibold text-secondary sm:block">
@@ -206,7 +214,12 @@ export function RecipeView({
           content instead of just trailing off at the end of the scroll —
           the spacer below reserves the room it takes up once it's fixed. */}
       <div
-        className="no-print fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100"
+        className={clsx(
+          "no-print flex items-end justify-between gap-4",
+          sheet
+            ? "pt-6 pb-6" // Feedback r1: in the sheet the calories/servings row just ends the content, not pinned
+            : "fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100",
+        )}
       >
         <CaloriesLine
           calories={calories}
@@ -216,7 +229,7 @@ export function RecipeView({
         />
         <ServingsStepper value={servings} onChange={changeServings} />
       </div>
-      <div aria-hidden className="h-28 sm:hidden" />
+      {!sheet && <div aria-hidden className="h-28 sm:hidden" />}
 
       {showCalories && (
         <CaloriesSheet
@@ -306,7 +319,7 @@ function Ingredients({
                   !line.selected && "opacity-45",
                 )}
               >
-                <span className="min-w-[4.5rem] shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
+                <span className="shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
                   <span className="sm:hidden">{shortenAmount(amount)}</span>
                   <span className="hidden sm:inline">{amount}</span>
                 </span>

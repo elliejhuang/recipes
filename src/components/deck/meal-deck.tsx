@@ -2,13 +2,14 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
+import { useNavSlot } from "@/components/nav-slot";
 import { usePathname, useRouter } from "next/navigation";
 import { Orb } from "@/components/voice/orb";
-import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, PlanMacros, SwapOption } from "@/lib/plan/types";
+import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
 import { PERIOD_LABEL } from "@/lib/plan/types";
 import { CookedSheet, type CookedActions } from "./cooked-sheet";
 import { SwapSheet } from "./swap-sheet";
-import { TodayStrip } from "./today-strip";
 import { TopBar } from "./top-bar";
 import { MealCard } from "./meal-card";
 import { useReducedMotion } from "./use-reduced-motion";
@@ -38,8 +39,6 @@ const dayHeader = (iso: string, today: string) => {
   const near = dayLabel(iso, today);
   return ["Today", "Tomorrow", "Yesterday"].includes(near) ? `${near} · ${date}` : date;
 };
-
-const NOTHING: PlanMacros = { calories: 0, proteinG: 0, fatG: 0, fiberG: 0, carbsG: 0 };
 
 const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
   if (!o) return m;
@@ -87,6 +86,7 @@ export function MealDeck({
   const router = useRouter();
   const pathname = usePathname();
   const reduced = useReducedMotion();
+  const navSlot = useNavSlot();
   const [over, setOver] = useState<Record<number, Override>>({});
   const [toast, setToast] = useState<Toast | null>(null);
   const [swapFor, setSwapFor] = useState<number | null>(null);
@@ -103,21 +103,6 @@ export function MealDeck({
   const top = queue[0];
 
   const today = useToday(data.today.date);
-
-  // Today's eaten total = what the server says + what was marked done in this session.
-  const eaten = useMemo<PlanMacros>(() => {
-    const sum = { ...(data.today.eatenByDate[today] ?? NOTHING) };
-    for (const m of meals) {
-      if (m.date !== today || over[m.id]?.status !== "done") continue;
-      const orig = data.meals.find((x) => x.id === m.id);
-      if (orig?.status === "done") continue;
-      sum.calories += m.macros.calories;
-      sum.proteinG += m.macros.proteinG;
-      sum.fatG += m.macros.fatG;
-      sum.fiberG += m.macros.fiberG;
-    }
-    return sum;
-  }, [meals, over, data, today]);
 
   // The toast clears itself.
   // Its clock starts once the sheets are out of the way, so it's seen for its full 8 s.
@@ -243,9 +228,9 @@ export function MealDeck({
   if (!top && !swapMeal) {
     return (
       <div className="mx-auto max-w-md">
-        <TopBar title="Meal plan" action="import" onUndo={last && !toast ? undo : undefined} />
-        <TodayStrip eaten={eaten} targets={data.today.targets} />
-        <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+        {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
+      <TopBar title="Plan" action="import" onUndo={last && !toast ? undo : undefined} />
+                <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
             Every meal for this week is handled.
@@ -263,22 +248,19 @@ export function MealDeck({
 
   return (
     <div className="relative mx-auto max-w-md">
-      <TopBar title="Meal plan" action="import" onUndo={last && !toast ? undo : undefined} />
-      <TodayStrip eaten={eaten} targets={data.today.targets} />
-
-      {top && (
-        <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-30">
-          <div className="mx-auto flex h-16 max-w-md items-center justify-end px-4">
-            <Link
-              href={`${cookHref(top.id)}?listen=1`}
-              aria-label="Voice mode"
-              onPointerDown={primeSpeech}
-              className="pointer-events-auto flex size-16 items-center justify-center overflow-hidden rounded-full bg-white shadow-[0_0_0_2px_rgba(75,78,109,0.35),0_6px_24px_rgba(75,78,109,0.28)]"
-            >
-              <Orb state="idle" readLevel={() => 0} size={64} />
-            </Link>
-          </div>
-        </div>
+      <TopBar title="Plan" action="import" onUndo={last && !toast ? undo : undefined} />
+      
+      {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
+      {top && navSlot && createPortal(
+        <Link
+          href={`${cookHref(top.id)}?listen=1`}
+          aria-label="Voice mode"
+          onPointerDown={primeSpeech}
+          className="ml-1 flex size-14 items-center justify-center overflow-hidden rounded-full bg-white"
+        >
+          <Orb state="idle" readLevel={() => 0} size={56} />
+        </Link>,
+        navSlot,
       )}
 
       <div className="mt-6 flex flex-col gap-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
@@ -295,7 +277,6 @@ export function MealDeck({
               open={openId === m.id}
               reduced={reduced}
               cookHref={cookHref(m.id)}
-              targets={data.today.targets}
               onToggle={(el) => toggle(m.id, el)}
               onDone={() => {
                 refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;

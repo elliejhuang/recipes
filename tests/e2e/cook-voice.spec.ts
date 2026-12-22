@@ -103,14 +103,26 @@ test("C12: an interrupted reply does not restart listening over the next one", a
   await expect.poll(() => starts(page)).toBe(1);
   await page.evaluate(() => (window as any).__emit("next step"));
   await expect.poll(() => page.evaluate(() => (window as any).__synth.spoken.length)).toBe(1);
-  // A second reply (typed) cancels the first mid-sentence.
-  await page.getByRole("button", { name: "Type instead" }).click();
-  await page.getByRole("textbox", { name: "Type a question" }).fill("next step");
-  await page.getByRole("button", { name: "Send" }).click();
+  // Browsers report a cancelled utterance asynchronously. Keep the first reply's "interrupted" event back
+  // (so the mock's cancel() can't fire it straight away) and deliver it once the second reply is speaking.
+  await page.evaluate(() => {
+    const w = window as any;
+    w.__first = w.__synth.current;
+    w.__synth.current = null;
+  });
+  // A second reply, asked for by holding the orb, interrupts the first mid-sentence.
+  const box = (await orb(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => starts(page)).toBe(2); // the hold-to-talk recognizer
+  await page.evaluate(() => (window as any).__emit("next step"));
+  await page.mouse.up();
   await expect.poll(() => page.evaluate(() => (window as any).__synth.spoken.length)).toBe(2);
+  await page.evaluate(() => (window as any).__first.onerror({ error: "interrupted" }));
   await page.waitForTimeout(900);
   // The second reply is still playing (never ended): the mic must stay off.
-  expect(await starts(page)).toBe(1);
+  // Two starts so far: the hands-free one and the hold-to-talk one.
+  expect(await starts(page)).toBe(2);
 });
 
 test("C11: a mic stream opened after pause is closed", async ({ page }) => {

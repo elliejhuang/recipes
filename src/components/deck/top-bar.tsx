@@ -18,14 +18,15 @@ export function TopBar({
   action,
   onUndo,
 }: {
-  title: string;
+  /** Feedback r1: optional; omit it when the page brings its own h1. */
+  title?: string;
   action?: keyof typeof ACTIONS;
   onUndo?: () => void;
 }) {
   const a = action ? ACTIONS[action] : null;
   return (
     <header className="mb-4 flex items-center justify-between gap-2">
-      <h1 className="min-w-0 text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">{title}</h1>
+      {title ? <h1 className="min-w-0 text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">{title}</h1> : <span />}
       <div className="flex shrink-0 items-center gap-2">
         {onUndo && (
           <button type="button" onClick={onUndo} className={dark}>
