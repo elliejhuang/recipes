@@ -36,6 +36,16 @@ function overrideOf(ing: Ingredient): MacroOverride | null {
     : null;
 }
 
+function useSaving(onSaved?: () => Promise<void>) {
+  const [pending, startTransition] = useTransition();
+  const commit = (write: () => Promise<void>) =>
+    startTransition(async () => {
+      await write();
+      await onSaved?.();
+    });
+  return [pending, commit] as const;
+}
+
 /**
  * Where the calories come from, one chosen ingredient at a time. Each number
  * is for the whole amount on the line; typing over one replaces it, and the
@@ -48,6 +58,7 @@ export function CaloriesSheet({
   learnedFoods,
   total,
   source,
+  onSaved,
   onClose,
 }: {
   recipeId: number;
@@ -58,6 +69,8 @@ export function CaloriesSheet({
   total: number | null;
   /** Where that total comes from. */
   source: "ingredients" | "site" | "manual";
+  /** After each number is saved: a page that isn't redrawn by the server reads them again here. */
+  onSaved?: () => Promise<void>;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -105,6 +118,7 @@ export function CaloriesSheet({
           recipeId={recipeId}
           total={total}
           source={source}
+          onSaved={onSaved}
         />
 
         <p className="eyebrow px-5 pt-3 leading-4">By ingredient</p>
@@ -116,6 +130,7 @@ export function CaloriesSheet({
               recipeId={recipeId}
               ingredient={ing}
               learnedFoods={learnedFoods}
+              onSaved={onSaved}
             />
           ))}
           {!chosen.length && (
@@ -131,10 +146,12 @@ function CalorieRow({
   recipeId,
   ingredient,
   learnedFoods,
+  onSaved,
 }: {
   recipeId: number;
   ingredient: Ingredient;
   learnedFoods: LearnedFoods;
+  onSaved?: () => Promise<void>;
 }) {
   const override = overrideOf(ingredient);
   const parsed = parseIngredientLine(ingredient.raw);
@@ -144,7 +161,7 @@ function CalorieRow({
   const shown = (n: number | null | undefined) => (n == null ? "" : String(Math.round(n)));
   const [kcal, setKcal] = useState(shown(current?.calories));
   const [protein, setProtein] = useState(shown(current?.proteinG));
-  const [pending, startTransition] = useTransition();
+  const [pending, commit] = useSaving(onSaved);
 
   const save = () => {
     const calories = kcal.trim() === "" ? null : Number(kcal);
@@ -152,7 +169,7 @@ function CalorieRow({
     if (calories !== null && !Number.isFinite(calories)) return;
     if (proteinG !== null && !Number.isFinite(proteinG)) return;
     if (calories === null) {
-      if (override) startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null));
+      if (override) commit(() => setIngredientNutrition(ingredient.id, recipeId, null));
       return;
     }
     if (kcal === shown(current?.calories) && protein === shown(current?.proteinG)) return;
@@ -162,16 +179,14 @@ function CalorieRow({
     const ratio = base?.calories ? calories / base.calories : 1;
     const scale = (n: number | null | undefined) =>
       n == null ? null : Math.round(n * ratio * 10) / 10;
-    startTransition(() =>
-      setIngredientNutrition(ingredient.id, recipeId, {
+    commit(() => setIngredientNutrition(ingredient.id, recipeId, {
         calories,
         proteinG,
         carbsG: scale(base?.carbsG),
         fatG: scale(base?.fatG),
         fiberG: scale(base?.fiberG),
         sugarG: scale(base?.sugarG),
-      }),
-    );
+      }));
   };
 
   const { status, perServing } = result;
@@ -224,7 +239,7 @@ function CalorieRow({
                   {" · "}
                   <button
                     onClick={() =>
-                      startTransition(() => setIngredientNutrition(ingredient.id, recipeId, null))
+                      commit(() => setIngredientNutrition(ingredient.id, recipeId, null))
                     }
                     className="underline underline-offset-2"
                   >
@@ -283,7 +298,7 @@ function CalorieRow({
               onClick={() => {
                 const macros = fromLabel;
                 setLabel(null);
-                startTransition(() => setIngredientNutrition(ingredient.id, recipeId, macros));
+                commit(() => setIngredientNutrition(ingredient.id, recipeId, macros));
               }}
               className="rounded-full bg-ink px-3.5 py-1.5 text-[13px] font-semibold text-white"
             >
@@ -340,26 +355,28 @@ function TotalRow({
   recipeId,
   total,
   source,
+  onSaved,
 }: {
   recipeId: number;
   total: number | null;
   source: "ingredients" | "site" | "manual";
+  onSaved?: () => Promise<void>;
 }) {
   const shown = total == null ? "" : String(Math.round(total));
   const [value, setValue] = useState(shown);
-  const [pending, startTransition] = useTransition();
+  const [pending, commit] = useSaving(onSaved);
 
   const save = () => {
     if (value === shown) return;
     if (value.trim() === "") {
       // Clearing it hands the total back to the ingredients.
-      if (source !== "ingredients") startTransition(() => switchToIngredientNutrition(recipeId));
+      if (source !== "ingredients") commit(() => switchToIngredientNutrition(recipeId));
       else setValue(shown);
       return;
     }
     const n = Number(value);
     if (!Number.isFinite(n)) return setValue(shown);
-    startTransition(() => setRecipeCalories(recipeId, n));
+    commit(() => setRecipeCalories(recipeId, n));
   };
 
   const note =
@@ -384,7 +401,7 @@ function TotalRow({
             <>
               {" "}
               <button
-                onClick={() => startTransition(() => switchToIngredientNutrition(recipeId))}
+                onClick={() => commit(() => switchToIngredientNutrition(recipeId))}
                 className="underline underline-offset-2"
               >
                 Add up ingredients

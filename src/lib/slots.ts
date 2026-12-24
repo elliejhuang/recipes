@@ -42,6 +42,12 @@ export function afterTap(options: { id: number; selected: boolean }[], id: numbe
   return options.filter((o) => (o.id === id ? !o.selected : o.selected)).map((o) => o.id);
 }
 
+/** The option that takes over when the chosen one is removed, or an ingredient would be left with nothing picked and vanish. */
+export function nextPick<T extends Row & { id: number }>(rows: T[], removed: number): T | null {
+  const rest = choiceSlots(rows).find((s) => s.options.some((o) => o.id === removed))?.options.filter((o) => o.id !== removed) ?? [];
+  return rest.some((o) => o.selected) ? null : (rest[0] ?? null);
+}
+
 /** Drop empty options, and slots left with none. */
 export function normalizeSlots(slots: DraftSlot[]): DraftSlot[] {
   return slots

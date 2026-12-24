@@ -153,7 +153,7 @@ export function SwapSheet({
                   >
                     {o.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={o.imageUrl} alt="" className="size-11 shrink-0 rounded-2xl object-cover" />
+                      <img src={o.imageUrl} alt="" className="meal-photo size-11 shrink-0" />
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-[15px] leading-5 font-medium text-ink [overflow-wrap:anywhere]">

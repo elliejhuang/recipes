@@ -14,6 +14,7 @@ import { TopBar } from "./top-bar";
 import { MealCard, type SwipeSide } from "./meal-card";
 import { WeekLog } from "./week-log";
 import { RecipeSheet } from "@/components/recipe-sheet";
+import { TOAST_MS } from "@/lib/toast";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useToday } from "./use-today";
 import { dayLabel } from "./format";
@@ -23,8 +24,6 @@ type Override = { status: MealStatus; swap?: SwapOption; place?: Place };
 /** How to take the last action back: what each card showed before, and the call that reverses it on the server. */
 type Undo = { before: [id: number, prev: Override | undefined][]; saved: Promise<boolean>; call(): Promise<void> };
 type Toast = { id: number; text: string; undo?: Undo };
-
-const TOAST_MS = 8000;
 
 /** iOS only lets speech play after a tap: a silent utterance on the press unlocks it for the voice screen. */
 function primeSpeech() {

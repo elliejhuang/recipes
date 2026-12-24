@@ -485,7 +485,7 @@ test("R5-21 'the edit and the X look off': quiet, no taller than 44px, and they 
   expect(p.x - s.x, "photo on the left").toBeLessThanOrEqual(28);
 });
 
-test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields to type in, and a link to the full editor", async ({ page }) => {
+test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields to type in, and (round 9) no link to a separate editor", async ({ page }) => {
   await wheel(page);
   await openPick(page);
   const sheet = page.getByRole("dialog");
@@ -494,8 +494,7 @@ test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields t
   await expect(sheet.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await expect(sheet.getByRole("textbox", { name: "Recipe name" })).toBeEditable();
   await expect(sheet.getByRole("textbox", { name: "Ingredient" }).first()).toBeEditable();
-  await sheet.getByRole("link", { name: "Photo, meals and more" }).click();
-  await page.waitForURL(/\/recipes\/\d+\?edit=1/);
+  await expect(sheet.getByRole("link")).toHaveCount(0);
 });
 
 test("R5-23 'the animation for opening the bottom sheet up can be a little better': it slides up already filled in", async ({ page }) => {

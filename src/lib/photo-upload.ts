@@ -9,8 +9,8 @@ export async function uploadCoverPhoto(
   recipeId: number,
   file: File,
   send: typeof fetch = fetch,
+  failed = "The recipe saved, but the photo didn't upload. Save again to retry.",
 ): Promise<string | null> {
-  const failed = "The recipe saved, but the photo didn't upload. Save again to retry.";
   try {
     const form = new FormData();
     form.set("recipeId", String(recipeId));

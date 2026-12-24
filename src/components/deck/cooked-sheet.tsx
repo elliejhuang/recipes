@@ -143,7 +143,7 @@ export function CookedSheet({
         <div className="mt-4 flex items-center gap-3">
           {photo && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} alt="" className="size-12 shrink-0 rounded-2xl border border-black/[0.06] object-cover" />
+            <img src={photo} alt="" className="meal-photo size-12 shrink-0" />
           )}
           <button
             type="button"
