@@ -681,7 +681,7 @@ export function CookScreen({
                   className={clsx("mt-2 min-h-0 flex-1 overflow-y-auto px-2 [overflow-anchor:none]", css.edges)}
                 >
                   <div>
-                    <div className="sticky top-0 overflow-hidden">
+                    <div className="sticky top-0 overflow-clip">
                       <ol role="list" className="relative pb-3 pt-3 text-[24px] leading-8 will-change-transform">
                         {ctx.steps.map((text, i) => (
                           <li

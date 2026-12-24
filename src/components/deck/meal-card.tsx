@@ -374,21 +374,23 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
         </Collapse>
       </div>
       {/* Feedback r9: no buttons on the card, the swipes do it. Keyboards and VoiceOver can't swipe, so the same three
-          are here for them: unseen until focused, and never in the way of a finger. */}
-      <div role="group" aria-label="Meal actions" className="pointer-events-none absolute inset-x-5 bottom-3 z-10 flex justify-center gap-2">
-        {(["done", "swap", "skip"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            data-card-action={k}
-            disabled={exit !== null}
-            onClick={run[k]}
-            className="sr-only focus-visible:not-sr-only focus-visible:h-11 focus-visible:rounded-full focus-visible:bg-white focus-visible:px-5 focus-visible:text-[15px] focus-visible:font-medium focus-visible:outline-ink"
-          >
-            {ACTIONS[k].label}
-          </button>
-        ))}
-      </div>
+          are here for them: unseen until focused, never in the way of a finger, and gone while the swipe shows its own. */}
+      {!live && (
+        <div role="group" aria-label="Meal actions" className="pointer-events-none absolute inset-x-5 bottom-3 z-10 flex justify-center gap-2">
+          {(["done", "swap", "skip"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              data-card-action={k}
+              disabled={exit !== null}
+              onClick={run[k]}
+              className="sr-only focus-visible:not-sr-only focus-visible:h-11 focus-visible:rounded-full focus-visible:bg-white focus-visible:px-5 focus-visible:text-[15px] focus-visible:font-medium focus-visible:outline-ink"
+            >
+              {ACTIONS[k].label}
+            </button>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
