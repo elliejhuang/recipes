@@ -25,7 +25,7 @@ Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet
 - Undo only covers the last thing removed.
 - An ingredient choice's name can only be changed in the full editor.
 - "1 14-oz can" is read as amount "1 14".
-- Two browser tests are timing-sensitive: `r7c` c13 and the `r6f` quick flick. Rerun them alone before trusting a failure.
+- Some browser tests are timing-sensitive: `r7c` c13, the `r6f` quick flick, and `r8` R8-2 and R8-3, which tap before the page has loaded. Rerun them alone before trusting a failure.
 
 ## Done
 

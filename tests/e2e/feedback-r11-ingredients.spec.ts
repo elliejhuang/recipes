@@ -42,12 +42,12 @@ test("R11-2 the type is one size, as large as fits on one line, and follows the 
   expect(new Set(at390.map((l) => l.size)).size).toBe(1);
   expect(at390[0].size).toBeGreaterThanOrEqual(22);
   expect(at390.some((l) => l.wraps)).toBe(false);
-  await page.setViewportSize({ width: 320, height: 700 });
+  await page.setViewportSize({ width: 280, height: 700 });
   await expect.poll(async () => (await lines(page))[0].size).toBeLessThan(at390[0].size);
-  const at320 = await lines(page);
-  expect(at320.some((l) => l.wraps)).toBe(false);
+  const narrow = await lines(page);
+  expect(narrow.some((l) => l.wraps)).toBe(false);
   // One size up, something would no longer fit, unless it's already at the largest.
-  if (at320[0].size < 26) {
+  if (narrow[0].size < 26) {
     const over = await page.getByRole("region", { name: "Ingredients" }).locator("ul").evaluate((ul, size) => {
       ul.style.whiteSpace = "nowrap";
       ul.style.overflowWrap = "normal";
@@ -57,7 +57,7 @@ test("R11-2 the type is one size, as large as fits on one line, and follows the 
       ul.style.overflowWrap = "";
       ul.style.fontSize = `${size}px`;
       return wide;
-    }, at320[0].size);
+    }, narrow[0].size);
     expect(over).toBe(true);
   }
   await page.setViewportSize({ width: 390, height: 844 });
