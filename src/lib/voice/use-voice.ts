@@ -14,6 +14,8 @@ type Recognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  /** Words to expect. Only the iPhone app's recognizer reads this. */
+  hints?: string[];
   start(): void;
   stop(): void;
   abort(): void;
@@ -30,6 +32,36 @@ const getCtor = (): Ctor | null => {
 
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/**
+ * Tells iOS what the audio is for (web only, where WebKit offers
+ * navigator.audioSession): "playback" lets a reply be heard with the Silent
+ * switch on, "auto" hands the session back before the mic opens. Never
+ * "play-and-record", which leaves iOS recognition deaf. The app shell runs its
+ * own session, so it's skipped there. Best effort: unverified on a real phone.
+ */
+function setAudioSession(type: "playback" | "auto") {
+  const w = window as unknown as { __myTableNative?: unknown };
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (w.__myTableNative || !session) return;
+  try {
+    session.type = type;
+  } catch {
+    /* Not supported here: speech plays as it did before. */
+  }
+}
+
+/** Waits before the second and third try when iOS briefly has no microphone. */
+const CAPTURE_RETRY_MS = [400, 900];
+/** No result, error or end for this long: the recognizer may have gone deaf (an iOS bug), so stop claiming to listen. */
+const DEAF_MS = 12_000;
+/** A reply that hasn't started by now probably won't be heard. */
+const UNHEARD_MS = 2_500;
+const PLAIN_ERROR: Record<string, string> = {
+  network: "Listening needs the internet. Check your connection.",
+  "dictation-off": "Dictation is off. Turn it on in Settings, General, Keyboard.",
+};
+const LOST_MIC = "Lost the microphone. Tap the orb to keep talking.";
 
 /** A clear English voice if the device has one loaded; otherwise the default. */
 function pickVoice(): SpeechSynthesisVoice | null {
@@ -62,9 +94,9 @@ export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 export type VoiceMode = "hands-free" | "hold";
 
 /** What was heard goes in; what to say back (or nothing) comes out. */
-export type HeardHandler = (text: string, source: "voice" | "text") => string | null | Promise<string | null>;
+export type HeardHandler = (text: string, source: "voice" | "text", signal: AbortSignal) => string | null | Promise<string | null>;
 
-export function useVoice(onHeard: HeardHandler) {
+export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   const canHear = useSyncExternalStore(noSubscribe, hearingSupported, () => true);
   const [active, setActive] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -73,6 +105,10 @@ export function useVoice(onHeard: HeardHandler) {
   const [thinking, setThinking] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** It says it's listening but nothing has come back for a while: show "Tap to talk". */
+  const [deaf, setDeaf] = useState(false);
+  /** The last reply never started playing. */
+  const [unheard, setUnheard] = useState(false);
 
   const rec = useRef<Recognition | null>(null);
   const activeRef = useRef(false);
@@ -87,11 +123,23 @@ export function useVoice(onHeard: HeardHandler) {
   const restart = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Consecutive recognition errors that aren't silence; three in a row stop hands-free. */
   const errorRun = useRef(0);
+  /** Microphone failures since something was last heard (or the orb was tapped). */
+  const captureRun = useRef(0);
+  /** A retry is waiting its turn; the screen still says it's listening. */
+  const retrying = useRef(false);
+  const micClosedAt = useRef(0);
+  const micOpenedAt = useRef(0);
   /** Which spoken reply is current, so a cancelled one can't resume listening. */
   const speakTok = useRef(0);
+  const deafTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const unheardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The question being answered; stopping aborts it, so a late answer is dropped. */
+  const asking = useRef<AbortController | null>(null);
   const speakTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handler = useRef(onHeard);
+  const hintsRef = useRef(hints);
   useEffect(() => {
+    hintsRef.current = hints;
     handler.current = onHeard;
   });
 
@@ -152,22 +200,67 @@ export function useVoice(onHeard: HeardHandler) {
   const clearRestart = () => {
     if (restart.current) clearTimeout(restart.current);
     restart.current = null;
+    retrying.current = false;
   };
 
+  const clearDeaf = () => {
+    clearTimeout(deafTimer.current);
+    setDeaf(false);
+  };
+
+  const watchForDeaf = (r: Recognition) => {
+    clearTimeout(deafTimer.current);
+    deafTimer.current = setTimeout(() => rec.current === r && setDeaf(true), DEAF_MS);
+  };
+
+  /** Forgets the question being answered, and its answer. */
+  const dropAnswer = () => {
+    asking.current?.abort();
+    asking.current = null;
+    busyRef.current = false;
+    setThinking(false);
+  };
+
+  const giveUp = (message: string) => {
+    clearDeaf();
+    activeRef.current = false;
+    wasActive.current = false;
+    setActive(false);
+    setListening(false);
+    setError(message);
+    closeMeter();
+    setAudioSession("auto");
+  };
+
+  /* iOS has no microphone for a moment while the audio session switches after
+     speech, so try again a couple of times before saying so. */
+  function captureFailed() {
+    const delay = CAPTURE_RETRY_MS[captureRun.current++];
+    if (delay === undefined || !activeRef.current) return giveUp(LOST_MIC);
+    clearRestart();
+    retrying.current = true;
+    setListening(true);
+    restart.current = setTimeout(listen, delay);
+  }
+
   const process = useCallback(async (text: string, source: "voice" | "text") => {
+    clearDeaf();
+    asking.current?.abort();
+    const mine = (asking.current = new AbortController());
     busyRef.current = true;
     setThinking(true);
     setInterim("");
     let reply: string | null = null;
     try {
-      reply = await handler.current(text, source);
+      reply = await handler.current(text, source, mine.signal);
     } catch {
       // A handler that threw must not leave hands-free deaf: fall through to listening again.
       reply = null;
-    } finally {
-      busyRef.current = false;
-      setThinking(false);
     }
+    // Stopped, or replaced by a newer question, while it was being answered.
+    if (mine.signal.aborted) return;
+    busyRef.current = false;
+    setThinking(false);
     if (reply && (source === "voice" || activeRef.current)) speak(reply);
     else if (activeRef.current && modeRef.current === "hands-free") listen();
     // speak and listen are hoisted function declarations over refs only.
@@ -178,15 +271,21 @@ export function useVoice(onHeard: HeardHandler) {
     const Ctor = getCtor();
     if (!Ctor || speakingRef.current || busyRef.current || rec.current) return;
     clearRestart();
-    setError(null);
+    clearDeaf();
+    // A failure that keeps happening stays on screen through the retries.
+    if (!errorRun.current) setError(null);
     const r = new Ctor();
     const hold = modeRef.current === "hold";
     r.lang = "en-US";
     r.continuous = hold;
     r.interimResults = true;
+    r.hints = hintsRef.current;
     buffer.current = "";
     r.onresult = (e) => {
+      clearDeaf();
+      setError(null);
       errorRun.current = 0;
+      captureRun.current = 0;
       let text = "";
       let final = true;
       for (let i = 0; i < e.results.length; i++) {
@@ -202,22 +301,38 @@ export function useVoice(onHeard: HeardHandler) {
         setInterim(text);
         r.onend = null;
         rec.current = null;
+        micClosedAt.current = Date.now();
         setListening(false);
         void process(text, "voice");
-      } else setInterim(text);
+      } else {
+        watchForDeaf(r);
+        // Kept in case the phone ends the session without ever calling it final.
+        buffer.current = text;
+        setInterim(text);
+      }
     };
     r.onerror = (e) => {
+      // A recognizer that was already dropped has nothing left to say.
+      if (rec.current !== r) return;
+      clearDeaf();
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        if (!quietRef.current) setError("Microphone is blocked. Allow it in Settings, or type instead.");
+        if (!quietRef.current) setError("Microphone is blocked. Allow it in Settings, then tap the orb.");
         activeRef.current = false;
         setActive(false);
-      } else if (e.error === "audio-capture" || e.error === "language-not-supported") {
-        // Retrying can't fix these: stop and say so instead of looping.
-        setError(e.error === "audio-capture" ? "No microphone found. Type instead." : "Speech recognition isn't available here. Type instead.");
-        activeRef.current = false;
-        setActive(false);
-      } else if (e.error !== "aborted" && e.error !== "no-speech") {
-        setError(e.error);
+      } else if (e.error === "audio-capture") {
+        // The onend that follows must not start a second listener.
+        r.onend = null;
+        rec.current = null;
+        micClosedAt.current = Date.now();
+        captureFailed();
+      } else if (e.error === "language-not-supported") {
+        // Retrying can't fix this: stop and say so instead of looping.
+        giveUp("Speech recognition isn't available here.");
+      } else if (e.error === "no-speech") {
+        // Silence was heard, so the microphone works.
+        captureRun.current = 0;
+      } else if (e.error !== "aborted") {
+        setError(PLAIN_ERROR[e.error] ?? "I couldn't hear that. Try again.");
         if (++errorRun.current >= 3) {
           activeRef.current = false;
           setActive(false);
@@ -226,6 +341,10 @@ export function useVoice(onHeard: HeardHandler) {
     };
     r.onend = () => {
       rec.current = null;
+      clearDeaf();
+      // It listened for a while, so the microphone works: a later drop is a new one, not the same one again.
+      if (Date.now() - micOpenedAt.current > 2000) captureRun.current = 0;
+      micClosedAt.current = Date.now();
       setListening(false);
       const text = buffer.current.trim();
       buffer.current = "";
@@ -239,16 +358,22 @@ export function useVoice(onHeard: HeardHandler) {
       }
     };
     rec.current = r;
+    setAudioSession("auto");
     try {
+      micOpenedAt.current = Date.now();
       r.start();
       setListening(true);
-    } catch (err) {
+      if (!hold) watchForDeaf(r);
+    } catch {
+      // Refused outright, as iOS can while the audio session switches: same retries.
+      r.onend = null;
       rec.current = null;
-      setError(err instanceof Error ? err.message : String(err));
+      captureFailed();
     }
   }
 
   const clearSpeakTimers = () => {
+    clearTimeout(unheardTimer.current);
     speakTimers.current.forEach(clearTimeout);
     speakTimers.current = [];
   };
@@ -261,6 +386,7 @@ export function useVoice(onHeard: HeardHandler) {
     const resume = () => {
       speakingRef.current = false;
       setSpeaking(false);
+      setAudioSession("auto");
       if (activeRef.current && modeRef.current === "hands-free") restart.current = setTimeout(listen, 250);
     };
     if (!synth) return resume();
@@ -269,6 +395,8 @@ export function useVoice(onHeard: HeardHandler) {
     // Chrome can leave the queue paused (tab switch, long reply); a paused queue says nothing.
     if (synth.paused) synth.resume?.();
     // Don't let the mic hear the answer.
+    clearDeaf();
+    setUnheard(false);
     speakingRef.current = true;
     setSpeaking(true);
     const old = rec.current;
@@ -276,8 +404,9 @@ export function useVoice(onHeard: HeardHandler) {
     if (old) {
       old.onend = null;
       old.abort();
-      setListening(false);
+      micClosedAt.current = Date.now();
     }
+    setListening(false);
     // Long replies ("read all the steps") are queued in sentence groups: Chrome
     // cuts a single utterance off after about 15 seconds.
     const parts = chunk(text);
@@ -295,6 +424,10 @@ export function useVoice(onHeard: HeardHandler) {
       u.volume = 1;
       u.lang = voice?.lang ?? "en-US";
       if (voice) u.voice = voice;
+      u.onstart = () => {
+        clearTimeout(unheardTimer.current);
+        if (tok === speakTok.current) setUnheard(false);
+      };
       if (i === parts.length - 1) u.onend = finish;
       u.onerror = finish;
       return u;
@@ -303,11 +436,13 @@ export function useVoice(onHeard: HeardHandler) {
     speakTimers.current.push(setTimeout(finish, 3000 + text.length * 95));
     // iOS keeps the audio session in record mode for a moment after the mic
     // closes, and speech started inside that window comes out silent.
-    const wait = old && isIOS() ? 320 : 40;
+    const wait = isIOS() ? Math.max(40, 320 - (Date.now() - micClosedAt.current)) : 40;
     speakTimers.current.push(
       setTimeout(() => {
         if (tok !== speakTok.current) return;
+        setAudioSession("playback");
         utterances.forEach((u) => synth.speak(u));
+        unheardTimer.current = setTimeout(() => tok === speakTok.current && setUnheard(true), UNHEARD_MS);
       }, wait),
     );
   }
@@ -325,13 +460,29 @@ export function useVoice(onHeard: HeardHandler) {
     unlock();
     quietRef.current = quiet;
     errorRun.current = 0;
+    captureRun.current = 0;
     activeRef.current = true;
     setActive(true);
     void openMeter();
     if (modeRef.current === "hands-free") listen();
   };
 
+  /** From a tap: drop a recognizer that stopped answering and open a new one. */
+  const restartListening = () => {
+    const old = rec.current;
+    rec.current = null;
+    if (old) {
+      old.onend = null;
+      old.abort();
+    }
+    captureRun.current = 0;
+    listen();
+  };
+
   const pause = () => {
+    dropAnswer();
+    clearDeaf();
+    setUnheard(false);
     activeRef.current = false;
     setActive(false);
     clearRestart();
@@ -349,6 +500,7 @@ export function useVoice(onHeard: HeardHandler) {
     speakTok.current++;
     clearSpeakTimers();
     closeMeter();
+    setAudioSession("auto");
   };
 
   /** Press and hold: listens only while held, then answers once. */
@@ -356,12 +508,15 @@ export function useVoice(onHeard: HeardHandler) {
     down: () => {
       unlock();
       quietRef.current = false;
+      captureRun.current = 0;
       holdingRef.current = true;
       setHolding(true);
       wasActive.current = activeRef.current;
       modeRef.current = "hold";
       activeRef.current = true;
       setActive(true);
+      dropAnswer();
+      clearDeaf();
       clearRestart();
       const old = rec.current;
       rec.current = null;
@@ -374,6 +529,7 @@ export function useVoice(onHeard: HeardHandler) {
       window.speechSynthesis?.cancel();
       speakingRef.current = false;
       setSpeaking(false);
+      setAudioSession("auto");
       void openMeter();
       listen();
     },
@@ -386,7 +542,12 @@ export function useVoice(onHeard: HeardHandler) {
       activeRef.current = wasActive.current;
       setActive(wasActive.current);
       if (!wasActive.current) setTimeout(closeMeter, 400);
-      rec.current?.stop();
+      if (retrying.current) {
+        // Nothing is open to stop: drop the retry and carry on as before the hold.
+        clearRestart();
+        setListening(false);
+        if (wasActive.current) listen();
+      } else rec.current?.stop();
     },
   };
 
@@ -396,6 +557,7 @@ export function useVoice(onHeard: HeardHandler) {
     window.speechSynthesis?.cancel();
     speakingRef.current = false;
     setSpeaking(false);
+    setAudioSession("auto");
     if (activeRef.current && modeRef.current === "hands-free") listen();
   };
 
@@ -408,6 +570,9 @@ export function useVoice(onHeard: HeardHandler) {
   useEffect(
     () => () => {
       activeRef.current = false;
+      asking.current?.abort();
+      clearTimeout(deafTimer.current);
+      clearTimeout(unheardTimer.current);
       clearRestart();
       speakTok.current++;
       speakTimers.current.forEach(clearTimeout);
@@ -415,10 +580,11 @@ export function useVoice(onHeard: HeardHandler) {
       rec.current = null;
       window.speechSynthesis?.cancel();
       closeMeter();
+      setAudioSession("auto");
     },
     [closeMeter],
   );
 
   const state: VoiceState = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
-  return { canHear, active, holding, state, interim, error, start, pause, hold, unlock, submit, stopSpeaking, readLevel, speak };
+  return { canHear, active, holding, state, interim, error, deaf, unheard, start, pause, restartListening, hold, unlock, submit, stopSpeaking, readLevel, speak };
 }

@@ -156,12 +156,18 @@ export function parseDuration(input: string): number | null {
   const ones = "one|two|three|four|five|six|seven|eight|nine";
   t = t.replace(new RegExp(`\\b(${tens}) (${ones})\\b`, "g"), (_, a, b) => String(NUMBER_WORDS[a] + NUMBER_WORDS[b]));
   t = t.replace(/\b[a-z]+\b/g, (w) => (w in NUMBER_WORDS ? String(NUMBER_WORDS[w]) : w));
-  t = t.replace(new RegExp(`\\b(?:a|an) (?=${TIME_UNIT}\\b)`, "g"), "1 ");
-  t = t.replace(new RegExp(`\\bhalf an? ${TIME_UNIT}\\b`, "g"), "0.5 $1");
-  t = t.replace(new RegExp(`\\b(?:a|1) half ${TIME_UNIT}\\b`, "g"), "0.5 $1");
-  t = t.replace(new RegExp(`\\ba quarter (?:of an? )?${TIME_UNIT}\\b`, "g"), "0.25 $1");
-  t = t.replace(new RegExp(`(\\d+(?:\\.\\d+)?) ${TIME_UNIT} and a half\\b`, "g"), (_, n, u) => `${Number(n) + 0.5} ${u}`);
+  t = t.replace(new RegExp(`(\\d+) and a quarter ${TIME_UNIT}\\b`, "g"), (_, n, u) => `${Number(n) + 0.25} ${u}`);
+  // Quarters, before "an hour" becomes "1 hour".
+  t = t.replace(new RegExp(`\\b(an?|\\d+) ${TIME_UNIT} and a quarter\\b`, "g"), (_, n, u) => `${(Number(n) || 1) + 0.25} ${u}`);
+  t = t.replace(new RegExp(`\\b(\\d+) quarters (?:of )?an? ${TIME_UNIT}\\b`, "g"), (_, n, u) => `${Number(n) * 0.25} ${u}`);
+  t = t.replace(new RegExp(`\\b(?:an? )?quarter (?:of )?(?:an? )?${TIME_UNIT}\\b`, "g"), "0.25 $1");
+  // First, or "two and a half minutes" loses its two.
   t = t.replace(new RegExp(`(\\d+(?:\\.\\d+)?) and a half ${TIME_UNIT}\\b`, "g"), (_, n, u) => `${Number(n) + 0.5} ${u}`);
+  // Before "an hour" becomes "1 hour", or half an hour reads as a whole one.
+  t = t.replace(new RegExp(`\\bhalf an? ${TIME_UNIT}\\b`, "g"), "0.5 $1");
+  t = t.replace(new RegExp(`\\b(?:a|an) (?=${TIME_UNIT}\\b)`, "g"), "1 ");
+  t = t.replace(new RegExp(`\\b(?:a|1) half ${TIME_UNIT}\\b`, "g"), "0.5 $1");
+  t = t.replace(new RegExp(`(\\d+(?:\\.\\d+)?) ${TIME_UNIT} and a half\\b`, "g"), (_, n, u) => `${Number(n) + 0.5} ${u}`);
   let total = 0;
   let found = false;
   for (const m of t.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?) ?${TIME_UNIT}\\b`, "g"))) {
@@ -201,7 +207,7 @@ export function answerCore(input: string): Answer | null {
   if (/\b(cancel|stop|clear|kill)\b.*\btimer\b|\btimer\b.*\b(off|cancel|stop)\b/.test(s)) {
     return { kind: "cancel-timer", text: "Timer cancelled." };
   }
-  if (/\b(time left|how long left|how much time|timer at)\b/.test(s)) {
+  if (/\b(time left|how long(?: is| have i got)? left|how much time|how much longer|timer at)\b/.test(s)) {
     return { kind: "time-left", text: "" };
   }
 

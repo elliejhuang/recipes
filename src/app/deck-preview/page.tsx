@@ -16,6 +16,8 @@ const actions: DeckActions = {
   done: (id) => later("done", id),
   skip: (id) => later("skip", id),
   swap: (id, key) => later("swap", id, key),
+  restore: (id, date) => later("restore", id, date),
+  putBack: (id, place) => later("putBack", id, place),
   undo: (id) => later("undo", id),
 };
 

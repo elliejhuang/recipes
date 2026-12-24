@@ -10,10 +10,11 @@ async function openWeekList(page: Page) {
   await expect(page.getByRole("checkbox").first()).toBeVisible();
 }
 
+// Round 6 ("just have an empty bullet there"): the add field is found by its name, not the old "Add an item" placeholder.
 test("E1: adding by tapping away doesn't pull focus (and the keyboard) back to the add field", async ({ page }) => {
   const errors = watchErrors(page);
   await openWeekList(page);
-  const add = page.getByPlaceholder("Add an item");
+  const add = page.getByLabel("Add to list");
   await add.fill("2 lemons");
   await page.getByRole("checkbox").first().click();
   await expect(page.getByRole("checkbox", { name: /lemon/i })).toBeVisible();
@@ -25,7 +26,7 @@ test("E1: adding by tapping away doesn't pull focus (and the keyboard) back to t
 
 test("E1: pressing return still keeps the add field ready for the next item", async ({ page }) => {
   await openWeekList(page);
-  const add = page.getByPlaceholder("Add an item");
+  const add = page.getByLabel("Add to list");
   await add.fill("2 lemons");
   await add.press("Enter");
   await expect(page.getByRole("checkbox", { name: /lemon/i })).toBeVisible();

@@ -23,6 +23,10 @@
 .fade {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
+/* The steps list scrolls under its heading too, so it softens at both ends. */
+.edges {
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 24px), transparent);
+}
 @media (prefers-reduced-motion: reduce) {
   .fresh, .pop, .sheet { animation: none !important; }
 }

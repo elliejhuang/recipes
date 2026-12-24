@@ -319,3 +319,24 @@ export function shortenAmount(amount: string): string {
       return whole && whole !== "0" ? `${whole} ${fraction}` : fraction;
     });
 }
+
+/** "basmati rice, 2 kg" → "2 kg basmati rice", the way the grocery list itself writes it. Anything less certain
+ *  ("milk, 2%", "bread, 2nd loaf") is left exactly as typed. */
+export function amountLast(text: string): string {
+  const m = text.match(/^([^,\d]+),\s*((?:[1-9]\d*(?:\.\d+|\/\d+| \d+\/\d+)?|0?\.\d+))(?:\s*([a-z]+)\.?)?(\s*,[^\d]+)?$/i);
+  if (!m || (m[3] && !KNOWN_UNITS.has(m[3].toLowerCase()))) return text;
+  return `${m[2]}${m[3] ? ` ${m[3]}` : ""} ${m[1].trim()}${m[4] ? `, ${m[4].replace(/^\s*,\s*/, "").trim()}` : ""}`;
+}
+
+/** A line typed onto the grocery list. The amount is pulled out when it's clear; every other word stays. */
+export function groceryFromText(text: string): { name: string; quantity: number | null; unit: string | null } {
+  const line = amountLast(text.trim());
+  const p = parseIngredientLine(line);
+  if (p.quantity === null || !p.name) return { name: line, quantity: null, unit: null };
+  const { amount, rest } = splitAmount(line);
+  const cut = parseIngredientLine(`${amount} x`);
+  const clean = rest.replace(/^of\s+/i, "");
+  // The amount she wrote is all that came off the front, so the rest can stay in her words.
+  const whole = clean !== "" && cut.quantity === p.quantity && cut.unit === p.unit;
+  return { name: whole ? clean : [p.name, p.note].filter(Boolean).join(", "), quantity: p.quantity, unit: p.unit };
+}

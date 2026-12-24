@@ -41,7 +41,9 @@ export const EMPTY_DRAFT: EditorDraft = {
 // The Add screen's own labels — "Snack" here, where it names one recipe.
 const MEALS = [
   { key: "breakfast", label: "Breakfast" },
-  { key: "main", label: "Lunch & Dinner" },
+  // Feedback r6: two chips for one shared pool, so they go on and off together.
+  { key: "main", label: "Lunch" },
+  { key: "main", label: "Dinner" },
   { key: "snack", label: "Snack" },
 ] as const;
 
@@ -135,7 +137,7 @@ export function RecipeEditor({
     startTransition(async () => {
       setError(null);
       if (!draft.mealPeriods?.length) {
-        setError("Pick at least one tag — Breakfast, Lunch & Dinner, or Snack.");
+        setError("Pick at least one tag — Breakfast, Lunch, Dinner or Snack.");
         return;
       }
 
@@ -269,7 +271,7 @@ export function RecipeEditor({
             const on = meals.includes(key);
             return (
               <button
-                key={key}
+                key={label}
                 onClick={() =>
                   set("mealPeriods", on ? meals.filter((m) => m !== key) : [...meals, key])
                 }

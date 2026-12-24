@@ -1,0 +1,3 @@
+59575e8e5e4a27706f759d962f7dd0353386b486421059d1b7a3034be419dd31  tests/e2e/feedback-r6c.spec.ts
+b61a65626d19c0d79303737bb83f555a6e3712d01b9bb518603d4bb2229513fe  tests/unit/feedback-r6c.test.ts
+9cc5acd754de54b1cf6e9230882998da17fdc3649defe19fff7a0f9400d470aa  tests/feedback-r6c.sh

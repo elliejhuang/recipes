@@ -60,7 +60,7 @@ export function CookedSheet({
   useFocusTrap(panel);
 
   const rate = (n: number) => {
-    setRating(n);
+    pickStars(n);
     setTimeout(() => panel.current?.querySelector<HTMLElement>(`[role=radio][data-n="${n}"]`)?.focus(), 0);
   };
 
@@ -77,6 +77,17 @@ export function CookedSheet({
     }
   }
 
+  // Stars are saved as they're tapped, one after another, so closing the app before Done doesn't lose them.
+  const stars = useRef({ saved: meal.rating ?? 0, queue: Promise.resolve() });
+  function pickStars(n: number) {
+    setRating(n);
+    const { mealId, note: savedNote } = meal;
+    stars.current.queue = stars.current.queue
+      .then(() => actions.rate(mealId, n > 0 ? n : null, savedNote ?? ""))
+      // Done tries again, and says so if that fails too.
+      .then(() => void (stars.current.saved = n), () => {});
+  }
+
   const saving = useRef(false);
   async function save() {
     // Esc or a backdrop tap while Done is already saving would save twice.
@@ -86,7 +97,8 @@ export function CookedSheet({
     setBusy("save");
     try {
       // A note alone is worth keeping: don't make a rating the price of saving it.
-      if (rating !== (meal.rating ?? 0) || note.trim() !== (meal.note ?? "")) {
+      await stars.current.queue;
+      if (rating !== stars.current.saved || note.trim() !== (meal.note ?? "")) {
         await actions.rate(meal.mealId, rating > 0 ? rating : null, note);
       }
       if (wheel && !meal.inRotation) await actions.saveToWheel(meal.mealId);
@@ -165,7 +177,7 @@ export function CookedSheet({
               aria-checked={rating === n}
               aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
               tabIndex={n === (rating || 1) ? 0 : -1}
-              onClick={() => setRating(rating === n ? 0 : n)}
+              onClick={() => pickStars(rating === n ? 0 : n)}
               onKeyDown={(e) => {
                 const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
                 if (!d) return;

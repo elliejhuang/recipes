@@ -1,40 +1,79 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import { clsx } from "clsx";
+import { mealTags } from "@/lib/meal-periods";
+import type { RecipeWithCover } from "@/lib/queries";
 import { loadRecipeForSheet } from "@/lib/recipe-sheet-actions";
-import { RecipeView } from "./recipe-view";
+import { RecipeImage } from "./recipe-image";
+import { MacroLine } from "./recipe-view";
+import { InlineText, SheetIngredients, SheetSteps, linesOf, type IngredientEdits, type StepEdits } from "./recipe-fields";
+import { DetailTabs, type DetailTab } from "./detail-tabs";
+import { addIngredientLine, chooseOption, removeIngredient, restoreIngredient, setServings, updateIngredientLine, updateRecipeField } from "@/lib/actions";
+import { createFlick } from "@/lib/flick";
+import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { afterTap, choiceSlots } from "@/lib/slots";
+import type { Ingredient } from "@/db/schema";
 import { useFocusTrap } from "./deck/use-focus-trap";
 
 type Loaded = Awaited<ReturnType<typeof loadRecipeForSheet>>;
+type Loaded2 = NonNullable<Loaded>;
+
+/** Feedback r5: the iOS sheet curve takes this long to leave; the timer is only a backstop for `transitionend`. */
+const EXIT_MS = 300;
+const TOAST_MS = 8000;
+
+/** What the sheet can show before the rest arrives. The wheel knows all of it; Plan's log only the first three. */
+type SheetRecipe = Pick<RecipeWithCover, "id" | "title" | "imageUrl"> &
+  Partial<Pick<RecipeWithCover, "coverPhotoUrl" | "mealPeriods" | "photoFocusX" | "photoFocusY" | "photoZoom">>;
 
 /**
  * Feedback r1: a recipe as a tall bottom sheet over the Recipes view (instead of a separate page), tinted like the meal cards.
  * Glides up; swipe the top down, tap the backdrop, press Escape or the close button to dismiss.
  */
-export function RecipeSheet({ id, color, onClose }: { id: number; color: string; onClose(): void }) {
+export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; color: string; onClose(): void }) {
+  const { id } = recipe;
   const [data, setData] = useState<Loaded | "missing" | null>(null);
   const [shown, setShown] = useState(false);
   const [dragY, setDragY] = useState<number | null>(null);
-  const router = useRouter();
+  const [scrolled, setScrolled] = useState(false);
+  const [tab, setTab] = useState<DetailTab>("ingredients");
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; step?: { index: number; text: string } } | null>(null);
+  // Shown at once and saved behind. The loaded recipe keeps its saved count, which a fixed calorie total is split by.
+  const [count, setCount] = useState<number | null>(null);
+  const uid = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const start = useRef<{ y: number; t: number } | null>(null);
+  const start = useRef<{ y: number; flick: ReturnType<typeof createFlick>; from: number } | null>(null);
+  const closing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const finish = () => {
+    clearTimeout(timer.current);
+    onClose();
+  };
   const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    // Anything still being typed saves when it loses focus, and a swipe or a tap outside doesn't always take it.
+    if (panel.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    start.current = null;
     setShown(false);
     setDragY(null);
-    timer.current = setTimeout(onClose, 240);
+    timer.current = setTimeout(finish, EXIT_MS + 100);
   };
 
   useEffect(() => {
     let live = true;
     loadRecipeForSheet(id).then((d) => live && setData(d ?? "missing"), () => live && setData("missing"));
-    const raf = requestAnimationFrame(() => {
-      setShown(true);
-      panel.current?.focus();
+    // Two frames: the off-screen position has to be painted once or there's nothing to slide from.
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        if (closing.current) return;
+        setShown(true);
+        panel.current?.focus({ preventScroll: true });
+      });
     });
     return () => {
       live = false;
@@ -53,44 +92,162 @@ export function RecipeSheet({ id, color, onClose }: { id: number; color: string;
   }, []);
 
   const loaded = data && data !== "missing" ? data : null;
+  const image = recipe.coverPhotoUrl ?? recipe.imageUrl;
+  const full = loaded?.recipe;
+  const tags = mealTags(recipe.mealPeriods ?? full?.mealPeriods ?? []);
+  // The recipe's own name: a planned meal can be called something else ("Leftover chili").
+  const [renamed, setRenamed] = useState<string | null>(null);
+  const title = renamed ?? full?.title ?? recipe.title;
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast((c) => (c === toast ? null : c)), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const patch = (change: (r: Loaded2["recipe"]) => Partial<Loaded2["recipe"]>) =>
+    setData((d) => (d && d !== "missing" ? { ...d, recipe: { ...d.recipe, ...change(d.recipe) } } : d));
+  const rowsNow = (change: (rows: Ingredient[]) => Ingredient[]) => patch((r) => ({ ingredients: change(r.ingredients) }));
+  const failed = (undo?: () => void) => () => {
+    undo?.();
+    setToast({ text: "Couldn’t save that. Try again." });
+  };
+
+  /** One choice replaces the other: shown at once, saved behind the scenes, put back if that fails. */
+  const choose = (option: Ingredient) => {
+    if (!loaded) return;
+    const before = loaded.recipe.ingredients;
+    const slot = choiceSlots(before).find((s) => s.options.some((o) => o.id === option.id));
+    if (!slot) return;
+    const chosen = new Set(afterTap(slot.options, option.id));
+    if (slot.options.every((o) => o.selected === chosen.has(o.id))) return;
+    const ids = new Set(slot.options.map((o) => o.id));
+    const put = (pick: (row: Ingredient) => Ingredient) => rowsNow((rows) => rows.map(pick));
+    put((row) => (ids.has(row.id) ? { ...row, selected: chosen.has(row.id) } : row));
+    const was = new Map(slot.options.map((o) => [o.id, o.selected]));
+    chooseOption(option.id, id).catch(failed(() => put((row) => (was.has(row.id) ? { ...row, selected: was.get(row.id)! } : row))));
+  };
+
+  const inPlace = (rows: Ingredient[]) => [...rows].sort((a, b) => a.position - b.position || a.id - b.id);
+  const edits: IngredientEdits = {
+    choose,
+    change: (row, line) => {
+      const put = (r: Ingredient) => rowsNow((rows) => rows.map((x) => (x.id === row.id ? r : x)));
+      const { raw, quantity, unit, name, note } = parseIngredientLine(line);
+      put({ ...row, raw, quantity, unit, name, note, caloriesOverride: null });
+      updateIngredientLine(row.id, id, line).catch(failed(() => put(row)));
+    },
+    add: (line) => {
+      addIngredientLine(id, line).then((row) => row && rowsNow((rows) => [...rows, row]), failed());
+    },
+    remove: (row) => {
+      rowsNow((rows) => rows.filter((r) => r.id !== row.id));
+      const back = () => rowsNow((rows) => inPlace([...rows, row]));
+      const gone = removeIngredient(row.id, id).then(() => true, () => (failed(back)(), false));
+      setToast({
+        text: `Removed ${row.name ?? row.raw}`,
+        undo: () => {
+          setToast(null);
+          // It comes back as a new row; the old one is gone for good.
+          void gone.then(async (ok) => {
+            if (!ok) return;
+            const r = await restoreIngredient(id, row);
+            rowsNow((rows) => inPlace([...rows, r]));
+          }).catch(failed());
+        },
+      });
+    },
+  };
+
+  const saveSteps = (change: (steps: string[]) => string[]) => {
+    const before = full?.method ?? null;
+    const method = change(linesOf(before)).join("\n");
+    patch(() => ({ method }));
+    // Put back only if nothing has been changed since.
+    updateRecipeField(id, "method", method).catch(failed(() => patch((r) => ({ method: r.method === method ? before : r.method }))));
+  };
+  const stepEdits: StepEdits = {
+    change: (index, text) => saveSteps((s) => s.map((x, i) => (i === index ? text : x))),
+    add: (text) => saveSteps((s) => [...s, text]),
+    remove: (index) => {
+      const text = linesOf(full?.method ?? null)[index];
+      saveSteps((s) => s.filter((_, i) => i !== index));
+      setToast({ text: "Removed a step", step: { index, text } });
+    },
+  };
+  // Feedback r8b: Undo puts back that one step, not the whole method, so what was rewritten since stays.
+  const step = toast?.step;
+  const undoToast = step
+    ? () => {
+        setToast(null);
+        saveSteps((s) => s.toSpliced(step.index, 0, step.text));
+      }
+    : toast?.undo;
+
+  const changeServings = (n: number) => {
+    const next = Math.min(99, Math.max(1, n));
+    const before = count;
+    setCount(next);
+    setServings(id, next).catch(failed(() => setCount(before)));
+  };
 
   return (
-    <div className="fixed inset-0 z-50">
+    // Feedback r5: the tap-to-dismiss lives here because the focus trap makes the backdrop inert, so it never got the tap.
+    <div className="fixed inset-0 z-50" onClick={(e) => !panel.current?.contains(e.target as Node) && close()}>
       <div
         aria-hidden
-        onClick={close}
-        className={clsx("absolute inset-0 bg-black/25 transition-opacity duration-200 ease-out", shown ? "opacity-100" : "opacity-0")}
+        className={clsx(
+          "absolute inset-0 bg-black/25 transition-opacity ease-[cubic-bezier(0.32,0.72,0,1)]",
+          shown ? "opacity-100 duration-[420ms]" : "opacity-0 duration-300",
+          "motion-reduce:duration-150",
+        )}
       />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={loaded?.recipe.title ?? "Recipe"}
+        aria-label={title}
         tabIndex={-1}
+        onTransitionEnd={(e) => {
+          if (closing.current && e.target === e.currentTarget) finish();
+        }}
         className={clsx(
-          "absolute inset-x-0 top-[10dvh] bottom-0 mx-auto flex max-w-md flex-col rounded-t-[28px] text-ink outline-none",
-          dragY === null && "transition-transform duration-[320ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:duration-150",
-          shown ? "translate-y-0" : "translate-y-full motion-reduce:translate-y-0 motion-reduce:opacity-0",
+          "absolute inset-x-0 top-[10dvh] bottom-0 mx-auto flex max-w-md flex-col overflow-hidden rounded-t-[28px] text-ink outline-none",
+          // Feedback r5: iOS sheet curve, 420ms in and 300ms out. Reduced motion only fades.
+          dragY === null && "transition-[transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:duration-150",
+          shown ? "duration-[420ms]" : "duration-300",
+          dragY === null && (shown ? "[transform:translateY(0)]" : "[transform:translateY(100%)] motion-reduce:opacity-0"),
+          dragY === null && "motion-reduce:![transform:none]",
         )}
         style={{ backgroundColor: color, ...(dragY !== null ? { transform: `translateY(${dragY}px)` } : null) }}
       >
-        {/* Handle + close: drag down to dismiss */}
+        {/*
+          Handle and close: drag down to dismiss. Feedback r5: this bar floats over the content so it takes no band
+          of its own. It only gets a ground once content scrolls under it.
+        */}
         <div
-          className="relative flex touch-none items-center justify-between px-4 pt-2.5 pb-1"
+          className="absolute inset-x-0 top-0 z-10 flex h-[60px] touch-none items-start justify-end px-2 pt-3"
+          style={{ backgroundImage: scrolled ? `linear-gradient(${color} calc(100% - 12px), transparent)` : undefined }}
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest("button")) return;
-            start.current = { y: e.clientY, t: performance.now() };
+            if (closing.current || (e.target as HTMLElement).closest("button")) return;
+            // Where the sheet is right now, so catching it mid-opening doesn't jump.
+            const from = new DOMMatrixReadOnly(getComputedStyle(panel.current!).transform).m42;
+            start.current = { y: e.clientY, flick: createFlick(), from };
+            if (from > 0.5) setDragY(from);
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (start.current) setDragY(Math.max(0, e.clientY - start.current.y));
+            const s = start.current;
+            if (!s) return;
+            s.flick.add(e.clientY, performance.now());
+            setDragY(Math.max(0, s.from + e.clientY - s.y));
           }}
           onPointerUp={(e) => {
             const s = start.current;
             start.current = null;
             if (!s) return;
             const dy = e.clientY - s.y;
-            const v = dy / Math.max(1, performance.now() - s.t);
+            const v = s.flick.speed(performance.now());
             if (dy > 110 || (v > 0.6 && dy > 30)) close();
             else setDragY(null);
           }}
@@ -99,29 +256,94 @@ export function RecipeSheet({ id, color, onClose }: { id: number; color: string;
             setDragY(null);
           }}
         >
-          {/* Feedback r1b: Edit and close share one row (Edit left, X right) instead of stacking. */}
-          <button
-            type="button"
-            onClick={() => router.push(`/recipes/${id}?edit=1`)}
-            className="inline-flex min-h-11 items-center rounded-full bg-black/[0.06] px-5 text-sm leading-[18px] font-semibold hover:bg-black/10"
-          >
-            Edit
-          </button>
-          <div aria-hidden className="pointer-events-none absolute top-5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-black/20" />
-          <button type="button" onClick={close} aria-label="Close" className="flex size-11 items-center justify-center rounded-full bg-black/[0.06] hover:bg-black/10">
+          <div aria-hidden className="pointer-events-none absolute top-2 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-black/20" />
+          {/* Feedback r8: no Edit button; everything below is edited where it stands. */}
+          <button type="button" onClick={close} aria-label="Close" className="flex size-11 items-center justify-center rounded-full hover:opacity-60">
             <X size={20} strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-          {loaded ? (
-            <RecipeView sheet recipe={loaded.recipe} uploadsEnabled={loaded.uploadsEnabled} learnedFoods={loaded.learnedFoods} />
-          ) : data === "missing" ? (
-            <p className="py-10 text-center text-[15px] text-secondary">Couldn&apos;t open that recipe.</p>
-          ) : (
-            <p className="py-10 text-center text-[15px] text-secondary" aria-live="polite">
-              Opening…
-            </p>
+        <div
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"
+        >
+          {/*
+            Feedback r6: "image on the left and then the title, tags, and calorie information on the right ... almost like a
+            profile". Photo, name and tags come from the wheel's data, so nothing moves when the rest arrives.
+          */}
+          <header className="flex items-center gap-4 pt-[60px]">
+            {image && (
+              <div data-recipe-photo className="relative isolate size-[104px] shrink-0 overflow-hidden rounded-full bg-placeholder">
+                <RecipeImage
+                  src={image}
+                  sizes="160px"
+                  eager
+                  draggable={false}
+                  crop={{ x: recipe.photoFocusX ?? full?.photoFocusX ?? 50, y: recipe.photoFocusY ?? full?.photoFocusY ?? 50, zoom: recipe.photoZoom ?? full?.photoZoom ?? 1 }}
+                />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <h2 aria-label={title}>
+                <InlineText
+                  label="Recipe name"
+                  value={title}
+                  // A recipe needs a name: emptied, the old one comes back.
+                  onSave={(next) => {
+                    if (!next) return false;
+                    const before = renamed;
+                    setRenamed(next);
+                    updateRecipeField(id, "title", next).catch(failed(() => setRenamed(before)));
+                  }}
+                  className="w-full text-[24px] leading-[30px] font-semibold tracking-[-0.02em] text-ink"
+                />
+              </h2>
+              {tags.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {tags.map((tag) => (
+                    <span key={tag} className="rounded-full bg-white/60 px-2.5 py-1 text-xs leading-4 font-semibold text-ink/75">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="mt-2 min-h-5 text-[13px] leading-5 text-grape tabular-nums">
+                {loaded && <MacroLine recipe={loaded.recipe} rows={loaded.recipe.ingredients} servings={count ?? loaded.recipe.servings} learnedFoods={loaded.learnedFoods} />}
+              </p>
+            </div>
+          </header>
+
+          <DetailTabs label="Recipe details" className="mt-4" tab={tab} onTab={setTab} panelId={`${uid}-panel`} idFor={(t) => `${uid}-${t}`} />
+          <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-${tab}`} aria-busy={data === null} className="pt-2">
+            {loaded ? (
+              <div key={tab} className="transition-opacity duration-200 ease-out starting:opacity-0">
+                {tab === "ingredients" ? (
+                  <SheetIngredients rows={loaded.recipe.ingredients} servings={count ?? loaded.recipe.servings} onServings={changeServings} edits={edits} />
+                ) : (
+                  <SheetSteps method={loaded.recipe.method} edits={stepEdits} />
+                )}
+              </div>
+            ) : data === "missing" ? (
+              <p className="py-10 text-center text-[15px] text-ink/75">Couldn&apos;t open that recipe.</p>
+            ) : null}
+          </div>
+          {/* The few things that don't fit a line of text: photo, crop, meals, calories by hand, more choices, delete. */}
+          {loaded && (
+            <Link href={`/recipes/${id}?edit=1`} className="mt-4 flex min-h-11 w-max items-center rounded-sm text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
+              Photo, meals and more
+            </Link>
+          )}
+        </div>
+        <div role="status" className="pointer-events-none absolute inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] flex justify-center px-5">
+          {toast && (
+            <div className="wheel-fade pointer-events-auto flex min-h-[52px] max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white">
+              <span className={clsx("truncate text-[15px] leading-5", !undoToast && "pr-4")}>{toast.text}</span>
+              {undoToast && (
+                <button type="button" onClick={undoToast} className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white">
+                  Undo
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

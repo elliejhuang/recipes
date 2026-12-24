@@ -26,14 +26,11 @@ export function RecipeView({
   uploadsEnabled,
   startEditing = false,
   learnedFoods,
-  sheet = false,
 }: {
   recipe: FullRecipe;
   uploadsEnabled: boolean;
   startEditing?: boolean;
   learnedFoods: LearnedFoods;
-  /** Feedback r1: shown inside the recipe bottom sheet: lighter chrome (no back bar, smaller photo, calories inline). */
-  sheet?: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(startEditing);
@@ -62,38 +59,7 @@ export function RecipeView({
       await toggleOption(option.id, recipe.id);
     });
 
-  // An imported total is authoritative; an estimated one follows the options
-  // chosen right now, so switching salmon for tofu moves the number at once.
-  const isEstimated = recipe.calories === null || recipe.nutritionSource === "estimated";
-  const live = useMemo(
-    () =>
-      estimateMacros(
-        ingredientsNow
-          .filter((i) => i.selected)
-          .map((ing) => ({
-            ...parseIngredientLine(ing.raw),
-            override:
-              ing.caloriesOverride != null
-                ? ({
-                    calories: ing.caloriesOverride,
-                    proteinG: ing.proteinOverride,
-                    carbsG: ing.carbsOverride,
-                    fatG: ing.fatOverride,
-                    fiberG: ing.fiberOverride,
-                    sugarG: ing.sugarOverride,
-                  } satisfies MacroOverride)
-                : null,
-          })),
-        servings,
-        learnedFoods,
-      ).perServing,
-    [ingredientsNow, servings, learnedFoods],
-  );
-  // A fixed total is per serving of the saved count: re-split it for the new one.
-  const resplit = (v: number | null) => (v == null ? null : (v * recipe.servings) / servings);
-  const calories = isEstimated ? live.calories : resplit(recipe.calories);
-  const proteinG = isEstimated ? live.proteinG : resplit(recipe.proteinG);
-  const fatG = isEstimated ? live.fatG : resplit(recipe.fatG);
+  const { isEstimated, calories, proteinG, fatG } = useMacros(recipe, ingredientsNow, servings, learnedFoods);
 
   const cover = recipe.photos.find((p) => p.isCover) ?? recipe.photos[0];
   const heroUrl = cover?.url ?? recipe.imageUrl;
@@ -149,7 +115,6 @@ export function RecipeView({
 
   return (
     <article>
-      {sheet ? null : (
       <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/72 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 backdrop-blur-xl backdrop-saturate-[1.8] material sm:-mt-8">
         <button
           onClick={() => router.push("/")}
@@ -165,10 +130,9 @@ export function RecipeView({
           Edit
         </button>
       </div>
-      )}
 
       {heroUrl && (
-        <div className={clsx("relative w-full overflow-hidden rounded-3xl bg-placeholder", sheet ? "h-[160px]" : "h-[200px] sm:h-[320px]")}>
+        <div className="relative h-[200px] w-full overflow-hidden rounded-3xl bg-placeholder sm:h-[320px]">
           {/* The wide photo follows the circle's focus point, not its zoom. */}
           <RecipeImage
             src={heroUrl}
@@ -180,13 +144,9 @@ export function RecipeView({
       )}
 
       <header className="flex flex-col gap-1 pt-[22px] pb-1">
-        {sheet ? (
-          <h2 className="text-[28px] leading-9 font-semibold tracking-[-0.02em] text-balance">{recipe.title}</h2>
-        ) : (
-          <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
-            {recipe.title}
-          </h1>
-        )}
+        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
+          {recipe.title}
+        </h1>
         {subtitle && (
           <>
             <p className="hidden text-sm leading-[18px] font-semibold text-secondary sm:block">
@@ -213,14 +173,7 @@ export function RecipeView({
       {/* Phone-only note: this becomes a bottom sheet, pinned under the
           content instead of just trailing off at the end of the scroll —
           the spacer below reserves the room it takes up once it's fixed. */}
-      <div
-        className={clsx(
-          "no-print flex items-end justify-between gap-4",
-          sheet
-            ? "pt-6 pb-6" // Feedback r1: in the sheet the calories/servings row just ends the content, not pinned
-            : "fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100",
-        )}
-      >
+      <div className="no-print fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100">
         <CaloriesLine
           calories={calories}
           proteinG={proteinG}
@@ -229,7 +182,7 @@ export function RecipeView({
         />
         <ServingsStepper value={servings} onChange={changeServings} />
       </div>
-      {!sheet && <div aria-hidden className="h-28 sm:hidden" />}
+      <div aria-hidden className="h-28 sm:hidden" />
 
       {showCalories && (
         <CaloriesSheet
@@ -246,6 +199,56 @@ export function RecipeView({
       )}
     </article>
   );
+}
+
+/** Per-serving numbers for the options chosen right now. */
+function useMacros(recipe: FullRecipe, rows: Ingredient[], servings: number, learnedFoods: LearnedFoods) {
+  // An imported total is authoritative; an estimated one follows the options
+  // chosen right now, so switching salmon for tofu moves the number at once.
+  const isEstimated = recipe.calories === null || recipe.nutritionSource === "estimated";
+  const live = useMemo(
+    () =>
+      estimateMacros(
+        rows
+          .filter((i) => i.selected)
+          .map((ing) => ({
+            ...parseIngredientLine(ing.raw),
+            override:
+              ing.caloriesOverride != null
+                ? ({
+                    calories: ing.caloriesOverride,
+                    proteinG: ing.proteinOverride,
+                    carbsG: ing.carbsOverride,
+                    fatG: ing.fatOverride,
+                    fiberG: ing.fiberOverride,
+                    sugarG: ing.sugarOverride,
+                  } satisfies MacroOverride)
+                : null,
+          })),
+        servings,
+        learnedFoods,
+      ).perServing,
+    [rows, servings, learnedFoods],
+  );
+  // A fixed total is per serving of the saved count: re-split it for the new one.
+  const resplit = (v: number | null) => (v == null ? null : (v * recipe.servings) / servings);
+  return {
+    isEstimated,
+    calories: isEstimated ? live.calories : resplit(recipe.calories),
+    proteinG: isEstimated ? live.proteinG : resplit(recipe.proteinG),
+    fatG: isEstimated ? live.fatG : resplit(recipe.fatG),
+  };
+}
+
+/** "491 kcal · 44 g protein · 1 g fat", per serving, for the choices made right now. */
+export function MacroLine({ recipe, rows, servings, learnedFoods }: { recipe: FullRecipe; rows: Ingredient[]; servings: number; learnedFoods: LearnedFoods }) {
+  const { calories, proteinG, fatG } = useMacros(recipe, rows, servings, learnedFoods);
+  const line = [
+    calories != null && `${Math.round(calories)} kcal`,
+    proteinG != null && `${Math.round(proteinG)} g protein`,
+    fatG != null && `${Math.round(fatG)} g fat`,
+  ].filter(Boolean);
+  return <>{line.join(" \u00b7 ")}</>;
 }
 
 function toDraft(rows: Ingredient[]): DraftSlot[] {

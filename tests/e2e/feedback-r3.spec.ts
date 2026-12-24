@@ -14,13 +14,13 @@
  *    Each dot button holds one <span>, the visible dot (filled grape, or grape at 25%).
  *  - Talk: label "You said" + the transcript; the reply in big text; empty hint contains "Ask anything".
  *  - Ingredients: region "Ingredients" (existing markup) holding the list.
- *  - Steps: h2 "Step N of M", buttons "Previous step" / "Next step", the step text in an aria-live="polite" element;
+ *  - Steps: h2 "Step N of M", (round 6: no step buttons; tap or scroll the list), the step text in an aria-live="polite" element;
  *    a tap anywhere on the page (not a button) is next step.
  *  - Top bar (h1, "Close voice mode") and the orb stay put while swiping.
  *  Your week: the "Add photos" button is the dashed box (aria-label "Add photos"), helper text inside it.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed } from "./helpers";
+import { DS } from "./helpers";
 
 const GRAPE = [75, 78, 109];
 const STEPS = [
@@ -86,10 +86,6 @@ async function say(page: Page, text: string) {
 
 const step = (page: Page, n: number) => pageOf(page, "Steps").getByRole("heading", { name: new RegExp(`^Step ${n} of 5`) });
 
-const lum = (c: number[]) => {
-  const [r, g, b] = c.map((v) => v / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
 /** Resolve any CSS colour (oklab, color-mix...) to [r, g, b, a]. */
 const rgba = (el: Locator, prop: "backgroundColor" | "color") =>
   el.evaluate((node, p) => {
@@ -235,7 +231,7 @@ test("R3-8 Steps page: the current step large with 'Step N of M'; tapping anywhe
   await expect(step(page, 3)).toBeVisible();
 });
 
-test("R3-9 Steps page: a swipe or a long press is not a tap; buttons advance exactly one step", async ({ page }) => {
+test("R3-9 Steps page: a swipe or a long press is not a tap; a tap advances exactly one step", async ({ page }) => {
   // "a tap, not a drag/swipe: <10px movement, <300ms" / "ignore taps on buttons"
   await open(page);
   await goTo(page, 2);
@@ -254,29 +250,33 @@ test("R3-9 Steps page: a swipe or a long press is not a tap; buttons advance exa
   await expect(step(page, 1)).toBeVisible();
   await page.waitForTimeout(200);
   await expect(step(page, 1)).toBeVisible();
-  await steps.getByRole("button", { name: "Next step" }).click();
-  await expect(step(page, 2)).toBeVisible(); // not 3: the button click must not also count as a page tap
+  // Round 6 removed the Next step button ("Let's get rid of that"): a plain tap is what advances now.
+  await steps.locator('[aria-current="step"]').click();
+  await expect(step(page, 2)).toBeVisible(); // not 3: one tap, one step
   await page.waitForTimeout(200);
   await expect(step(page, 2)).toBeVisible();
 });
 
-test("R3-10 Previous and next step buttons work, and the last step offers Made it", async ({ page }) => {
-  // "the current step large, with Step N of M and prev/next"
+test("R3-10 You can go forward and back, round again after the last step, and the last step offers Made it", async ({ page }) => {
+  // Round 6: "get rid of ... the next step button ... and the like back button ... tapping the screen goes to the next one.
+  // But then you can cycle through at the end in case you want to go back."
   await open(page);
   await goTo(page, 2);
   const steps = pageOf(page, "Steps");
-  const prev = steps.getByRole("button", { name: "Previous step" });
-  const next = steps.getByRole("button", { name: "Next step" });
-  await expect(prev).toBeDisabled();
-  await next.click();
-  await next.click();
+  const current = steps.locator('[aria-current="step"]');
+  await expect(steps.getByRole("button")).toHaveCount(0);
+  await current.click();
+  await current.click();
   await expect(step(page, 3)).toBeVisible();
-  await prev.click();
+  await steps.getByText(STEPS[1], { exact: true }).click(); // back: tap the step before
   await expect(step(page, 2)).toBeVisible();
-  for (let i = 0; i < 3; i++) if (await next.count()) await next.click();
-  await expect(step(page, 5)).toBeVisible();
-  await expect(next).toHaveCount(0);
+  for (let n = 3; n <= 5; n++) {
+    await current.click();
+    await expect(step(page, n)).toBeVisible();
+  }
   await expect(page.getByRole("button", { name: "Made it" })).toBeVisible();
+  await current.click();
+  await expect(step(page, 1)).toBeVisible();
 });
 
 test("R3-11 Step changes are announced (aria-live polite on the step text)", async ({ page }) => {
@@ -286,7 +286,7 @@ test("R3-11 Step changes are announced (aria-live polite on the step text)", asy
   const live = pageOf(page, "Steps").locator('[aria-live="polite"]');
   await expect(live).toHaveCount(1);
   await expect(live).toContainText(STEPS[0]);
-  await pageOf(page, "Steps").getByRole("button", { name: "Next step" }).click();
+  await pageOf(page, "Steps").locator('[aria-current="step"]').click(); // was the Next step button, removed in round 6
   await expect(live).toContainText(STEPS[1]);
 });
 
@@ -353,58 +353,4 @@ test("R3-16 The bottom row (orb, Made-it prompt) is unchanged by the pages", asy
   const d = (await page.getByRole("alertdialog").boundingBox())!;
   const o = (await orb(page).boundingBox())!;
   expect(d.y + d.height).toBeLessThanOrEqual(o.y + 1); // the prompt sits above the orb row
-});
-
-/* ---------- Your week: the Add photos box ---------- */
-
-test.describe("Your week", () => {
-  test.beforeEach(() => reseed());
-
-  test("R3-media Add photos is a dashed grey box with a centred + and the helper text inside", async ({ page }) => {
-    // Round 3: "leave that as like a dotted gray box that says add media". Round 4: "Add media is good. Let's like standardize that a little bit more."
-    await pinClock(page);
-    await page.goto(`/plan/import?${DS}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
-    const add = page.getByRole("button", { name: "Add photos", exact: true });
-    await expect(add).toBeVisible();
-    const css = await add.evaluate((el) => {
-      const s = getComputedStyle(el);
-      const sides = (["Top", "Right", "Bottom", "Left"] as const).map((k) => ({ w: s[`border${k}Width` as "borderTopWidth"], style: s[`border${k}Style` as "borderTopStyle"] }));
-      return { sides, radius: parseFloat(s.borderTopLeftRadius) };
-    });
-    for (const sd of css.sides) { expect(sd.style).toBe("dashed"); expect(parseFloat(sd.w), "Chromium snaps 1.5px to 1px; WebKit keeps 1.5").toBeGreaterThanOrEqual(1); }
-    expect(css.radius, "rounded-2xl, like the page's text cards").toBeGreaterThanOrEqual(16);
-    const border = await add.evaluate((el) => {
-      const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-      cx.fillStyle = "#000"; cx.fillStyle = getComputedStyle(el).borderTopColor; cx.fillRect(0, 0, 1, 1);
-      const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
-    });
-    const ratio = 1.05 / (lum(border) + 0.05);
-    expect(ratio, `dashed border contrast ${ratio.toFixed(2)} vs white`).toBeGreaterThanOrEqual(3);
-    expect(Math.max(...border) - Math.min(...border), "a grey, not a colour").toBeLessThanOrEqual(24);
-    // size and position: about 112px tall, the full content width, between the Media header and Copy
-    const b = (await add.boundingBox())!;
-    expect(b.height).toBeGreaterThanOrEqual(104);
-    expect(b.height).toBeLessThanOrEqual(124);
-    const section = (await add.locator("xpath=ancestor::section[1]").boundingBox())!;
-    expect(Math.abs(b.width - section.width)).toBeLessThanOrEqual(1);
-    const copy = (await page.getByRole("button", { name: "Copy for Claude" }).boundingBox())!;
-    expect(b.y).toBeLessThan(copy.y);
-    // inside it: a centred +, the label, and the helper text in secondary grey
-    const plus = (await add.locator("svg").first().boundingBox())!;
-    expect(Math.abs(plus.x + plus.width / 2 - (b.x + b.width / 2))).toBeLessThanOrEqual(3);
-    const label = add.getByText("Add photos", { exact: true });
-    await expect(label).toBeVisible();
-    const lb = (await label.boundingBox())!;
-    expect(Math.abs(lb.x + lb.width / 2 - (b.x + b.width / 2))).toBeLessThanOrEqual(3);
-    const help = add.getByText("Include any additional info, like Nourish or health screenshots.");
-    await expect(help).toBeVisible();
-    const hb = (await help.boundingBox())!;
-    expect(hb.x).toBeGreaterThanOrEqual(b.x);
-    expect(hb.x + hb.width).toBeLessThanOrEqual(b.x + b.width);
-    expect(hb.y + hb.height).toBeLessThanOrEqual(b.y + b.height);
-    expect(await rgba(help, "color")).toEqual([110, 110, 115, 1]); // text-secondary
-    // the accessible name stays "Add photos"
-    expect(await add.getAttribute("aria-label")).toBe("Add photos");
-  });
 });

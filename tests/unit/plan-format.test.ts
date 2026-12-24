@@ -64,7 +64,8 @@ test("B2: a meal outside the week, or a week_of that isn't Monday, is warned abo
   const wed = parseWeek(week({ week_of: "2026-12-23" }, [meal({ date: "2026-12-23" })]));
   assert.ok(wed.ok);
   assert.ok(wed.warnings.some((w) => /Monday/.test(w)), JSON.stringify(wed.warnings));
-  const fine = parseWeek(week());
+  // r7: a reply with no grocery list is warned about, so a clean week has one.
+  const fine = parseWeek(week({ groceries: [{ aisle: "Pantry", item: "rice", amount: "200 g" }] }));
   assert.ok(fine.ok);
   assert.deepEqual(fine.warnings, []);
 });

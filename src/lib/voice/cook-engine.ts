@@ -9,7 +9,7 @@ import type { CookIngredient, DayTotals, GroceryRow } from "@/lib/cook/types";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { MODIFIERS, normalizeUnit } from "@/lib/units";
 import type { PlanMacros } from "@/lib/plan/types";
-import { answerCore, convert, normalize, spokenUnit } from "./intents";
+import { answerCore, convert, normalize, parseDuration, spokenUnit } from "./intents";
 
 export type CookCtx = {
   title: string;
@@ -29,13 +29,19 @@ export type CookCtx = {
   focus: string | null;
   timerLeft: number | null;
   lastReply: string | null;
+  /** Asked "for how long?" and waiting for a length. */
+  pendingTimer?: boolean;
 };
 
 export type Effect =
   | { type: "step"; index: number }
   | { type: "timer"; seconds: number }
+  | { type: "ask-timer"; on: boolean }
+  | { type: "pause-listening" }
   | { type: "cancel-timer" }
   | { type: "set-amount"; id: string; quantity: number; unit: string | null }
+  /** The whole recipe, made bigger or smaller. */
+  | { type: "scale"; factor: number }
   | { type: "swap"; id: string; line: string }
   | { type: "reset"; id: string }
   | { type: "check"; ids: number[]; checked: boolean }
@@ -53,6 +59,43 @@ const done = (reply: string, effects: Effect[] = [], ok = true): Outcome => ({ r
 /** What the rules say when nothing matched; the screen can ask Claude instead. */
 export const UNKNOWN_REPLY = "I can't help with that one yet.";
 
+/** Doubling and halving in thirds leaves crumbs like 0.33333333329; they'd read as a change. */
+const tidy = (n: number) => Math.round(n * 1e6) / 1e6;
+
+function timesLine(line: string, factor: number): string {
+  const p = parseLine(line);
+  return factor === 1 || p.quantity === null ? line : lineFor(nameOfLine(line), tidy(p.quantity * factor), p.unit, line);
+}
+
+/** One ingredient when the whole recipe changes size. Always worked out from the recipe's own words, so coming back is exact. */
+function resize(i: CookIngredient, factor: number): CookIngredient {
+  const written = i.written ?? { line: i.original.line, options: i.options };
+  const size = tidy((i.size ?? 1) * factor);
+  // Without the recipe's own words (an old saved cook) all there is to go on is the current line.
+  const by = i.written ? size : factor;
+  const options = written.options.map((l) => timesLine(l, by));
+  const at = i.options.indexOf(i.base);
+  const base = at >= 0 ? options[at] : timesLine(i.base, factor);
+  const w = parseLine(written.line).quantity;
+  const original = { ...i.original, line: timesLine(written.line, by), quantity: w === null ? null : by === 1 ? w : tidy(w * by) };
+  const next = { ...i, options, base, original, written: i.written, size };
+  // Untouched stays untouched, and a swap she hasn't changed since keeps its own words.
+  if (i.line === i.original.line && i.quantity === i.original.quantity) return { ...next, line: original.line, quantity: original.quantity };
+  if (i.line === i.base) return { ...next, line: base, quantity: parseLine(base).quantity ?? i.quantity };
+  if (i.quantity === null) return next;
+  const quantity = tidy(i.quantity * factor);
+  return { ...next, quantity, line: lineFor(i.name, quantity, i.unit, i.line) };
+}
+
+/** What she had changed, put back onto the recipe as it is now, except where the recipe itself was edited since. */
+export function restoreIngredients(fresh: CookIngredient[], kept: CookIngredient[]): CookIngredient[] {
+  const saved = new Map(kept.map((k) => [k.id, k]));
+  return fresh.map((i) => {
+    const k = saved.get(i.id);
+    return k?.written && k.written.line === i.written?.line && k.size === i.size ? k : i;
+  });
+}
+
 /** Applies one effect to the cook state (the screen and the tests share this). */
 export function applyEffect(ctx: CookCtx, e: Effect): CookCtx {
   const edit = (id: string, fn: (i: CookIngredient) => CookIngredient) => ({
@@ -69,6 +112,13 @@ export function applyEffect(ctx: CookCtx, e: Effect): CookCtx {
         unit: e.unit,
         line: lineFor(i.name, e.quantity, e.unit, i.line),
       }));
+    case "scale": {
+      return {
+        ...ctx,
+        recipeServings: tidy(ctx.recipeServings * e.factor),
+        ingredients: ctx.ingredients.map((i) => resize(i, e.factor)),
+      };
+    }
     case "swap":
       return edit(e.id, (i) => {
         const p = parseLine(e.line);
@@ -90,6 +140,8 @@ export function applyEffect(ctx: CookCtx, e: Effect): CookCtx {
       };
     case "pending-swap":
       return { ...ctx, pendingSwap: e.id };
+    case "ask-timer":
+      return { ...ctx, pendingTimer: e.on };
     case "focus":
       return { ...ctx, focus: e.id };
     case "finish-ask":
@@ -198,6 +250,8 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
 
   /* Confirming the finish. */
   if (ctx.pendingFinish) {
+    // "Ok thanks" is manners, not an answer: the question stays open.
+    if (/^(ok|okay) (thanks|thank you|good|right|cool|great)$/.test(s)) return { reply: "", ok: true, ignore: true, effects: [] };
     // A short "yes" ("yes mark it as made", "yeah sure"), not a sentence that
     // merely starts with one ("okay next step"): every word has to be a yes word.
     if (/^(?:yes|yeah|yep|yup|sure|ok|okay|confirm|do it|finish|im done|im finished|mark it)\b/.test(s) && s.split(" ").every((w) => CONFIRM_WORDS.has(w))) {
@@ -209,6 +263,16 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     ctx = { ...ctx, pendingFinish: false };
     const rest = interpret(input, ctx);
     return { ...rest, effects: [{ type: "finish-cancel" }, ...rest.effects] };
+  }
+
+  /* "Set a timer" was answered with "For how long?": a length, or a bare number of minutes, finishes it. */
+  if (ctx.pendingTimer) {
+    const bare = s.match(/^(?:for |about |like |uh )?(\d+)$/);
+    const seconds = parseDuration(input) ?? (bare ? Number(bare[1]) * 60 : null);
+    const off: Effect = { type: "ask-timer", on: false };
+    if (seconds) return done(answerCore(`set a timer for ${seconds} seconds`)!.text, [{ type: "timer", seconds }, off]);
+    const rest = interpret(input, { ...ctx, pendingTimer: false });
+    return { ...rest, effects: [off, ...rest.effects] };
   }
 
   /* Timers and unit conversions. */
@@ -229,7 +293,16 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     return done(core.text, [], core.kind !== "unknown");
   }
 
-  /* Finish. */
+  if (/^(?:(?:can|could|will) you |please |hey |ok |okay )*(?:(?:set|start|put on|make|i need)(?: me)?(?: a| the| another)? (?:\w+ )?timer|(?:a )?timer)(?: please| for .+)?$/.test(s)) return done("For how long?", [{ type: "ask-timer", on: true }]);
+
+  /* The mic itself. */
+  if (/^(pause|pause listening|stop listening|dont listen|mute|turn off the mic(rophone)?)( please| for now)?$/.test(s)) {
+    return { reply: "", ok: true, effects: [{ type: "pause-listening" }] };
+  }
+
+  /* Finish. "That's it" is something people say all the time, so it only counts on the last step. */
+  const thatsIt = /^(that is it|thats it|thats all)$/.test(s);
+  if (thatsIt && ctx.step < ctx.steps.length - 1) return { reply: "", ok: true, ignore: true, effects: [] };
   if (/^(im |i am |were |we are |ive |i have )?(all )?(done|finished|through)( cooking| eating)?$|^(finish|finish up|end|stop cooking|that is it|thats it|thats all)( cooking)?$|\b(mark (it |this )?(as )?(made|done)|i made it|made it)\b/.test(s)) {
     return done("All done? Say yes to mark it made.", [{ type: "finish-ask" }]);
   }
@@ -289,7 +362,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     return readStep(n === -1 ? steps.length - 1 : n - 1);
   }
   if (/^skip( this| it| that)?( step)?$|^skip ahead$/.test(s)) return nextStep();
-  if (/^(next|next one|continue|go on|keep going|move on|go next)$|\bnext step\b|\b(go|move|skip) (to |on to )?(the )?next\b|\bwhats next\b/.test(s)) {
+  if (/^(next|next one|continue|go on|go ahead|keep going|move on|go next)$|\bwhats after (this|that)\b|\bwhat comes (next|after)\b|\bnext step\b|\b(go|move|skip) (to |on to )?(the )?next\b|\bwhats next\b/.test(s)) {
     return nextStep();
   }
   if (/^(back|go back|previous|previous one|last one|before)$|\b(previous|last|go back|back a|one back)( a)? ?steps?\b|\bgo back\b/.test(s) && !/\bgrocer/.test(s)) {
@@ -307,6 +380,20 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     return readStep(ctx.step + 1);
   }
 
+  /* "I don't have quinoa" is a cook asking for help, not a list to edit: offer the swap, or how to put it back. */
+  const without = s.match(/^(?:oh |so |wait )?i dont have (?:any |enough )?(.+)$/);
+  if (without) {
+    const ing = findIngredient(without[1], ctx.ingredients);
+    if (ing && swapsOf(ing).length) return interpret(`swap ${ing.name}`, ctx);
+    const hit = matchGroceries(without[1].replace(/\b(the|my|some)\b/g, " ").trim(), ctx.groceries);
+    if (hit.length) {
+      const name = groceryBase(hit[0].name).toLowerCase();
+      return done(`Should I put ${name} back on the list? Say put back ${name}.`);
+    }
+  }
+  // "I have to call my mom" isn't having; "I got home late" has no groceries in it, but "I got home with eggs" does.
+  const notHaving = /\bi have to\b/.test(s) || without !== null || (/\bi (?:just |already )?got (?:home|here|back)\b/.test(s) && !matchGroceries(s, ctx.groceries).length);
+
   /* Grocery list. */
   const isMarking = s.match(
     /\b(?:i (?:just |already )?(?:got|bought|grabbed|picked up|have)|got|bought|grabbed|picked up|check off|checked off|cross off|crossed off|tick off|mark off|marked off|uncheck|un check|put back|i didnt get|i dont have)\b ?(.*)/,
@@ -314,7 +401,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   const markWord = s.match(/^mark (.+?)(?: as)? (?:got|bought|done|checked|off|purchased)$/);
   // "i have 3 eggs" / "i have 150 grams of chicken" is what's on the counter, not the store.
   const onCounter = /\b(i have|ive got|i weighed|i measured)\b/.test(s) && /\d/.test(sa) && findIngredient(sa, ctx.ingredients) !== null;
-  if ((isMarking || markWord) && !onCounter && !/\b(left|remaining|still need|what)\b/.test(s)) {
+  if ((isMarking || markWord) && !notHaving && !onCounter && !/\b(left|remaining|still need|what)\b/.test(s)) {
     const un = /\b(uncheck|un check|put back|i didnt get|i dont have)\b/.test(s);
     const rest = (markWord?.[1] ?? isMarking?.[1] ?? "")
       .replace(/\b(off|from|on|the|my|some|already|please|grocery|groceries|shopping|list|at the store|today)\b/g, " ")
@@ -377,6 +464,38 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     const fmt = (key: "left" | "after") => list(use.map((r) => `${Math.round(r[key])} ${r.label}`));
     return done(`You have ${fmt("left")} left today. After this meal, ${fmt("after")}.`);
   }
+
+  /* The whole recipe: "make it four servings", "double the recipe", "how many servings is this". Before single
+     ingredients, or "it" is taken for the last one she asked about. */
+  if (/^(?:so |ok |okay |and )*how many (?:servings|portions|people)(?: (?:is|are|does|do|will|can|did) (?:this|it|that|there|the recipe|i|we)\b.*| (?:in|for) (?:this|it|the recipe))?$/.test(s) && !/\bcoming\b/.test(s)) {
+    return done(`This makes ${count(ctx.recipeServings)}.`);
+  }
+  // The whole sentence has to be the request: "should I", "don't" and "half the recipe is burnt" are not.
+  const lead = "^(?:(?:please|ok|okay|hey|so|and|now|actually|lets|just|ill|no|yes|yeah|can you|could you|would you|will you|i want to|i need to|id like to|i would like to|i want you to|im going to) )*";
+  const tail = "(?: (?:please|instead|now|today|tonight|actually|ok|okay|thanks|thank you|for me|for us))*$";
+  const whole = "(?:it|this|that|enough|everything|(?:the |this )?(?:whole |entire )?(?:recipe|thing|batch|meal|dish))";
+  const n = "(\\d+(?:\\.\\d+)?)";
+  const people = "(?:servings?|portions?|people|person)(?: of (?:it|this|that))?";
+  const toServings =
+    s.match(new RegExp(`${lead}(?:make|cook|scale|change|set|do|adjust)(?: ${whole})?(?: up| down)?(?: to| for| serve| feed)* ${n} ${people}${tail}`)) ??
+    s.match(new RegExp(`${lead}(?:make|scale) ${whole} (?:for|serve|feed) ${n}${tail}`)) ??
+    s.match(new RegExp(`${lead}(?:for )?${n} ${people}${tail}`)) ??
+    s.match(new RegExp(`${lead}(?:set|change|make) (?:the )?(?:servings|portions) (?:to )?${n}${tail}`)) ??
+    s.match(new RegExp(`${lead}(?:(?:i|we) (?:want|need)|id like|(?:im |were )?cooking for) ${n} ${people}${tail}`));
+  const wholeScale =
+    s.match(new RegExp(`${lead}(?:(?:make|do|cook) )?(?:a )?(double|triple|halve|half) (?:of )?(?:everything|(?:the |this )?(?:whole |entire )?(?:recipe|thing|batch|meal|dish)|all of it|it all)${tail}`)) ??
+    s.match(new RegExp(`${lead}cut (?:everything|(?:the |this )?(?:whole |entire )?(?:recipe|batch|meal|dish)|it all|all of it) in (half)${tail}`));
+  if ((toServings || wholeScale) && !findIngredient(s, ctx.ingredients, true)) {
+    const want = toServings ? Number(toServings[1]) : ctx.recipeServings * (wholeScale![1] === "double" ? 2 : wholeScale![1] === "triple" ? 3 : 0.5);
+    if (want < 0.5 || want > 24) return done("I can make this for up to 24 servings. How many do you want?");
+    const factor = want / ctx.recipeServings;
+    if (factor === 1) return done(`It already makes ${count(want)}.`);
+    return done(`Everything is set for ${count(want)} now.`, [{ type: "scale", factor }]);
+  }
+
+  // Any other sentence about a number of servings isn't about one ingredient's amount: Claude answers it.
+  // So does "make it for my 4 roommates".
+  if (/\d (?:servings?|portions?|people|person)\b|\b(?:for|serves?|feeds?) (?:my |the |all |about |us )*\d+(?! ?(?:grams?|g|cups?|oz|ounces?)\b)\b/.test(sa) && !mentionsMacro) return done(UNKNOWN_REPLY, [], false);
 
   /* Swaps. */
   const swapVerb = /\b(swap|swaps|substitute|substitutes|substitution|substitutions|replace|replacement|alternative|alternatives|instead|switch|swapped)\b/.test(s);
@@ -445,11 +564,16 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   const target = findIngredient(s, ctx.ingredients) ?? (/\b(it|that|this)\b/.test(s) ? ctx.ingredients.find((i) => i.id === ctx.focus) ?? null : null);
   const scaleWord = s.match(/\b(double|triple|halve|half|quarter)\b ?(the |my )?/);
   const changeVerb = /\b(make|set|change|use|using|put|add|switch|increase|decrease|bump|go with|do|measure|weigh|weighed|ive got|i have|i got|had|ill do|is|are)\b/.test(s);
-  if (target && scaleWord && !hasNumber && /\b(double|triple|halve|half)\b/.test(s)) {
+  // "Can I double the chicken?", "no, don't double it" and "half the chicken is burnt" change nothing: Claude answers.
+  const onlyAsking =
+    /^(?:(?:so|ok|okay|and|but|wait|hey|oh|um|uh|well|actually|no|yes|yeah) )*(?:should|shall|did|does|do (?:i|we|you)|can (?:i|we)|could (?:i|we)|may i|what|whats|when|why|how|which|who|if|is|are|was|were|will (?:it|that|this)|would (?:it|that|this)|has|have (?:i|we)|maybe|never)\b/.test(s) ||
+    /\b(?:if|should) (?:i|we|you)\b|\b(?:dont|do not|didnt|did not|doesnt|does not|wont|will not|shouldnt|should not|cant|cannot|couldnt|wasnt|isnt|not (?:double|triple|halve|change|use|make|add|going))\b/.test(s) ||
+    /\bhalf (?:of )?(?:the |my )?.*\b(?:is|are|was|were|fell|got|went|burnt|burned|left|gone)\b|\b(?:cut|slice|chop|split|fold)\b.*\bhalf\b|^(?:i|we) (?:just |already )?(?:dropped|spilled|spilt|burnt|burned|lost|ate|wasted)\b/.test(s);
+  if (target && scaleWord && !hasNumber && !onlyAsking && /\b(double|triple|halve|half)\b/.test(s)) {
     const factor = scaleWord[1] === "double" ? 2 : scaleWord[1] === "triple" ? 3 : 0.5;
     if (target.quantity !== null) return amountChange(target, target.quantity * factor, target.unit);
   }
-  if (hasNumber && changeVerb && !/\bhow (much|many)\b/.test(s)) {
+  if (hasNumber && changeVerb && !onlyAsking && !/\bhow (much|many)\b/.test(s)) {
     // "make the chicken 300 grams and the eggs 3": each clause edits its own ingredient.
     const edits: Effect[] = [];
     for (const clause of sa.split(" and ")) {
@@ -467,7 +591,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
       return done(`${macroAfter(ctx, edits)} ${list(said)}.`, [...edits, { type: "focus", id: (edits[edits.length - 1] as { id: string }).id }]);
     }
   }
-  if (target && hasNumber && changeVerb && !/\bhow (much|many)\b/.test(s)) {
+  if (target && hasNumber && changeVerb && !onlyAsking && !/\bhow (much|many)\b/.test(s)) {
     const m = sa.match(new RegExp(`(\\d+(?:\\.\\d+)?)(?: (${unitsRe}|[a-z]+))?`));
     if (m) {
       const q = Number(m[1]);
@@ -530,8 +654,35 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   /* Noise: a stray word or two that matched nothing gets no answer at all. */
   const FILLER = new Set(["um", "uh", "huh", "hmm", "mm", "ok", "okay", "oh", "ah", "so", "the", "a", "and", "yeah", "well", "like", "right", "hey"]);
   if (s.length < 4 || wordCount < 2 || s.split(" ").every((w) => FILLER.has(w))) return { reply: "", ok: true, ignore: true, effects: [] };
+  if (isSmallTalk(s, ctx)) return { reply: "", ok: true, ignore: true, effects: [] };
   return done(UNKNOWN_REPLY, [], false);
 }
+
+/**
+ * Talk that is plainly for someone else in the kitchen. Only these are dropped: a problem said plainly ("it's still
+ * pink", "it caught fire") must never be, so anything unsure goes to Claude.
+ */
+function isSmallTalk(s: string, ctx: CookCtx): boolean {
+  const mine = new Set(ctx.ingredients.flatMap((i) => tokens(i.name)));
+  if (tokens(s).some((w) => mine.has(w)) || /\b(burn\w*|smok\w*|fire|sauce|pan|pot|oven|recipe|step|cook\w*|raw|pink)\b/.test(s)) return false;
+  return (
+    /^(did|have) you (see|seen|hear|heard|know|watch|watched|talk|talked|call|called|text|texted)\b/.test(s) ||
+    /^(how are you( all| guys)?( doing| feeling)?( today)?|hows it going( today)?|how (was|were) your (day|week|weekend|night|morning|afternoon|trip|flight|class|classes|meeting|shift))$/.test(s) ||
+    /^(he|she|they) (said|says|told|went|called|texted)\b/.test(s) ||
+    /^(that|this|it) (was|is) (so |really )?(funny|hilarious)\b/.test(s) ||
+    // The rest of the sentence matters: "I have to leave it for 10 minutes" is about the food.
+    /^i (have|need|had) to ((call|text)\b.*|(leave|go)( now| soon| early| home| to (work|class|school|bed|sleep|the (store|gym|bathroom)))*)$/.test(s) ||
+    /^i (just )?got (home|here|back)( late| early| now| today| tonight| from (work|class|school|the (store|gym)))*$/.test(s)
+  );
+}
+
+/** The last few exchanges, short enough that a long read-out can't crowd out (or fail) the next question. */
+export function recentForClaude(log: { heard: string; reply: string }[]) {
+  const cut = (t: string) => (t.length > 500 ? `${t.slice(0, 497)}...` : t);
+  return log.slice(-3).map(({ heard, reply }) => ({ heard: cut(heard), reply: cut(reply) }));
+}
+
+const count = (n: number) => `${Math.round(n * 10) / 10} serving${n === 1 ? "" : "s"}`;
 
 /** "625 calories, 55 grams of protein, 28 of fat and 6 of fiber per serving." after an effect. */
 function macroAfter(ctx: CookCtx, e: Effect | Effect[]): string {

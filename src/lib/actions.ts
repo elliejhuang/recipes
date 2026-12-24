@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -13,7 +13,9 @@ import {
   listMembers,
   lists,
   photos,
+  planMeals,
   recipes,
+  type Ingredient,
 } from "@/db/schema";
 import { aggregateGroceries } from "./aggregate-groceries";
 import {
@@ -25,7 +27,8 @@ import {
   EMPTY_MACROS,
 } from "./nutrition";
 import { isMealPeriod } from "./meal-periods";
-import { parseIngredientLine } from "./parse-ingredient";
+import { afterTap, choiceSlots } from "@/lib/slots";
+import { groceryFromText, parseIngredientLine } from "./parse-ingredient";
 import {
   normalizeSlots,
   selectedLines,
@@ -255,6 +258,7 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
   let recipeId: number;
 
   if (input.id) {
+    await renamePlanned(input.id, base.title);
     await db.update(recipes).set(base).where(eq(recipes.id, input.id));
     recipeId = input.id;
   } else {
@@ -274,12 +278,23 @@ export async function saveRecipe(input: RecipeInput): Promise<number> {
 }
 
 /** Inline edits from the recipe page, which never round-trip the whole form. */
+/**
+ * Feedback r8b: a planned meal carries its own copy of the name, so a rename has to reach it too, or it looks lost on
+ * Plan. A meal Claude named differently from its recipe ("Leftover chili") keeps its name. Runs before the recipe changes.
+ */
+async function renamePlanned(recipeId: number, next: string) {
+  const [old] = await db.select({ title: recipes.title }).from(recipes).where(eq(recipes.id, recipeId));
+  if (!old || old.title === next) return;
+  await db.update(planMeals).set({ title: next }).where(and(eq(planMeals.recipeId, recipeId), eq(planMeals.title, old.title)));
+}
+
 export async function updateRecipeField(
   id: number,
   field: "method" | "notes" | "title",
   value: string,
 ) {
   const trimmed = value.trim();
+  if (field === "title") await renamePlanned(id, trimmed || "Untitled recipe");
   await db
     .update(recipes)
     .set({
@@ -563,13 +578,14 @@ export async function addGroceryItem(listId: number, text: string) {
     .from(groceryItems)
     .where(eq(groceryItems.listId, listId));
 
-  const parsed = parseIngredientLine(trimmed);
+  // "basmati rice, 2 kg": the amount can come last, the way the list itself writes it.
+  const { name, quantity, unit } = groceryFromText(trimmed);
 
   await db.insert(groceryItems).values({
     listId,
-    name: parsed.name ?? trimmed,
-    quantity: parsed.quantity,
-    unit: parsed.unit,
+    name,
+    quantity,
+    unit,
     detail: null,
     position: next,
     isManual: true,
@@ -767,6 +783,26 @@ export async function toggleOption(ingredientId: number, recipeId: number) {
   revalidatePath(`/recipes/${recipeId}`);
 }
 
+/** Feedback r6: "tap between ingredient choices": this option, and only this one, is its slot's pick. */
+export async function chooseOption(ingredientId: number, recipeId: number) {
+  const rows = await db
+    .select({ id: ingredients.id, slot: ingredients.slot, name: ingredients.name, raw: ingredients.raw, selected: ingredients.selected })
+    .from(ingredients)
+    .where(eq(ingredients.recipeId, recipeId))
+    .orderBy(ingredients.position);
+  const slot = choiceSlots(rows).find((s) => s.options.some((o) => o.id === ingredientId));
+  if (!slot || slot.options.length < 2) return;
+  const chosen = afterTap(slot.options, ingredientId);
+  await db
+    .update(ingredients)
+    .set({ selected: sql`${inArray(ingredients.id, chosen)}` })
+    .where(and(eq(ingredients.recipeId, recipeId), inArray(ingredients.id, slot.options.map((o) => o.id))));
+  await refreshEstimate(recipeId);
+  await rebuildAutoList();
+  revalidatePath("/");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
 /** A new alternative for a slot, straight from the dashed + pill. */
 export async function addOption(recipeId: number, slot: string, line: string) {
   const trimmed = line.trim();
@@ -797,4 +833,73 @@ export async function addOption(recipeId: number, slot: string, line: string) {
     await rebuildAutoList();
   }
   revalidatePath(`/recipes/${recipeId}`);
+}
+
+/* ------------------------------------------- the sheet's inline edits --- */
+
+async function ingredientsChanged(recipeId: number) {
+  await refreshEstimate(recipeId);
+  await rebuildAutoList();
+  revalidatePath("/");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
+const parsedLine = (line: string) => {
+  const { raw, quantity, unit, name, note } = parseIngredientLine(line.trim());
+  return { raw, quantity, unit, name, note };
+};
+
+/** Feedback r8: one line rewritten in place. It keeps its slot, so its choices stay with it. */
+export async function updateIngredientLine(ingredientId: number, recipeId: number, line: string) {
+  if (!line.trim()) return;
+  await db
+    .update(ingredients)
+    // Hand-entered nutrition was for the old amount of the old food.
+    .set({ ...parsedLine(line), caloriesOverride: null, proteinOverride: null, carbsOverride: null, fatOverride: null, fiberOverride: null, sugarOverride: null })
+    .where(and(eq(ingredients.id, ingredientId), eq(ingredients.recipeId, recipeId)));
+  await ingredientsChanged(recipeId);
+}
+
+/** A new last ingredient. Its slot name must be its own, or it would read as a choice for another one. */
+export async function addIngredientLine(recipeId: number, line: string) {
+  if (!line.trim()) return null;
+  const parsed = parsedLine(line);
+  const rows = await db.select({ slot: ingredients.slot, name: ingredients.name, raw: ingredients.raw, position: ingredients.position }).from(ingredients).where(eq(ingredients.recipeId, recipeId));
+  const taken = new Set(rows.map((r) => (r.slot?.trim() || r.name || r.raw).toLowerCase()));
+  const base = parsed.name || parsed.raw;
+  let slot = base;
+  for (let n = 2; taken.has(slot.toLowerCase()); n++) slot = `${base} (${n})`;
+  const [row] = await db
+    .insert(ingredients)
+    .values({ recipeId, position: Math.max(-1, ...rows.map((r) => r.position)) + 1, ...parsed, slot, selected: true })
+    .returning();
+  await ingredientsChanged(recipeId);
+  return row;
+}
+
+export async function removeIngredient(ingredientId: number, recipeId: number) {
+  await db.delete(ingredients).where(and(eq(ingredients.id, ingredientId), eq(ingredients.recipeId, recipeId)));
+  await ingredientsChanged(recipeId);
+}
+
+/** Undo for removeIngredient: the same line, choices and numbers, in its old place. */
+export async function restoreIngredient(recipeId: number, row: Ingredient) {
+  const [back] = await db
+    .insert(ingredients)
+    .values({
+      recipeId,
+      position: row.position,
+      ...parsedLine(row.raw),
+      slot: row.slot,
+      selected: row.selected,
+      caloriesOverride: row.caloriesOverride,
+      proteinOverride: row.proteinOverride,
+      carbsOverride: row.carbsOverride,
+      fatOverride: row.fatOverride,
+      fiberOverride: row.fiberOverride,
+      sugarOverride: row.sugarOverride,
+    })
+    .returning();
+  await ingredientsChanged(recipeId);
+  return back;
 }

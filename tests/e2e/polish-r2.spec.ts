@@ -45,41 +45,26 @@ async function openSheet(page: Page, title: string) {
 
 const LEMON = "Lemon herb roast chicken";
 
-test("P1 recipe sheet: scrolled to the end, the kcal/servings row is fully inside the viewport", async ({ page }) => {
+test("P1 recipe sheet: scrolled to the end, the last row (servings) is fully inside the viewport", async ({ page }) => {
+  // Round 6 moved calories up beside the photo ("title, tags, and then like calorie information on the right").
   await openSheet(page, LEMON);
   await withSafeArea(page);
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("group", { name: "Servings" })).toBeVisible();
+  await expect(sheet.getByText(/\d+ kcal/)).toBeVisible();
   await sheet.evaluate((d) => {
     for (const el of d.querySelectorAll<HTMLElement>("*")) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
   });
   await page.waitForTimeout(300);
   const vh = page.viewportSize()!.height;
-  const last = await sheet.evaluate((d) => {
-    const row = d.querySelector('[aria-label="Servings"]')!.parentElement!;
-    const r = row.getBoundingClientRect();
-    const kcal = d.querySelector('[aria-label="Calories by ingredient"]')!.getBoundingClientRect();
-    return { bottom: Math.max(r.bottom, kcal.bottom), top: Math.min(r.top, kcal.top) };
-  });
-  expect(last.top, "row starts on screen").toBeGreaterThanOrEqual(0);
+  const last = (await sheet.getByRole("group", { name: "Servings" }).boundingBox())!;
+  expect(last.y, "row starts on screen").toBeGreaterThanOrEqual(0);
   // Clear of the home indicator plus 24px of air (the same 1.5rem the nav island keeps from the edge).
-  expect(last.bottom, `row bottom ${last.bottom} vs viewport ${vh}`).toBeLessThanOrEqual(vh - SAFE_BOTTOM - 24);
+  expect(last.y + last.height, `row bottom vs viewport ${vh}`).toBeLessThanOrEqual(vh - SAFE_BOTTOM - 24);
 });
 
-test("P2 ingredient rows: a lone quantity leaves at most 12px before the name", async ({ page }) => {
-  await openSheet(page, LEMON);
-  const sheet = page.getByRole("dialog");
-  const row = sheet.getByRole("button", { name: /^1\s+lemon/ });
-  await expect(row).toBeVisible();
-  const gap = await row.evaluate((btn) => {
-    const [qty, name] = [btn.children[0] as HTMLElement, btn.children[1] as HTMLElement];
-    const range = document.createRange();
-    range.selectNodeContents(qty);
-    const qEnd = range.getBoundingClientRect().right;
-    return name.getBoundingClientRect().left - qEnd;
-  });
-  expect(gap, `gap ${gap}px`).toBeLessThanOrEqual(12);
-});
+// P2 ('a lone quantity leaves at most 12px before the name') retired: round 6 "as much consistency between the two as
+// possible" put sheet amounts in the same fixed column as the Plan cards, so a name no longer follows its own quantity.
 
 test("P3 Orbit: the + tile is fully on-screen or fully off-screen at every resting position", async ({ page }) => {
   await recipes(page);

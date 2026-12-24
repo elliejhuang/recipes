@@ -30,6 +30,18 @@ export function groupSlots<T extends Row>(rows: T[]): { name: string; options: T
   return slots;
 }
 
+/** As groupSlots, but the same food listed twice with no slot of its own ("olive oil" for the pan and the dressing) isn't a choice. */
+export function choiceSlots<T extends Row>(rows: T[]): { name: string; options: T[] }[] {
+  return groupSlots(rows).flatMap((s) => (s.options.length > 1 && s.options.every((o) => !o.slot?.trim()) ? s.options.map((o) => ({ name: s.name, options: [o] })) : [s]));
+}
+
+/** Which options are chosen after a tap. One chosen: the tap replaces it. Several (rice and quinoa both): each turns on or off alone. */
+export function afterTap(options: { id: number; selected: boolean }[], id: number): number[] {
+  const on = options.filter((o) => o.selected).map((o) => o.id);
+  if (on.length < 2) return [id];
+  return options.filter((o) => (o.id === id ? !o.selected : o.selected)).map((o) => o.id);
+}
+
 /** Drop empty options, and slots left with none. */
 export function normalizeSlots(slots: DraftSlot[]): DraftSlot[] {
   return slots

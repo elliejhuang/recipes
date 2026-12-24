@@ -2,7 +2,7 @@
  * The meal deck's database side: importing a week, reading the deck, and the
  * four things a card can do. Server-only; the actions in ./actions.ts wrap it.
  */
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   cooks,
@@ -20,9 +20,10 @@ import {
 import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { withUniqueNames, type DraftSlot } from "@/lib/slots";
 import type { MealPeriod } from "@/lib/meal-periods";
-import type { PlanDish, PlanWeek } from "./format";
+import { type PlanDish, type PlanWeek } from "./format";
 import { dedupeSwaps } from "@/components/deck/format";
-import type { CookedMeal, DeckData, DeckIngredient, DeckMeal, PlanMacros, PlanPeriod, SwapOption } from "./types";
+import { stepsOf } from "@/lib/cook/server";
+import { slotPosition, type CookedMeal, type DeckData, type DeckIngredient, type DeckMeal, type PlanMacros, type PlanPeriod, type SwapOption } from "./types";
 
 export const ROTATION_LIST = "Rotation";
 
@@ -109,6 +110,8 @@ function macroColumns(m: PlanDish["macros"]) {
   };
 }
 
+const groceryName = (g: PlanWeek["groceries"][number]) => (g.amount ? `${g.item}, ${g.amount}` : g.item);
+
 /** Saves a parsed week. Everything goes in one transaction: a half-imported week is worse than none. */
 export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
   const rotation = await rotationRecipeIds();
@@ -123,19 +126,32 @@ export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
         .from(planWeeks)
         .where(isNotNull(planWeeks.groceryListId));
       const oldIds = old.map((o) => o.id).filter((id): id is number => id !== null);
-      if (oldIds.length) await tx.delete(groceryLists).where(inArray(groceryLists.id, oldIds));
+      // Feedback r8: what she typed in herself moves to the new list, unless she has ticked it off. It has no aisle.
+      const own = oldIds.length
+        ? await tx
+            .select({ id: groceryItems.id })
+            .from(groceryItems)
+            .where(and(inArray(groceryItems.listId, oldIds), isNull(groceryItems.detail), eq(groceryItems.checked, false)))
+            .orderBy(asc(groceryItems.position), asc(groceryItems.id))
+        : [];
 
       const [list] = await tx
         .insert(groceryLists)
         .values({ name: `Week of ${week.week_of}`, isAuto: false, position: -1 })
         .returning({ id: groceryLists.id });
       groceryListId = list.id;
+      for (const [i, item] of own.entries()) {
+        await tx.update(groceryItems).set({ listId: list.id, position: week.groceries.length + i }).where(eq(groceryItems.id, item.id));
+      }
+      // Items go with their list, so hers had to move first.
+      if (oldIds.length) await tx.delete(groceryLists).where(inArray(groceryLists.id, oldIds));
       await tx.insert(groceryItems).values(
         week.groceries.map((g, position) => ({
           listId: list.id,
-          name: g.amount ? `${g.item}, ${g.amount}` : g.item,
+          name: groceryName(g),
           position,
-          detail: g.aisle,
+          // Never blank: no aisle is how her own items are told apart.
+          detail: g.aisle.trim() || "Other",
           isManual: true,
         })),
       );
@@ -222,13 +238,23 @@ export async function getCurrentWeek() {
   return week ?? null;
 }
 
+/** The list Claude filled last. A week that came without groceries leaves the one before in use, as the import note says. */
+export async function getWeekListId(): Promise<number | null> {
+  if (process.env.OFFLINE_DB === "1") return null;
+  const [week] = await db.select({ id: planWeeks.groceryListId }).from(planWeeks).where(isNotNull(planWeeks.groceryListId)).orderBy(desc(planWeeks.id)).limit(1);
+  return week?.id ?? null;
+}
+
+/** Feedback r5: what the swap sheet says about a meal from this week that isn't waiting on a day. */
+const WHEN: Record<string, string> = { skipped: "Skipped", swapped: "Swapped out", done: "Made already" };
+
 /** The newest week as the deck sees it, or null if nothing has been imported. */
 export async function getDeckData(): Promise<DeckData | null> {
   const week = await getCurrentWeek();
   if (!week) return null;
 
   const rows = await db
-    .select({ meal: planMeals, imageUrl: recipes.imageUrl })
+    .select({ meal: planMeals, imageUrl: recipes.imageUrl, method: recipes.method })
     .from(planMeals)
     .innerJoin(recipes, eq(planMeals.recipeId, recipes.id))
     .where(eq(planMeals.weekId, week.id))
@@ -236,7 +262,7 @@ export async function getDeckData(): Promise<DeckData | null> {
 
   const byKey = new Map(rows.map((r) => [r.meal.planKey, r.meal]));
   const rotation = await db
-    .select({ id: recipes.id, title: recipes.title, imageUrl: recipes.imageUrl, calories: recipes.calories, proteinG: recipes.proteinG, fatG: recipes.fatG, fiberG: recipes.fiberG, carbsG: recipes.carbsG, cookMinutes: recipes.cookMinutes, mealPeriods: recipes.mealPeriods })
+    .select({ id: recipes.id, title: recipes.title, imageUrl: recipes.imageUrl, calories: recipes.calories, proteinG: recipes.proteinG, fatG: recipes.fatG, fiberG: recipes.fiberG, carbsG: recipes.carbsG, cookMinutes: recipes.cookMinutes, mealPeriods: recipes.mealPeriods, method: recipes.method })
     .from(listMembers)
     .innerJoin(lists, eq(listMembers.listId, lists.id))
     .innerJoin(recipes, eq(listMembers.recipeId, recipes.id))
@@ -244,8 +270,26 @@ export async function getDeckData(): Promise<DeckData | null> {
 
   const rotationIds = new Set(rotation.map((r) => r.id));
   const queued = rows.filter((r) => r.meal.status === "queued");
+  // Feedback r5: skipped meals she can still make. One already swapped into another slot (its copy's key ends
+  // "~week<id>") is back in the plan, so it isn't listed twice.
+  const skipped = rows.filter(
+    (r) => r.meal.status === "skipped" && !rows.some((c) => c.meal.planKey.endsWith(`~week${r.meal.id}`) && c.meal.status !== "swapped"),
+  );
 
-  const recipeIds = [...new Set(queued.map((r) => r.meal.recipeId))];
+  // Feedback r8: the log also lists what she made.
+  const made = rows.filter((r) => r.meal.status === "done");
+
+  // Everything a card or a swap can show, not just the meals waiting.
+  const recipeIds = [...new Set([...rows.map((r) => r.meal.recipeId), ...rotation.map((r) => r.id)])];
+  // Her own uploads live in `photos`, not on the recipe: cover first, else an imported picture.
+  const shots = recipeIds.length
+    ? await db.select({ recipeId: photos.recipeId, url: photos.url }).from(photos).where(inArray(photos.recipeId, recipeIds)).orderBy(desc(photos.isCover), asc(photos.position))
+    : [];
+  const photoOf = new Map<number, string>();
+  for (const s of shots) if (!photoOf.has(s.recipeId)) photoOf.set(s.recipeId, s.url);
+  const stepsBy = new Map<number, string[]>();
+  for (const r of rows) if (!stepsBy.has(r.meal.recipeId)) stepsBy.set(r.meal.recipeId, stepsOf(r.method));
+  for (const r of rotation) if (!stepsBy.has(r.id)) stepsBy.set(r.id, stepsOf(r.method));
   const ingRows = recipeIds.length
     ? await db
         .select({ recipeId: ingredients.recipeId, raw: ingredients.raw, selected: ingredients.selected })
@@ -262,38 +306,47 @@ export async function getDeckData(): Promise<DeckData | null> {
     ingByRecipe.set(r.recipeId, list);
   }
 
-  const meals: DeckMeal[] = queued.map(({ meal, imageUrl }) => {
+  const cookable = (recipeId: number, imageUrl: string | null) => ({
+    imageUrl: photoOf.get(recipeId) ?? imageUrl,
+    ingredients: ingByRecipe.get(recipeId) ?? [],
+    steps: stepsBy.get(recipeId) ?? [],
+  });
+
+  const toDeck = ({ meal, imageUrl }: (typeof rows)[number]): DeckMeal => {
     const period = meal.period as PlanPeriod;
     const swapOptions: SwapOption[] = dedupeSwaps([
       ...rows
         .filter((r) => r.meal.status === "alternate" && r.meal.alternateOf === (meal.alternateOf ?? meal.id))
         .filter((r) => r.meal.id !== meal.id)
-        .map((r): SwapOption => ({ key: `alt:${r.meal.id}`, source: "alternate", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, imageUrl: r.imageUrl })),
+        .map((r): SwapOption => ({ key: `alt:${r.meal.id}`, source: "alternate", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, r.imageUrl) })),
       ...rows
-        .filter((r) => r.meal.period === period && (r.meal.status === "skipped" || r.meal.status === "swapped") && r.meal.recipeId !== meal.recipeId)
-        .map((r): SwapOption => ({ key: `week:${r.meal.id}`, source: "week", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, imageUrl: r.imageUrl })),
+        .filter((r) => r.meal.period === period && ["skipped", "swapped", "done"].includes(r.meal.status) && r.meal.recipeId !== meal.recipeId)
+        .map((r): SwapOption => ({ key: `week:${r.meal.id}`, source: "week", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, r.imageUrl), when: WHEN[r.meal.status] })),
       ...rotation
         .filter((r) => r.mealPeriods.includes(RECIPE_PERIOD[period]) && r.id !== meal.recipeId)
-        .map((r): SwapOption => ({ key: `rot:${r.id}`, source: "rotation", title: r.title, macros: macrosOf(r), minutes: r.cookMinutes, imageUrl: r.imageUrl })),
+        .map((r): SwapOption => ({ key: `rot:${r.id}`, source: "rotation", title: r.title, macros: macrosOf(r), minutes: r.cookMinutes, ...cookable(r.id, r.imageUrl) })),
     ], meal.title);
     return {
       id: meal.id,
       planKey: meal.planKey,
       date: meal.date,
       period,
+      position: meal.position,
       title: meal.title,
       servings: meal.servings,
       minutes: meal.minutes,
       macros: macrosOf(meal),
       leftoverOf: meal.leftoverOfKey ? byKey.get(meal.leftoverOfKey)?.title ?? null : null,
-      imageUrl,
-      status: "queued",
+      ...cookable(meal.recipeId, imageUrl),
+      status: meal.status as DeckMeal["status"],
       recipeId: meal.recipeId,
       inRotation: rotationIds.has(meal.recipeId),
+      rating: meal.rating,
+      note: meal.note,
       swapOptions,
-      ingredients: ingByRecipe.get(meal.recipeId) ?? [],
     };
-  });
+  };
+  const meals = queued.map(toDeck);
 
   // Totals for every day, not just one: which day is "today" is the device's call (see useToday).
   const eatenByDate: Record<string, PlanMacros> = {};
@@ -313,6 +366,8 @@ export async function getDeckData(): Promise<DeckData | null> {
   return {
     weekOf: week.weekOf,
     meals,
+    skipped: skipped.map(toDeck),
+    made: made.map(toDeck),
     today: {
       date: serverToday,
       eatenByDate,
@@ -367,15 +422,28 @@ export async function markSkipped(id: number) {
 /**
  * Puts something else in this card's place. Keys: "alt:<plan meal id>" (one
  * of Claude's alternates), "week:<plan meal id>" (a meal skipped or swapped out
- * earlier this week), "rot:<recipe id>" (a Rotation recipe).
+ * earlier this week), "rot:<recipe id>" (a Rotation recipe), "trade:<plan meal id>"
+ * (feedback r5: another meal still to come; the two exchange days).
+ * Feedback r8: the grocery list stays as it is. By the time she swaps, she has shopped.
  */
-export async function swapMeal(id: number, optionKey: string) {
+export async function swapMeal(id: number, optionKey: string): Promise<void> {
   const meal = await current(id);
   if (meal.status !== "queued") return;
   id = meal.id;
   const [kind, raw] = optionKey.split(":");
   const ref = Number(raw);
   if (!Number.isInteger(ref)) throw new Error(`Unknown swap option "${optionKey}".`);
+
+  if (kind === "trade") {
+    const other = await current(ref);
+    if (other.status !== "queued" || other.id === meal.id) return;
+    if (other.weekId !== meal.weekId || other.period !== meal.period) throw new Error("Those two can't trade places.");
+    await db.transaction(async (tx) => {
+      await tx.update(planMeals).set({ date: other.date, position: other.position }).where(eq(planMeals.id, meal.id));
+      await tx.update(planMeals).set({ date: meal.date, position: meal.position }).where(eq(planMeals.id, other.id));
+    });
+    return;
+  }
 
   await db.transaction(async (tx) => {
     let replacementId: number;
@@ -393,6 +461,7 @@ export async function swapMeal(id: number, optionKey: string) {
         .values({
           ...slot,
           recipeId: source.recipeId,
+          leftoverOfKey: source.leftoverOfKey,
           planKey: `${meal.planKey}~week${ref}`,
           title: source.title,
           servings: source.servings,
@@ -436,8 +505,33 @@ export async function swapMeal(id: number, optionKey: string) {
   });
 }
 
+/** Feedback r5: a skipped meal goes back in the plan on `date` (the device's today or tomorrow). */
+export async function restoreMeal(id: number, date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("That isn't a date.");
+  const meal = await getMeal(id);
+  if (meal.status !== "skipped") return;
+  const onDay = await db
+    .select({ period: planMeals.period, position: planMeals.position })
+    .from(planMeals)
+    .where(and(eq(planMeals.weekId, meal.weekId), eq(planMeals.date, date), eq(planMeals.status, "queued")))
+    .orderBy(asc(planMeals.position), asc(planMeals.id));
+  await db
+    .update(planMeals)
+    .set({ status: "queued", actedAt: null, date, position: slotPosition(onDay, meal.period as PlanPeriod, meal.position) })
+    .where(and(eq(planMeals.id, id), eq(planMeals.status, "skipped")));
+}
+
+/** Undoes restoreMeal: skipped again, in its old place. */
+export async function putBackMeal(id: number, place: { date: string; position: number }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(place.date) || !Number.isInteger(place.position)) throw new Error("That isn't a place in the plan.");
+  await db
+    .update(planMeals)
+    .set({ status: "skipped", actedAt: new Date(), date: place.date, position: place.position })
+    .where(and(eq(planMeals.id, id), eq(planMeals.status, "queued")));
+}
+
 /** Reverses the last done/skip/swap on this card. */
-export async function undoMeal(id: number) {
+export async function undoMeal(id: number): Promise<void> {
   let meal = await getMeal(id);
   // Swapped, then the swapped-in meal was marked: the last thing done on this
   // card is that mark, so undo it and leave the swap. Resetting the original
@@ -446,6 +540,11 @@ export async function undoMeal(id: number) {
   if (tail.id !== meal.id && tail.status !== "queued") {
     meal = tail;
     id = tail.id;
+  }
+  // Swapped twice before the page refreshed: the last thing done is the last swap, not the first.
+  while (meal.status === "swapped" && meal.swappedTo && meal.swappedTo !== tail.id) {
+    meal = await getMeal(meal.swappedTo);
+    id = meal.id;
   }
   await db.transaction(async (tx) => {
     if (meal.status === "done") {

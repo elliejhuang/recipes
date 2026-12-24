@@ -1,0 +1,3 @@
+0a172cf50f7c30f6f422a50d2d8c1a41c45f892a9460a26f292a0e43de355ef7  tests/e2e/feedback-r6d.spec.ts
+15c103bba2f106c28f36ad2259dca63be43ffa693eec4e47f28429b81e5763e3  tests/unit/feedback-r6d.test.ts
+098097d7275df5b54766255dfe9672c357da4780be13188c81438b75f3e19eaf  tests/feedback-r6d.sh

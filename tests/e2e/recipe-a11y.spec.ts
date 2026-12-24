@@ -8,6 +8,8 @@ const FAINT = "rgb(174, 174, 178)";
 test("U10 ingredient option pills are at least 44px tall", async ({ page }) => {
   await page.goto(`/recipes/1?${DS}`);
   const pills = page.locator('section[aria-label="Ingredients"] button[aria-pressed], section[aria-label="Ingredients"] button[aria-label^="Add an option"]');
+  // The page streams in behind the loading outline: measure only once it is shown.
+  await expect(pills.first()).toBeVisible();
   expect(await pills.count()).toBeGreaterThan(0);
   for (const b of await pills.all()) {
     const box = await b.boundingBox();

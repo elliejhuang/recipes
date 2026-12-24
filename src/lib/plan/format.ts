@@ -174,6 +174,8 @@ export function parseWeek(text: string): ParseResult {
       warnings.push(`"${m.title}" has no ingredients.`);
     }
   }
+  // Feedback r7: the list fills itself from the reply, so say when the reply has nothing to fill it with.
+  if (!week.groceries.length) warnings.push("This reply has no grocery list, so your current one stays. Ask Claude to add it.");
   return { ok: true, week, warnings };
 }
 

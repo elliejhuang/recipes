@@ -5,55 +5,99 @@
 import { CLAUDE_PROMPT } from "./prompt";
 import { PERIOD_LABEL, type PlanPeriod } from "./types";
 
-export type MadeMeal = { id: number; date: string; period: PlanPeriod; title: string; minutes: number | null; rating: number | null };
+export type MadeMeal = { id: number; date: string; period: PlanPeriod; title: string; minutes: number | null; rating: number | null; note: string | null; photoUrl: string | null };
 
-export type SectionKind = "last" | "text" | "about" | "media" | "choices";
-export type Section = { id: string; name: string; kind: SectionKind; visible: boolean; choices?: string[] };
+/** What she didn't cook: skipped, or swapped (and for what). */
+export type MissedMeal = { id: number; date: string; period: PlanPeriod; title: string; swappedFor: string | null };
+/** One rating she gave, from any week. */
+export type Rated = { id?: number; title: string; rating: number; date: string; thisWeek: boolean; period?: PlanPeriod; minutes?: number | null; photoUrl?: string | null };
+export type LastWeek = { made: MadeMeal[]; missed: MissedMeal[]; targets: string; ratings?: Rated[] };
+
+const sameDish = (title: string) => title.trim().toLowerCase();
+/** Feedback r7: one rating per recipe, the latest she gave it, newest first. */
+export function latestRatings(all: Rated[]): Rated[] {
+  const seen = new Set<string>();
+  return [...all].sort((a, b) => b.date.localeCompare(a.date)).filter((r) => !seen.has(sameDish(r.title)) && seen.add(sameDish(r.title)));
+}
+/** Ratings of meals she left out of the copy don't count, this week or later. */
+const counted = (all: Rated[], leftOut: number[]) => latestRatings(all.filter((r) => r.id === undefined || !leftOut.includes(r.id)));
+/** "Recipes I don't like" is whatever she rated 1 or 2. */
+export const disliked = (all: Rated[], leftOut: number[] = []) => counted(all, leftOut).filter((r) => r.rating <= 2);
 
 export type CheckinState = {
-  sections: Section[];
-  /** Free-text values by section id (built-in "how" and "leftovers", and custom text sections). Kept even when a section is hidden. */
+  /** Free text by field: "how" and "leftovers". */
   text: Record<string, string>;
-  /** The chosen option of each custom choices section. */
-  choice: Record<string, string>;
+  /** Additional notes. */
+  notes: string;
+  /** Food preferences and foods to avoid. */
+  prefs: string;
+  avoid: string;
   goals: string[];
+  /** One goal in her own words, beside the tiles. */
+  otherGoal: string;
   activity: string;
   weight: string;
+  /** "auto" follows the date; otherwise the season she picked instead. */
+  season: string;
+  seasonOn: boolean;
   cycle: string;
+  cycleOn: boolean;
+  /** Meals she swiped out of the copy, by id, so they stay out. */
+  leftOut: number[];
 };
 
 export const GOALS = ["Lose fat", "Build muscle", "More energy", "Maintain"] as const;
 export const ACTIVITY = ["Light", "Moderate", "Active", "Intense"] as const;
-export const CYCLE = ["Period", "Follicular", "Ovulation", "Luteal", "Not tracking"] as const;
-export const NOT_TRACKING = "not tracking";
+export const SEASONS = ["Winter", "Spring", "Summer", "Autumn"] as const;
+export const CYCLE = ["Period", "Follicular", "Ovulation", "Luteal"] as const;
+export const AUTO = "auto";
 
-export const DEFAULT_SECTIONS: Section[] = [
-  { id: "last", name: "Last week", kind: "last", visible: true },
-  { id: "how", name: "How last week went", kind: "text", visible: true },
-  { id: "leftovers", name: "Leftovers", kind: "text", visible: true },
-  { id: "this", name: "This week", kind: "about", visible: true },
-  { id: "media", name: "Media", kind: "media", visible: true },
-];
-
-export const EMPTY_STATE: CheckinState = { sections: DEFAULT_SECTIONS, text: {}, choice: {}, goals: [], activity: "", weight: "", cycle: NOT_TRACKING };
+export const EMPTY_STATE: CheckinState = {
+  text: {}, notes: "", prefs: "", avoid: "", goals: [], otherGoal: "", activity: "", weight: "",
+  season: AUTO, seasonOn: true, cycle: CYCLE[0].toLowerCase(), cycleOn: false, leftOut: [],
+};
 
 export const STORAGE_KEY = "recipe-box:week-checkin@1";
+export const PHOTO_KEY = "recipe-box:profile-photo@1";
 
-/** Reads what was saved, tolerating missing or odd data; built-in sections that went missing are put back at the end. */
+// Section ids the page used to store; anything else was a section she added herself.
+const BUILT_IN = ["last", "how", "leftovers", "this", "media"];
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/**
+ * Reads what was saved, tolerating missing or odd data. Older saves carried their own section list: it is ignored,
+ * except that what she wrote in a section of her own moves into Additional notes (once: the next save drops the list).
+ */
 export function reviveState(raw: string | null): CheckinState {
   if (!raw) return EMPTY_STATE;
   try {
-    const o = JSON.parse(raw) as Partial<CheckinState>;
-    const sections = Array.isArray(o.sections) ? o.sections.filter((s) => s && typeof s.id === "string" && typeof s.name === "string") : [];
-    for (const d of DEFAULT_SECTIONS) if (!sections.some((s) => s.id === d.id)) sections.push(d);
+    const o = record(JSON.parse(raw));
+    const text = record(o.text);
+    const choice = record(o.choice);
+    const carried = (Array.isArray(o.sections) ? o.sections : []).flatMap((entry) => {
+      const sec = record(entry);
+      const id = str(sec.id);
+      if (!id || BUILT_IN.includes(id)) return [];
+      const value = [str(text[id]).trim(), str(choice[id]).trim()].filter(Boolean).join(", ");
+      return value ? [`${str(sec.name) || "Note"}: ${value}`] : [];
+    });
+    const phase = CYCLE.map((c) => c.toLowerCase()).find((c) => c === str(o.cycle).toLowerCase());
     return {
-      sections,
-      text: { ...o.text },
-      choice: { ...o.choice },
-      goals: Array.isArray(o.goals) ? o.goals.filter((g) => (GOALS as readonly string[]).includes(g)) : [],
-      activity: typeof o.activity === "string" ? o.activity : "",
-      weight: typeof o.weight === "string" ? o.weight : "",
-      cycle: typeof o.cycle === "string" && o.cycle ? o.cycle : NOT_TRACKING,
+      text: { how: str(text.how), leftovers: str(text.leftovers) },
+      notes: [str(o.notes), ...carried].filter(Boolean).join("\n"),
+      prefs: str(o.prefs),
+      avoid: str(o.avoid),
+      goals: Array.isArray(o.goals) ? GOALS.filter((g) => (o.goals as unknown[]).includes(g)) : [],
+      otherGoal: str(o.otherGoal),
+      activity: str(o.activity),
+      weight: str(o.weight),
+      season: (SEASONS as readonly string[]).includes(str(o.season)) ? str(o.season) : AUTO,
+      seasonOn: typeof o.seasonOn === "boolean" ? o.seasonOn : true,
+      cycle: phase ?? EMPTY_STATE.cycle,
+      cycleOn: typeof o.cycleOn === "boolean" ? o.cycleOn : phase !== undefined,
+      leftOut: Array.isArray(o.leftOut) ? o.leftOut.filter((x): x is number => Number.isInteger(x)) : [],
     };
   } catch {
     return EMPTY_STATE;
@@ -66,46 +110,56 @@ export function seasonOf(d: Date): string {
   return m === 11 || m <= 1 ? "Winter" : m <= 4 ? "Spring" : m <= 7 ? "Summer" : "Autumn";
 }
 
-export const cycleLabel = (value: string) => CYCLE.find((c) => c.toLowerCase() === value) ?? "Not tracking";
-export const cycleValue = (label: string) => label.toLowerCase();
+export const cycleLabel = (value: string) => CYCLE.find((c) => c.toLowerCase() === value) ?? CYCLE[0];
 
-/** The one line under "About you" while it is collapsed. */
-export function aboutSummary(s: CheckinState): string {
-  const parts = [s.goals.join(", "), s.weight.trim() ? `${s.weight.trim()} lb` : "", s.activity].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Goals, weight and activity";
-}
+const dayName = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { weekday: "long" });
 
-const dayName = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
+const oneLine = (v: string | undefined) => (v ?? "").trim().replace(/\n+/g, " / ");
 
 export function mealLine(m: MadeMeal) {
-  return `${dayName(m.date)} ${PERIOD_LABEL[m.period].toLowerCase()}: ${m.title}${m.rating ? ` — rated ${m.rating}/5` : ""}`;
+  return `${dayName(m.date)} ${PERIOD_LABEL[m.period].toLowerCase()}: ${m.title}${m.rating ? ` — rated ${m.rating}/5` : ""}${oneLine(m.note ?? "") ? ` — "${oneLine(m.note ?? "")}"` : ""}`;
 }
 
-/** Everything Claude gets: each visible field on its own line, the ratings, then the reply-format instructions. */
-export function buildCopyText(s: CheckinState, meals: MadeMeal[], today: Date, photos: number): string {
+const missedLine = (m: MissedMeal) =>
+  `${dayName(m.date)} ${PERIOD_LABEL[m.period].toLowerCase()}: ${m.title} — ${m.swappedFor ? `swapped for ${m.swappedFor}` : "skipped"}`;
+
+
+/** Everything Claude gets: each filled field on its own line, the ratings, then the reply-format instructions. */
+export function buildCopyText(s: CheckinState, meals: MadeMeal[] | null, today: Date, photos: number, rest: Omit<LastWeek, "made"> = { missed: [], targets: "" }): string {
   const out: string[] = ["My week check-in from Recipe Box", ""];
-  for (const sec of s.sections) {
-    if (!sec.visible) continue;
-    if (sec.kind === "last") {
-      out.push(`${sec.name}:`, ...(meals.length ? meals.map((m) => `- ${mealLine(m)}`) : ["- nothing logged"]), "");
-    } else if (sec.kind === "text") {
-      const v = (s.text[sec.id] ?? "").trim();
-      if (v) out.push(`${sec.name}: ${v.replace(/\n+/g, " / ")}`, "");
-    } else if (sec.kind === "choices") {
-      const v = s.choice[sec.id];
-      if (v) out.push(`${sec.name}: ${v}`, "");
-    } else if (sec.kind === "about") {
-      out.push(`${sec.name}:`);
-      if (s.goals.length) out.push(`Goals: ${s.goals.join(", ")}`);
-      if (s.activity) out.push(`Activity level: ${s.activity}`);
-      if (s.weight.trim()) out.push(`Weight: ${s.weight.trim()} lb`);
-      out.push(`Season: ${seasonOf(today)}`);
-      if (s.cycle !== NOT_TRACKING) out.push(`Cycle phase: ${cycleLabel(s.cycle)}`);
-      out.push("");
-    } else if (sec.kind === "media" && photos > 0) {
-      out.push(`${sec.name}: ${photos} photo${photos === 1 ? "" : "s"} attached in this chat`, "");
-    }
-  }
+  const block = (...lines: (string | false)[]) => {
+    const filled = lines.filter((l): l is string => Boolean(l));
+    if (filled.length) out.push(...filled, "");
+  };
+  const field = (label: string, value: string | undefined) => oneLine(value) !== "" && `${label}: ${oneLine(value)}`;
+
+  const lastWeek = [...(meals ?? []).map(mealLine), ...rest.missed.map(missedLine)];
+  block("Last week:", ...(lastWeek.length ? lastWeek.map((l) => `- ${l}`) : [meals ? "- nothing logged" : "- couldn't be loaded; ask me about it"]));
+  block(field("Last week's daily targets", rest.targets));
+  block(field("How last week went", s.text.how));
+  block(field("Leftovers to use", s.text.leftovers));
+  // A meal of this week's that she swiped out of the copy stays out of the history too.
+  const told = new Set((meals ?? []).map((m) => sameDish(m.title)));
+  const rated = counted(rest.ratings ?? [], s.leftOut).filter((r) => !r.thisWeek || told.has(sameDish(r.title)));
+  const line = (rs: Rated[]) => rs.map((r) => `${r.title.trim()} (${r.rating}/5)`).join(", ");
+  block(
+    field("Recipes I don't like", line(rated.filter((r) => r.rating <= 2))),
+    field("Rated in earlier weeks", line(rated.filter((r) => r.rating > 2 && !r.thisWeek).slice(0, 40))),
+  );
+  const about = [
+    field("Goals", [...s.goals, s.otherGoal.trim()].filter(Boolean).join(", ")),
+    field("Activity level", s.activity),
+    s.weight.trim() !== "" && `Weight: ${s.weight.trim()} lb`,
+    field("Food preferences", s.prefs),
+    field("Foods to avoid", s.avoid),
+  ].filter((l): l is string => Boolean(l));
+  if (about.length) block("About me:", ...about);
+  block(
+    s.seasonOn && `Season: ${s.season === AUTO ? seasonOf(today) : s.season}`,
+    s.cycleOn && `Cycle phase: ${cycleLabel(s.cycle)}`,
+  );
+  block(photos > 0 && `Media: ${photos} photo${photos === 1 ? "" : "s"} attached in this chat`);
+  block(field("Additional notes", s.notes));
   out.push("Plan my next week from this, and reply in exactly the format below.", "", CLAUDE_PROMPT);
   return out.join("\n");
 }

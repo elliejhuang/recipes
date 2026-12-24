@@ -1,17 +1,20 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { clsx } from "clsx";
 import { PERIOD_COLOR, PERIOD_LABEL } from "@/lib/plan/types";
 import type { MadeMeal } from "@/lib/plan/checkin";
 
-const REVEAL = 88; // px of the Remove action revealed at the trailing edge
+const TILE = 88; // px: the Remove tile that waits at the trailing edge
+const REVEAL = TILE + 8; // px the card slides: the tile and an 8px gap
 const START = 10; // px of clear sideways travel before a swipe takes over
 
-function Stars({ rating }: { rating: number }) {
+export function Stars({ rating }: { rating: number }) {
   return (
-    <span role="img" aria-label={`${rating} out of 5 stars`} className="flex shrink-0 gap-1 text-ink">
+    <span role="img" aria-label={`${rating} out of 5 stars`} className="flex shrink-0 gap-0.5 text-ink">
       {[1, 2, 3, 4, 5].map((i) => (
-        <svg key={i} viewBox="0 0 24 24" aria-hidden className={i <= rating ? "size-3.5" : "size-3.5 opacity-25"} fill="currentColor">
+        /* A 2px stroke with round joins softens the points; the wider viewBox keeps the drawn size. */
+        <svg key={i} viewBox="-1 -1 26 26" aria-hidden className={i <= rating ? "size-3.5" : "size-3.5 opacity-25"} fill="currentColor" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round">
           <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" />
         </svg>
       ))}
@@ -21,7 +24,7 @@ function Stars({ rating }: { rating: number }) {
 
 /**
  * One made meal as a compact card in the front page's colours. Swipe it left like an iOS list row:
- * the card slides and a red Remove sits at the trailing edge. Delete or the left arrow opens it from the keyboard.
+ * the card slides and a red Remove tile stays put at the trailing edge. Delete or the left arrow opens it from the keyboard.
  */
 export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void }) {
   const [x, setX] = useState(0);
@@ -73,26 +76,37 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
         setDragging(false);
         setX(open ? -REVEAL : 0);
       }}
-      className="relative overflow-hidden rounded-[24px] text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-      style={{ backgroundColor: color, touchAction: "pan-y" }}
+      className="relative rounded-[24px] text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      // At rest the whole card is its colour; slid, the ground is clear so the gap beside Remove shows the page (it returns once the glide home ends).
+      style={{ touchAction: "pan-y", backgroundColor: x < 0 ? "transparent" : color, transition: x < 0 ? "none" : "background-color 0s linear 260ms" }}
     >
       <button
         type="button"
         onClick={onRemove}
         tabIndex={x < 0 ? 0 : -1}
-        className="absolute inset-y-0 right-0 bg-[#c9302c] text-[15px] font-medium text-white hover:bg-[#b52a26]"
-        style={{ width: REVEAL, visibility: x < 0 ? "visible" : "hidden", transition: dragging ? "none" : "visibility 0s linear 260ms" }}
+        className="absolute inset-y-0 right-0 rounded-[24px] bg-[#c9302c] text-[15px] font-medium text-white hover:bg-[#b52a26] motion-reduce:!transition-none"
+        // Hidden only once the card has slid back over it, so it never peeks round the corners at rest.
+        style={{ width: TILE, visibility: x < 0 ? "visible" : "hidden", transition: dragging || x < 0 ? "none" : "visibility 0s linear 260ms" }}
       >
         Remove
       </button>
       <div
         onClick={() => open && setX(0)}
-        className="relative flex items-center justify-between gap-3 px-5 py-4"
+        className={clsx(
+          "relative flex min-h-[76px] items-center gap-3 rounded-[24px] py-4 pr-5 motion-reduce:!transition-none",
+          meal.photoUrl ? "pl-4" : "pl-5",
+        )}
         style={{ backgroundColor: color, transform: `translate3d(${x}px,0,0)`, transition: dragging ? "none" : "transform 260ms cubic-bezier(0.23,1,0.32,1)" }}
       >
-        <span className="min-w-0">
+        {meal.photoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element -- her own upload, shown at thumbnail size
+          <img src={meal.photoUrl} alt="" draggable={false} className="pointer-events-none size-11 shrink-0 rounded-xl object-cover" />
+        )}
+        <span className="min-w-0 flex-1">
           <span className="block text-[13px] leading-5 text-grape">{meta}</span>
-          <span className="line-clamp-2 block text-[17px] leading-6 font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{meal.title}</span>
+          <span className="line-clamp-2 text-[17px] leading-6 font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{meal.title}</span>
+          {/* Her own note, since it goes to Claude with the rating. */}
+          {meal.note && <span className="line-clamp-2 text-[13px] leading-5 text-grape">“{meal.note}”</span>}
         </span>
         {meal.rating ? <Stars rating={meal.rating} /> : null}
       </div>
