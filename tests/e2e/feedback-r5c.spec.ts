@@ -19,7 +19,7 @@ const file = (name: string) => ({ name, mimeType: "image/png", buffer: PNG });
 async function open(page: Page) {
   await pinClock(page);
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 const add = (page: Page) => page.getByRole("button", { name: "Add photos", exact: true });
 const photo = (page: Page, name: string) => page.locator("[data-media]").getByRole("img", { name, exact: true });

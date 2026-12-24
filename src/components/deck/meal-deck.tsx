@@ -318,7 +318,7 @@ export function MealDeck({
           </p>
           {importHref && (
             <Link href={importHref} className="btn btn-primary mt-6">
-              Import week
+              Plan next week
             </Link>
           )}
         </div>

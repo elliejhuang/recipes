@@ -19,7 +19,7 @@
  *  Voice: Steps page is a list; the current step has aria-current="step".
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, pickFromPill, pillChoices } from "./helpers";
 
 test.beforeEach(() => reseed());
 
@@ -250,7 +250,7 @@ async function week(page: Page, saved?: unknown) {
     [KEY, saved ? JSON.stringify(saved) : ""] as const,
   );
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 async function copied(page: Page) {
   await page.evaluate(() => void ((window as any).__copied = ""));
@@ -315,6 +315,7 @@ test("R5-12 the profile photo is picked on the phone, shown in the header, and k
     return c.toDataURL("image/png").split(",")[1];
   });
   await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: Buffer.from(big, "base64") });
+  await page.getByRole("button", { name: "Save photo" }).click();
   const img = page.locator("[data-profile-photo] img");
   await expect(img).toBeVisible();
   await page.waitForTimeout(1200);
@@ -331,12 +332,12 @@ test("R5-13 'Other factors': season and cycle are dropdowns you can turn on and 
   const sSwitch = page.getByRole("checkbox", { name: "Include season" });
   const cSwitch = page.getByRole("checkbox", { name: "Include cycle phase" });
   await expect(sSwitch).toBeChecked();
-  await expect(season.locator("option:checked")).toHaveText("Winter"); // from the date
+  await expect(season).toHaveText("Winter"); // from the date
   await expect(cSwitch).not.toBeChecked();
   await cSwitch.click();
   await expect(cSwitch).toBeChecked();
-  await expect(cycle.locator("option")).toHaveText(["Period", "Follicular", "Ovulation", "Luteal"]);
-  await cycle.selectOption({ label: "Luteal" });
+  expect(await pillChoices(cycle)).toEqual(["Period", "Follicular", "Ovulation", "Luteal"]);
+  await pickFromPill(cycle, "Luteal");
   let text = await copied(page);
   expect(text).toMatch(/Season: Winter/);
   expect(text).toMatch(/Cycle phase: Luteal/);

@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** The day the sandbox week is seeded around (a Wednesday). Matches tests/sandbox/seed.mts. */
 export const SANDBOX_TODAY = "2026-12-16";
@@ -31,4 +31,18 @@ export const DS = "ds-preview=1";
 /** One value from the sandbox database (psql -At). Sandbox only: env.sh points at 127.0.0.1:54329. */
 export function sandboxQuery(query: string): string {
   return execSync(`bash -c 'source tests/sandbox/env.sh && $PG_BIN/psql "$DATABASE_URL" -At -c "$0"' ${JSON.stringify(query)}`, { encoding: "utf8" }).trim();
+}
+
+/** Opens a pill menu (Season, Cycle phase) and picks one of its choices. */
+export async function pickFromPill(pill: Locator, choice: string) {
+  await pill.click();
+  await pill.page().getByRole("option", { name: choice, exact: true }).click();
+}
+
+/** The choices a pill menu offers; closes it again. */
+export async function pillChoices(pill: Locator) {
+  await pill.click();
+  const all = await pill.page().getByRole("option").allInnerTexts();
+  await pill.press("Escape");
+  return all.map((t) => t.trim());
 }

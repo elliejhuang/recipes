@@ -35,7 +35,7 @@
  *  - Copy text must include the visible field values; custom and built-in sections appear by their header name.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, pickFromPill, pillChoices } from "./helpers";
 
 test.beforeEach(() => reseed());
 
@@ -63,7 +63,7 @@ async function open(page: Page) {
     });
   });
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 
 /** Click "Copy for Claude" and return the single text it copied. */
@@ -105,7 +105,7 @@ async function fillAll(page: Page) {
   await page.getByRole("radio", { name: "Active" }).click();
   await page.getByRole("spinbutton", { name: "Weight" }).fill("138");
   await page.getByRole("checkbox", { name: "Include cycle phase" }).click();
-  await page.getByRole("combobox", { name: "Cycle phase" }).selectOption({ label: "Luteal" });
+  await pickFromPill(page.getByRole("combobox", { name: "Cycle phase" }), "Luteal");
   await settle(page);
 }
 
@@ -198,7 +198,7 @@ test("R2-4 'Profile' is collapsed by default and just says About me; open it sho
   await openRows(page);
   for (const n of [/lose fat/i, /build muscle/i, /more energy/i, /maintain/i]) await expect(goal(page, n)).toBeVisible();
   const radios = page.getByRole("radiogroup", { name: "Activity" }).getByRole("radio");
-  await expect(radios).toHaveText(["Light", "Moderate", "Active", "Intense"]);
+  await expect(radios).toHaveText([/^Light/, /^Moderate/, /^Active/, /^Intense/]);
   const weight = page.getByRole("spinbutton", { name: "Weight" });
   await expect(weight).toBeVisible();
   // "lb" sits inline, on the same row as the number. Round 6 ("make weight look consistent"): it shows once there is one.
@@ -206,7 +206,7 @@ test("R2-4 'Profile' is collapsed by default and just says About me; open it sho
   const lb = page.getByText("lb", { exact: true }).first();
   await expect(lb).toBeVisible();
   expect(Math.abs((await y(lb)) - (await y(weight)))).toBeLessThanOrEqual(24);
-  await expect(page.getByRole("combobox", { name: "Season" }).locator("option:checked")).toHaveText("Winter"); // clock is pinned to 16 Dec
+  await expect(page.getByRole("combobox", { name: "Season" })).toHaveText("Winter"); // clock is pinned to 16 Dec
   await aboutYou(page).click();
   await expect(aboutYou(page)).toHaveAttribute("aria-expanded", "false");
 });
@@ -259,18 +259,18 @@ test("R2-7 Cycle phase sits under Other factors, is switched on or off, and both
   await expect(include).not.toBeChecked();
   await include.click();
   await expect(cycle).toBeVisible(); // visible with About me closed
-  await expect(cycle.locator("option")).toHaveText(["Period", "Follicular", "Ovulation", "Luteal"]);
+  expect(await pillChoices(cycle)).toEqual(["Period", "Follicular", "Ovulation", "Luteal"]);
   const [cy, factors, media] = [await y(cycle), await y(h2(page, "Other factors")), await y(h2(page, "Additional media"))];
   expect(cy).toBeGreaterThan(factors);
   expect(cy).toBeLessThan(media);
   expect(cy - factors, "cycle row sits directly under its header").toBeLessThanOrEqual(110);
-  await cycle.selectOption({ label: "Luteal" });
-  await page.getByRole("combobox", { name: "Season" }).selectOption({ label: "Summer" });
+  await pickFromPill(cycle, "Luteal");
+  await pickFromPill(page.getByRole("combobox", { name: "Season" }), "Summer");
   await settle(page);
   await page.reload();
   await expect(include).toBeChecked();
-  await expect(cycle).toHaveValue(/luteal/i);
-  await expect(page.getByRole("combobox", { name: "Season" })).toHaveValue("Summer");
+  await expect(cycle).toHaveText("Luteal");
+  await expect(page.getByRole("combobox", { name: "Season" })).toHaveText("Summer");
   expect(await copyText(page)).toContain("Season: Summer");
   await include.click();
   await settle(page);
@@ -380,7 +380,7 @@ test("R2-15 Text contrast: every piece of text on the page is at least 4.5:1", a
   await page.getByRole("textbox", { name: "Additional notes" }).fill("Friends over on Friday");
   await page.waitForTimeout(400);
   const targets: [string, Locator][] = [
-    ["h1", page.getByRole("heading", { level: 1, name: "Your week" })],
+    ["h1", page.getByRole("heading", { level: 1, name: "Plan next week" })],
     ["Last week header", h2(page, "Last week")],
     ["Other factors header", h2(page, "Other factors")],
     ["Media header", h2(page, "Additional media")],
@@ -441,6 +441,6 @@ test("R2-16 The paste flow still works: paste a reply with the JSON block, press
   await open(page);
   await page.getByRole("button", { name: "Paste Claude's reply" }).click();
   await page.getByRole("textbox", { name: /Claude's reply/ }).fill(reply);
-  await page.getByRole("button", { name: "Import week" }).click();
+  await page.getByRole("button", { name: "Add to plan" }).click();
   await expect.poll(() => sandboxQuery("select count(*) from plan_meals where title like 'R2 paprika lentil stew%'"), { timeout: 15_000 }).toBe("2");
 });

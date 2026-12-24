@@ -116,7 +116,7 @@ async function endOfPage(page: Page) {
 for (const [name, url, ready] of [
   ["Plan", `/?${DS}`, (p: Page) => expect(p.locator("article").first()).toBeVisible()],
   ["Groceries", `/groceries?list=week&${DS}`, (p: Page) => expect(p.getByRole("navigation", { name: "Primary" })).toBeVisible()],
-  ["Your week", `/plan/import?${DS}`, (p: Page) => expect(p.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible()],
+  ["Your week", `/plan/import?${DS}`, (p: Page) => expect(p.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible()],
 ] as const) {
   test(`P4 ${name}: scrolled to the end, the last content sits above the island`, async ({ page }) => {
     await pinClock(page);

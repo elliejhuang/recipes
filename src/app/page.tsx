@@ -47,7 +47,7 @@ export default async function HomePage({
             Paste the plan from Claude and your meals show up here.
           </p>
           <Link href="/plan/import" className="btn btn-primary mt-6">
-            Import week
+            Plan next week
           </Link>
         </div>
       </div>

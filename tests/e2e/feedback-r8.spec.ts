@@ -168,7 +168,7 @@ test("R8-8 'so that part doesn't get wiped': next week's import replaces Claude'
   await page.goto(`/plan/import?${DS}`);
   await page.getByRole("button", { name: /Paste Claude's reply/ }).click();
   await page.getByRole("textbox", { name: "Claude's reply" }).fill("```json\n" + JSON.stringify(reply) + "\n```");
-  await page.getByRole("button", { name: "Import week" }).click();
+  await page.getByRole("button", { name: "Add to plan" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   await groceries(page);
   await expect(page.getByRole("checkbox", { name: /red lentils/ })).toBeVisible();
@@ -313,18 +313,17 @@ async function week(page: Page, saved?: unknown) {
   await pinClock(page);
   await page.addInitScript((v) => { if (v && !localStorage.getItem("recipe-box:week-checkin@1")) localStorage.setItem("recipe-box:week-checkin@1", v); }, saved ? JSON.stringify(saved) : "");
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
   await page.getByRole("button", { name: "About me", exact: true }).click();
   await page.waitForTimeout(450);
 }
 const ALL = { goals: ["Lose fat", "Build muscle", "More energy", "Maintain"], otherGoal: "Half marathon", activity: "Active", weight: "138", prefs: "Lemony salads", avoid: "Cilantro" };
 
-test("R8-15 goals: the first one, then how many more; never cut off, nothing to scroll", async ({ page }) => {
+test("R8-15 goals: as many as fit on one line, then how many more; never cut off, nothing to scroll", async ({ page }) => {
   await week(page, ALL);
   const goals = page.getByRole("button", { name: /^Goals/ });
-  await expect(goals.locator("[data-goal-tag]")).toHaveCount(1);
-  await expect(goals.locator("[data-goal-tag]")).toHaveText("Lose fat");
-  await expect(goals).toContainText("+4 more");
+  await expect(goals.locator("[data-goal-tag]")).toHaveText(["Lose fat", "Build muscle"]);
+  await expect(goals).toContainText("+3 more");
   expect(await goals.evaluate((e) => [...e.querySelectorAll("*")].some((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).overflowX !== "visible"))).toBe(false);
 });
 
@@ -332,13 +331,13 @@ test("R8-16 About me is roomy like the reference: label above value, 72px a fiel
   await week(page, ALL);
   const about = page.locator("[data-about]");
   const a = await box(about);
-  const names = ["Goals", "Activity", "Weight", "Food I like", "Food I avoid", "Recipes I don’t like"];
+  const names = ["Goals", "Activity", "Weight", "Food I like", "Food I avoid", "Recipes I’ve made"];
   const labels = await Promise.all(names.map((n) => box(about.getByText(n, { exact: true }).first())));
   for (let i = 1; i < labels.length; i++) expect(labels[i].y - labels[i - 1].y, `${names[i - 1]} to ${names[i]}`).toBeGreaterThanOrEqual(72);
   for (const l of labels) expect(l.x - a.x).toBeGreaterThanOrEqual(20);
   const weight = await box(page.getByRole("spinbutton", { name: "Weight" }));
   expect(weight.y, "the value is under its label").toBeGreaterThanOrEqual(labels[2].y + labels[2].height - 1);
-  expect(Math.abs((await box(page.getByRole("button", { name: /^Goals/ }).locator("[data-goal-tag]"))).x - labels[0].x), "and starts at the same edge").toBeLessThanOrEqual(1);
+  expect(Math.abs((await box(page.getByRole("button", { name: /^Goals/ }).locator("[data-goal-tag]").first())).x - labels[0].x), "and starts at the same edge").toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: /^Goals/ }).click();
   await page.waitForTimeout(400);
   const tiles = await Promise.all((await page.getByRole("group", { name: "Goals" }).getByRole("button").all()).map(box));
@@ -361,9 +360,9 @@ test("R8-17 closed points down, open points up", async ({ page }) => {
 test("R8-18 'more like a recipe card': recipes she doesn't like are cards in the meal's colour, in dark text", async ({ page }) => {
   sql("update plan_meals set status = 'done', rating = 1 where plan_key = 'mon-lunch'");
   await week(page);
-  await page.getByRole("button", { name: /^Recipes I don.t like/ }).click();
+  await page.getByRole("button", { name: /^Recipes I.ve made/ }).click();
   await page.waitForTimeout(400);
-  const card = page.locator("[data-disliked] li").first();
+  const card = page.locator("[data-history] li").first();
   await expect(card).toContainText("Chicken, farro and cucumber salad");
   await expect(card).toContainText("Lunch");
   await expect(card.getByRole("img", { name: "1 out of 5 stars" })).toBeVisible();

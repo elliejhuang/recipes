@@ -229,7 +229,7 @@ const copy = async (page: Page) => {
 const weekPage = async (page: Page) => {
   await pinClock(page);
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 };
 test.describe("Copy for Claude", () => {
   test.beforeEach(() => reseed());

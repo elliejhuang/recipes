@@ -11,13 +11,17 @@ export type CookedActions = {
   /** rating null = not rated; a note can be saved on its own. */
   rate(mealId: number, rating: number | null, note: string): Promise<void>;
   saveToWheel(mealId: number): Promise<void>;
-  /** Uploads a photo to the recipe and returns its URL. Defaults to POST /api/photos. */
-  uploadPhoto?(recipeId: number, file: File): Promise<string>;
+  /** Uploads a photo to the recipe and returns its URL. `replace` makes it the one shown. Defaults to POST /api/photos. */
+  uploadPhoto?(recipeId: number, file: File, replace: boolean): Promise<string>;
 };
 
-async function uploadToRecipe(recipeId: number, file: File): Promise<string> {
+export async function uploadToRecipe(recipeId: number, file: File, replace: boolean): Promise<string> {
   const form = new FormData();
   form.set("recipeId", String(recipeId));
+  if (replace) {
+    form.set("cover", "1");
+    form.set("resetCrop", "1"); // the old photo's circle means nothing on a new one
+  }
   form.append("files", await shrinkPhoto(file));
   const res = await fetch("/api/photos", { method: "POST", body: form });
   const json = (await res.json().catch(() => null)) as { photos?: { url: string }[]; error?: string } | null;
@@ -69,7 +73,7 @@ export function CookedSheet({
     setError(null);
     setBusy("photo");
     try {
-      setPhoto(await (actions.uploadPhoto ?? uploadToRecipe)(meal.recipeId, f));
+      setPhoto(await (actions.uploadPhoto ?? uploadToRecipe)(meal.recipeId, f, photo !== null));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t add that photo.");
     } finally {

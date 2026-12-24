@@ -205,7 +205,7 @@ test("R6-10 in-card Swap and Skip are visible buttons on every card colour", asy
 
 test("R6-11 Import week has no icon", async ({ page }) => {
   await plan(page);
-  const link = page.getByRole("link", { name: "Import week" });
+  const link = page.getByRole("link", { name: "Plan next week" });
   await expect(link).toBeVisible();
   await expect(link.locator("svg")).toHaveCount(0);
 });
