@@ -5,15 +5,15 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-24
-**Live version:** `main` at 909cd9c (PR #13), deployed on Vercel
+**Live version:** `main` at aad4116 (PR #21), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #14, #15, #16, #17, #18 and #20. Nothing in it is live until Ellie merges it.
+Feedback rounds 9 and 10 are live (PR #21). Copy for Claude now copies the added photos too, in a pull request of its own. Whether the Claude iPhone app pastes words and photos together is not documented and not yet tried on a phone; if it doesn't, the fallback is the Claude connector (PR #11), which would need the photos and notes saved on the server first.
 
 ## Next
 
-1. Merge that pull request, then reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
+1. Reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -42,6 +42,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Product**
 - Claude writes the week and the app is where you act on it. It is a planner, not a calorie tracker: no daily totals, no rings, just numbers.
+- Copy for Claude puts the words first, then each photo as its own clipboard item, so the app pasted into needn't pick one. Browsers that can't do that get the words alone. "Copy only the words" shows after a copy with photos.
 - Plan next week is one editable page with a single Copy for Claude. Low ratings fill "Recipes I don't like" and go to Claude.
 - Lunch and dinner are separate labels over one shared set of recipes.
 

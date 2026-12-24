@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Droplet, Flower2, Leaf, Moon, Snowflake, Sprout, Sun, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { dayTotals, parseWeek } from "@/lib/plan/format";
+import { copyMessage } from "@/lib/copy-message";
 import { importWeekAction, rateMeal, saveToWheel } from "@/lib/plan/actions";
 import { lastWeekAction } from "@/lib/plan/checkin-actions";
 import {
@@ -83,6 +84,8 @@ export function WeekCheckin() {
   const [photos, setPhotos] = useState<Attachment[]>([]);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  /** After a copy with photos added: whether they went along. Null before that, and once the photos change. */
+  const [photosWent, setPhotosWent] = useState<boolean | null>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [serverErrors, setServerErrors] = useState<string[]>([]);
@@ -149,11 +152,14 @@ export function WeekCheckin() {
     );
   }
 
-  async function copy() {
+  async function copy(withPhotos = true) {
     const text = buildCopyText(latest.current, meals && kept, new Date(), photos.length, { ...rest, ratings: ratingsOf(history) });
     try {
-      await navigator.clipboard.writeText(text);
+      const went = await copyMessage(text, withPhotos ? photos.map((p) => p.url) : []);
+      setPhotosWent(photos.length > 0 ? went : null);
     } catch {
+      // Safari allows one try per tap, so if the photos were the trouble, words only is the way through.
+      setPhotosWent(photos.length > 0 ? true : null);
       setCopyFailed(true);
       return;
     }
@@ -271,7 +277,13 @@ export function WeekCheckin() {
       </Section>
 
       <Section id="sec-media" title="Additional media">
-        <Attachments photos={photos} onChange={setPhotos} />
+        <Attachments
+          photos={photos}
+          onChange={(next) => {
+            setPhotosWent(null);
+            setPhotos(next);
+          }}
+        />
       </Section>
 
       <div className="mt-7">
@@ -283,14 +295,29 @@ export function WeekCheckin() {
         aria-label="Copy for Claude"
         // Copying before last week is in would leave it out without a word.
         disabled={waiting}
-        onClick={copy}
+        onClick={() => copy()}
         className="mt-8 h-14 w-full rounded-btn bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-lemon"
       >
         <span aria-hidden>{copied ? "Copied" : "Copy for Claude"}</span>
       </button>
       <p className="mt-2 text-center text-[13px] leading-5 text-secondary" aria-live="polite">
-        {waiting ? "Loading last week" : copyFailed ? "Couldn't copy. Tap to try again." : copied ? "Copied. Paste it into Claude." : "Includes the format Claude should reply in."}
+        {waiting
+          ? "Loading last week"
+          : copyFailed
+            ? "Couldn't copy. Tap to try again."
+            : photosWent === true
+              ? `Copied with ${count(photos.length, photos.length === 1 ? "photo" : "photos")}. Paste it into Claude.`
+              : photosWent === false
+                ? "Copied the words. Add the photos in Claude yourself."
+                : copied
+                  ? "Copied. Paste it into Claude."
+                  : "Includes the format Claude should reply in."}
       </p>
+      {photosWent && (
+        <button type="button" onClick={() => copy(false)} className="mx-auto flex h-11 items-center rounded-btn-sm px-4 text-[15px] text-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-ink">
+          Copy only the words
+        </button>
+      )}
 
       <button
         type="button"
