@@ -99,11 +99,11 @@ export function PhotoSheet({ source, onPickAnother, onSave, onClose }: { source:
         aria-modal="true"
         aria-label="Edit photo"
         tabIndex={-1}
-        className="sheet-up absolute inset-x-0 bottom-0 mx-auto max-h-full max-w-md overflow-y-auto rounded-t-[28px] bg-white px-6 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.12)] outline-none"
+        className="sheet-up absolute inset-x-0 bottom-0 mx-auto max-h-full max-w-md overflow-y-auto rounded-t-[28px] bg-white px-5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.12)] outline-none"
       >
         <div className="flex min-h-11 items-center justify-between">
           <h2 className="text-[20px] leading-7 font-medium text-ink">Edit photo</h2>
-          <button type="button" onClick={onClose} aria-label="Close without saving" className="icon-btn -mr-2">
+          <button type="button" onClick={onClose} aria-label="Close without saving" className="icon-btn">
             <X size={20} strokeWidth={1.75} />
           </button>
         </div>

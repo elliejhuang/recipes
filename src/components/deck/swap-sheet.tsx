@@ -131,7 +131,7 @@ export function SwapSheet({
           </div>
         </div>
 
-        <div className="overflow-y-auto overscroll-contain px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="overflow-y-auto overscroll-contain px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {offered.length === 0 ? (
             <div className="rounded-[20px] bg-card px-5 py-8 text-center">
               <p className="text-[15px] font-medium text-ink">No swaps for this one</p>
@@ -147,7 +147,7 @@ export function SwapSheet({
                   <button
                     type="button"
                     onClick={() => close(() => onPick(o))}
-                    className="flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left"
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left"
                   >
                     {o.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element

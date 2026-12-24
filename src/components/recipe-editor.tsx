@@ -169,16 +169,14 @@ export function RecipeEditor({
     });
 
   return (
-    <div className={clsx(mode === "new" && "pt-5 sm:pt-0")}>
+    <div>
       {/* Phone-only note: redundant on the New screen, where Close has no
           other reason to exist and Save was already a full-width button of
           its own below — dropped there instead of leaving an empty gap. Kept
           on phone for Edit too, now that Save there is this hugging button
           rather than the bottom one. */}
       <div
-        className={clsx(
-          "-mt-1 mb-3.5 flex items-center justify-between",
-        )}
+        className={clsx("mb-4 flex items-center justify-between", mode === "edit" && "-mt-1")}
       >
         <button
           onClick={close}
@@ -248,13 +246,13 @@ export function RecipeEditor({
           aria-label="Recipe name"
           placeholder="Recipe name"
           autoFocus={mode === "new"}
-          className="w-full bg-transparent text-[32px] leading-[38px] font-bold tracking-[-0.022em] caret-faint outline-none placeholder:text-faint"
+          className="w-full bg-transparent text-[28px] leading-9 font-medium tracking-[-0.02em] caret-faint outline-none placeholder:text-faint"
         />
       </div>
 
-      <div className="-mx-5 mb-5 px-5">
+      <div className="mb-6">
         <span className="eyebrow mb-2 block leading-4">Meal</span>
-        <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Meals">
+        <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label="Meals">
           {MEALS.map(({ key, label }) => {
             const meals = draft.mealPeriods ?? [];
             const on = meals.includes(key);
@@ -269,7 +267,7 @@ export function RecipeEditor({
                 // inputs), rather than .chip's own full pill — back to the
                 // pill shape at sm+, where .chip is also how the desktop
                 // header's Scan photo/Paste text/Paste link read.
-                className={clsx("chip", on && "chip-on")}
+                className={clsx("chip !px-3.5", on && "chip-on")}
               >
                 {label}
               </button>
@@ -283,7 +281,7 @@ export function RecipeEditor({
         onChange={(slots) => set("slots", slots)}
       />
 
-      <div className="flex flex-col gap-[18px] pt-3.5 pb-10">
+      <div className="flex flex-col gap-6 pt-6">
         {kcal != null && (
           <span className="self-end text-sm leading-[18px] font-medium text-muted">
             ≈ {Math.round(kcal)} kcal

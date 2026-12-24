@@ -48,6 +48,12 @@
 @layer base {
   :root {
     color-scheme: light;
+    /* The room under every page's last item. Pages with the tab bar need enough to clear it:
+       it stands 92px above the home bar, so this leaves 36px between them. */
+    --page-bottom: calc(2rem + env(safe-area-inset-bottom));
+  }
+  body:has([data-tab-bar]) {
+    --page-bottom: calc(8rem + env(safe-area-inset-bottom));
   }
 
   html {
