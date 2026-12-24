@@ -166,42 +166,7 @@ test("R6-9 the swap sheet never repeats a dish, and never hides one because its 
   expect(new Set(titles.map((t) => t.trim().toLowerCase())).size).toBe(titles.length);
 });
 
-test("R6-10 in-card Swap and Skip are visible buttons on every card colour", async ({ page }) => {
-  await plan(page);
-  const cards = page.locator("article");
-  const seen = new Set<string>();
-  for (let i = 0; i < (await cards.count()) && seen.size < 3; i++) {
-    const card = cards.nth(i);
-    const label = (await card.getAttribute("aria-label"))!.split(":")[0];
-    if (seen.has(label)) continue;
-    seen.add(label);
-    const toggle = card.locator("[data-meal-toggle]");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await page.waitForTimeout(400);
-    for (const name of ["Swap", "Skip"]) {
-      const m = await card.getByRole("button", { name, exact: true }).evaluate((el) => {
-        const nums = (c: string) => c.match(/[\d.]+/g)!.map(Number);
-        const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-        const paint = (c: string) => { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); };
-        const read = () => [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-        let p = el.parentElement!;
-        while (/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(p).backgroundColor)) p = p.parentElement!;
-        paint(getComputedStyle(p).backgroundColor);
-        const under = read();
-        paint(getComputedStyle(el).backgroundColor);
-        const fill = read();
-        const lum = (v: number[]) => { const [r, g, b] = v.map((n) => { const x = n / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-        const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-        const text = nums(getComputedStyle(el).color).slice(0, 3);
-        return { fill: ratio(fill, under), text: ratio(text, fill), h: el.getBoundingClientRect().height };
-      });
-      expect(m.fill, `${label} ${name}: the button stands out from the card`).toBeGreaterThanOrEqual(1.2);
-      expect(m.text, `${label} ${name}: label contrast`).toBeGreaterThanOrEqual(7);
-      expect(m.h).toBeGreaterThanOrEqual(44);
-    }
-  }
-  expect(seen.size).toBeGreaterThanOrEqual(2);
-});
+// R6-10 (in-card Swap and Skip look like buttons) went in round 9 with the buttons themselves: see feedback-r9-cards.
 
 test("R6-11 Import week has no icon", async ({ page }) => {
   await plan(page);

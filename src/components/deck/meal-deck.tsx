@@ -355,7 +355,6 @@ export function MealDeck({
             )}
             <MealCard
               meal={m}
-              next={i === 0}
               open={openId === m.id}
               reduced={reduced}
               cookHref={cookHref(m.id)}

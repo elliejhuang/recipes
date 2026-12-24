@@ -16,21 +16,26 @@ const FADE = 40; // px of the fade at the bottom of the preview
  * Feedback r5: the swipe copies Apple's Reminders (reference she approved): the actions grow in beside the card, the
  * outer one first, and stay after you let go until one is tapped; a full swipe does the outer one. Her change: they
  * are as tall as the card, with the card's own corners, instead of small pills.
+ * Feedback r9: skipping was too easy and Swap was hard to reach. Swap is now the outer one, so a full swipe opens the
+ * swap sheet (nothing is lost if you didn't mean it) and Skip always takes a tap. Past the two actions the card drags
+ * at half speed, so a full swipe has to be meant.
  */
 const TILE = 88; // px, one action at rest
 const GAP = 8; // px between the card and the actions
 const REST = { left: 2 * (TILE + GAP), right: TILE + GAP };
-const fullLeft = (w: number) => w * 0.68; // past here a release skips
+const fullLeft = (w: number) => w * 0.66; // past here a release opens Swap
+const DRAG_PAST_REST = 0.5; // how much of the finger's travel the card follows once both left actions are out
 const fullRight = (w: number) => w * 0.6; // past here a release is Made it
 const DRAG_START = 10; // px of clear horizontal travel before a swipe is captured
 const SNAP = "260ms cubic-bezier(0.23,1,0.32,1)";
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** Where the card sits for a finger that has pulled it `to` px: one to one, then heavier past the left actions. */
+const resist = (to: number) => (to < -REST.left ? -REST.left + (to + REST.left) * DRAG_PAST_REST : to);
 
 export type SwipeSide = "left" | "right";
 
 type Props = {
   meal: DeckMeal;
-  next: boolean;
   open: boolean;
   reduced: boolean;
   cookHref: string;
@@ -42,8 +47,6 @@ type Props = {
   onSkip(): void;
   onSwap(): void;
 };
-
-const act = "h-11 rounded-full text-[15px] leading-5 font-medium focus-visible:outline-ink";
 
 /** Height animates 0 → auto via grid rows. Closed content is inert (out of tab order and the a11y tree) and invisible once the fold ends. */
 function Collapse({ open, reduced, children }: { open: boolean; reduced: boolean; children: React.ReactNode }) {
@@ -156,19 +159,19 @@ function tiles(x: number, w: number, armed: boolean): { key: ActionKey; size: nu
   const d = Math.abs(x);
   const room = Math.max(0, d - GAP);
   if (x > 0) return [{ key: "done", size: Math.min(room, w), offset: 0, opacity: clamp(room / TILE, 0, 1) }];
-  if (armed) return [{ key: "skip", size: Math.min(room, w), offset: 0, opacity: 1 }, { key: "swap", size: 0, offset: Math.min(room, w), opacity: 0 }];
+  if (armed) return [{ key: "swap", size: Math.min(room, w), offset: 0, opacity: 1 }, { key: "skip", size: 0, offset: Math.min(room, w), opacity: 0 }];
   // The outer one grows first, then the inner one between it and the card; further out, the outer stretches and the inner fades.
   const over = Math.max(0, d - REST.left);
-  const skip = Math.min(room, TILE) + over;
-  const swap = clamp(room - skip - GAP, 0, TILE);
+  const outer = Math.min(room, TILE) + over;
+  const inner = clamp(room - outer - GAP, 0, TILE);
   return [
-    { key: "skip", size: skip, offset: 0, opacity: clamp(skip / TILE, 0, 1) },
-    { key: "swap", size: swap, offset: skip + GAP, opacity: clamp(swap / TILE, 0, 1) * (1 - clamp(over / (fullLeft(w) - REST.left), 0, 1)) },
+    { key: "swap", size: outer, offset: 0, opacity: clamp(outer / TILE, 0, 1) },
+    { key: "skip", size: inner, offset: outer + GAP, opacity: clamp(inner / TILE, 0, 1) * (1 - clamp(over / (fullLeft(w) - REST.left), 0, 1)) },
   ];
 }
 
-/** One meal as a solid coloured card. Tap to open it; swipe left for Swap and Skip, right for Made it. */
-export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped, onToggle, onDone, onSkip, onSwap }: Props) {
+/** One meal as a solid coloured card. Tap to open it; swipe left for Skip and Swap, right for Made it. */
+export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onToggle, onDone, onSkip, onSwap }: Props) {
   const [drag, setDrag] = useState<number | null>(null); // the card's offset while a finger is on it
   const [exit, setExit] = useState<"done" | "skip" | null>(null);
   const [folding, setFolding] = useState<number | null>(null); // the height it folds from once it has left
@@ -210,15 +213,14 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
   };
 
   const down = (e: React.PointerEvent) => {
-    // An open card has its own buttons, and full-height actions beside it would be huge: no swipe there.
     moved.current = false;
-    if (exit || open || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (exit || (e.pointerType === "mouse" && e.button !== 0)) return;
     g.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, base: rest, on: false, last: { x: e.clientX, t: e.timeStamp }, v: 0 };
   };
   const at = (s: { sx: number; base: number }, clientX: number) => {
     const to = s.base + clientX - s.sx;
     // From a side that is already open, a swipe back stops at home rather than opening the other side.
-    return s.base < 0 ? Math.min(0, to) : s.base > 0 ? Math.max(0, to) : to;
+    return resist(s.base < 0 ? Math.min(0, to) : s.base > 0 ? Math.max(0, to) : to);
   };
   const move = (e: React.PointerEvent) => {
     const s = g.current;
@@ -247,7 +249,10 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
     g.current = null;
     if (!s || s.id !== e.pointerId || !s.on) return;
     const to = at(s, e.clientX);
-    if (to <= -fullLeft(w)) return fling("skip");
+    if (to <= -fullLeft(w)) {
+      setDrag(null);
+      return run.swap();
+    }
     if (to >= fullRight(w)) return fling("done");
     // Half an action out, or a flick that way, opens it; a flick back closes it.
     const flick = Math.abs(s.v) > 0.4 && e.timeStamp - s.last.t < 60 ? Math.sign(s.v) : 0;
@@ -267,7 +272,6 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
   // Feedback r1: macros are plain numbers on one line, no rings.
   const macroLine = [`${macros[0].value} kcal`, `${macros[1].value} protein`, `${macros[2].value} fat`, `${macros[3].value} fiber`].join(" · ");
   const meta = [PERIOD_LABEL[meal.period], meal.minutes ? `${meal.minutes} min` : null].filter(Boolean).join(" · ");
-  const showActions = next || open;
   const rows = useMemo(() => meal.ingredients.map((i) => splitIngredient(i.amount, i.name)), [meal.ingredients]);
   const tab = open ? tabWanted : "ingredients";
   const tap = () => {
@@ -313,7 +317,9 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
               else run[t.key]();
             }}
             className={clsx(
-              "absolute inset-y-0 overflow-hidden rounded-[24px] text-[15px] font-medium whitespace-nowrap focus-visible:outline-ink",
+              "absolute inset-y-0 flex justify-center overflow-hidden rounded-[24px] text-[15px] font-medium whitespace-nowrap focus-visible:outline-ink",
+              // An open card can be taller than the screen: keep the word up by the title.
+              open ? "items-start pt-14" : "items-center",
               ACTIONS[t.key].cls,
             )}
             style={{
@@ -343,8 +349,9 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
           onClick={tap}
           className="block w-full cursor-pointer rounded-none p-5 pb-3 text-left hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
         >
-          <span className="block text-[13px] leading-5 text-grape">{meta}</span>
-          <span data-meal-title className="mt-2 line-clamp-4 block text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+          {/* Feedback r9: "even more subtle": smaller, and as light as it can go and still read on all three card colours. */}
+          <span data-meal-meta className="block text-[12px] leading-4 text-[#5c5e74]">{meta}</span>
+          <span data-meal-title className="mt-1.5 line-clamp-4 block text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
             {meal.title}
           </span>
           {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>}
@@ -355,32 +362,32 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
           <DetailTabs label="Meal details" className="mx-5" tab={tab} onTab={setTab} panelId={`${uid}-panel`} idFor={(t) => `${uid}-${t}`} />
         </Collapse>
 
-        {/* Feedback r1: tapping the preview opens it too (the button above is the keyboard path). Open, it's for reading: a tap there does nothing. */}
-        <div onClick={open ? undefined : tap} className={open ? undefined : "cursor-pointer"}>
+        {/* Feedback r1: tapping the preview opens it too (the button above is the keyboard path). Open, it's for reading: a tap there only puts a swiped card back. */}
+        <div onClick={open && !swiped ? undefined : tap} className={open ? undefined : "cursor-pointer"}>
           <Details items={rows} steps={meal.steps} tab={tab} open={open} reduced={reduced} panelId={`${uid}-panel`} tabId={`${uid}-${tab}`} />
         </div>
 
-        <Collapse open={showActions} reduced={reduced}>
-          <div className="px-5 pt-2 pb-5">
-            <div className="flex gap-2">
-              {/* Feedback r1b: Made it is a pale pill. Feedback r6: Swap and Skip get a soft fill, so they read as buttons. */}
-              <button type="button" disabled={exit !== null} onClick={run.done} className={clsx(act, "flex-[1.4] bg-white/80 text-ink hover:bg-white")}>
-                Made it
-              </button>
-              <button type="button" disabled={exit !== null} onClick={run.swap} className={clsx(act, "flex-1 bg-grape/24 text-ink hover:bg-grape/30")}>
-                Swap
-              </button>
-              <button type="button" disabled={exit !== null} onClick={run.skip} className={clsx(act, "flex-1 bg-grape/24 text-ink hover:bg-grape/30")}>
-                Skip
-              </button>
-            </div>
-            <Collapse open={open} reduced={reduced}>
-              <Link href={cookHref} className="mt-1 flex min-h-11 items-center justify-center text-center text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
-                Cook with voice
-              </Link>
-            </Collapse>
-          </div>
+        <Collapse open={open} reduced={reduced}>
+          <Link href={cookHref} className="mx-5 mt-2 mb-4 flex min-h-11 items-center justify-center text-center text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
+            Cook with voice
+          </Link>
         </Collapse>
+      </div>
+      {/* Feedback r9: no buttons on the card, the swipes do it. Keyboards and VoiceOver can't swipe, so the same three
+          are here for them: unseen until focused, and never in the way of a finger. */}
+      <div role="group" aria-label="Meal actions" className="pointer-events-none absolute inset-x-5 bottom-3 z-10 flex justify-center gap-2">
+        {(["done", "swap", "skip"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            data-card-action={k}
+            disabled={exit !== null}
+            onClick={run[k]}
+            className="sr-only focus-visible:not-sr-only focus-visible:h-11 focus-visible:rounded-full focus-visible:bg-white focus-visible:px-5 focus-visible:text-[15px] focus-visible:font-medium focus-visible:outline-ink"
+          >
+            {ACTIONS[k].label}
+          </button>
+        ))}
       </div>
     </article>
   );

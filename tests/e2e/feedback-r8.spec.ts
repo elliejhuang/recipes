@@ -82,7 +82,7 @@ test("R8-4 marking a meal made or skipped adds it to the log at once, without a 
   await expect(log(page)).toHaveCount(0);
   const first = page.locator("article").first();
   const name = (await first.locator("[data-meal-title]").innerText()).trim();
-  await first.getByRole("button", { name: "Made it" }).click();
+  await first.getByRole("button", { name: "Made it" }).press("Enter");
   const d = page.getByRole("dialog");
   await d.getByRole("radio").nth(2).click();
   await d.getByRole("button", { name: "Done" }).click();
@@ -114,7 +114,7 @@ test("R8-5 'it doesn't need to update your grocery list if you're swapping thing
   await plan(page);
   const card = page.locator("article", { hasText: "Friday farro salad" });
   await card.locator("[data-meal-toggle]").click();
-  await card.getByRole("button", { name: "Swap" }).click();
+  await card.getByRole("button", { name: "Swap" }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: /Tuna white bean tartine/ }).click();
   await expect.poll(() => sql("select status from plan_meals where title = 'Friday farro salad'")).toBe("swapped");
   await expect(page.locator("[data-toast-undo]")).toBeVisible();

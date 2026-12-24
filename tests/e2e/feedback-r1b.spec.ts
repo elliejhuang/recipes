@@ -13,11 +13,6 @@ test.beforeEach(() => reseed());
 const GRAPE = "rgb(75, 78, 109)";
 const WHITE = "rgb(255, 255, 255)";
 
-const lum = (rgb: string) => {
-  const [r, g, b] = rgb.match(/\d+/g)!.slice(0, 3).map((v) => Number(v) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-
 async function plan(page: Page) {
   await pinClock(page);
   await page.goto(`/?${DS}`);
@@ -60,24 +55,7 @@ test("R1b-2 tab bar: the voice orb sits inside the island at its right end", asy
   expect(Math.abs(nav.x + nav.width - (orb.x + orb.width))).toBeLessThanOrEqual(16);
 });
 
-test("R1b-3 less grape: Made it is pale, Swap and Skip have only a soft fill", async ({ page }) => {
-  // Round 6: "The swap and skip buttons don't look very visible" (they were unfilled). Still no solid grape.
-  await plan(page);
-  const card = page.locator("article").first();
-  const made = await card.getByRole("button", { name: "Made it" }).evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(made).not.toBe(GRAPE);
-  expect(lum(made)).toBeGreaterThan(0.6);
-  for (const name of ["Swap", "Skip"]) {
-    const alpha = await card.getByRole("button", { name }).evaluate((el) => {
-      const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-      cx.fillStyle = getComputedStyle(el).backgroundColor;
-      cx.fillRect(0, 0, 1, 1);
-      return cx.getImageData(0, 0, 1, 1).data[3] / 255;
-    });
-    expect(alpha, `${name} has a fill`).toBeGreaterThan(0.05);
-    expect(alpha, `${name} fill stays soft`).toBeLessThanOrEqual(0.25);
-  }
-});
+// R1b-3 (the colours of the in-card buttons) went in round 9 with the buttons themselves: see feedback-r9-cards.
 
 async function recipes(page: Page) {
   await pinClock(page);

@@ -4,12 +4,10 @@ import { DS, pinClock, reseed, watchErrors } from "./helpers";
 // Sandbox week: Mon Dec 14 – Sun Dec 20 2026, nothing marked. Clock pinned to Wed Dec 16.
 test.beforeEach(() => reseed());
 
-/** Only the next-up card shows its buttons; open any other card first. */
+/** Round 9: the card shows no buttons; the unseen ones for keyboards and VoiceOver do the same thing. */
 async function madeIt(page: Page, day: string) {
   const card = firstCardOn(page, day);
-  const btn = card.getByRole("button", { name: "Made it" });
-  if (!(await btn.isVisible())) await card.locator("[data-meal-toggle]").click();
-  await btn.click();
+  await card.getByRole("button", { name: "Made it" }).press("Enter");
   await page.getByRole("button", { name: "Save and close" }).click();
 }
 

@@ -49,6 +49,12 @@ async function drag(page: Page, el: Locator, dx: number, release = true) {
 
 const act = (card: Locator, k: "swap" | "skip" | "done") => card.locator(`[data-swipe-action="${k}"]`);
 
+/** Round 9: a full swipe opens Swap, so skipping is swipe, then tap. */
+async function skip(page: Page, card: Locator) {
+  await drag(page, card, -190);
+  await act(card, "skip").click();
+}
+
 /** Give every queued lunch its own name, so trades and skips can be told apart. */
 const nameLunches = () => sql("update plan_meals set title = 'Lunch of ' || split_part(plan_key, '-', 1) where period = 'lunch' and status = 'queued'");
 const lunch = (page: Page, d: string) => page.locator(`article[aria-label="Lunch: Lunch of ${d}"]`);
@@ -65,7 +71,7 @@ test("R5-1 'You should still be able to see like the swap and the skip': both st
   const box = (await card.boundingBox())!;
   const cardRadius = await card.evaluate((el) => Math.max(...[el, ...el.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().height >= el.getBoundingClientRect().height - 1).map((n) => parseFloat(getComputedStyle(n).borderTopLeftRadius) || 0)));
   const at: number[] = [];
-  for (const k of ["swap", "skip"] as const) {
+  for (const k of ["skip", "swap"] as const) {
     const b = (await act(card, k).boundingBox())!;
     expect(Math.abs(b.height - box.height), `${k} is full height`).toBeLessThanOrEqual(1);
     expect(Math.abs(b.y - box.y)).toBeLessThanOrEqual(1);
@@ -73,7 +79,7 @@ test("R5-1 'You should still be able to see like the swap and the skip': both st
     expect(await act(card, k).evaluate((e) => parseFloat(getComputedStyle(e).opacity))).toBeGreaterThan(0.98);
     at.push(b.x, b.x + b.width);
   }
-  expect(at[2] - at[1], "Swap is left of Skip with a gap").toBeGreaterThanOrEqual(4);
+  expect(at[2] - at[1], "round 9: Skip is left of Swap, with a gap").toBeGreaterThanOrEqual(4);
   // Still open a moment later: nothing fires until one is tapped.
   await page.waitForTimeout(800);
   await expect(act(card, "skip")).toBeVisible();
@@ -99,7 +105,7 @@ test("R5-2 the two actions do what they say when tapped, and tapping the card pu
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of wed'")).toBe("skipped");
 });
 
-test("R5-3 one card open at a time; a full swipe skips; swiping right a little shows Made it and waits", async ({ page }) => {
+test("R5-3 one card open at a time; a full swipe opens Swap (round 9; it used to skip); swiping right a little shows Made it and waits", async ({ page }) => {
   nameLunches();
   await plan(page);
   const cards = page.locator("article");
@@ -110,8 +116,9 @@ test("R5-3 one card open at a time; a full swipe skips; swiping right a little s
   await drag(page, cards.nth(1), 110);
   await expect(act(cards.nth(1), "done")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await drag(page, lunch(page, "thu"), -300);
-  await expect(lunch(page, "thu")).toHaveCount(0);
+  await drag(page, lunch(page, "thu"), -310);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(lunch(page, "thu")).toHaveCount(1);
 });
 
 test("R5-4 'swap for any lunch in this week's meal plan': the sheet lists this week's lunches and trades the days, and undo trades back", async ({ page }) => {
@@ -152,7 +159,7 @@ test("R5-5 'I want to be able to see my skipped meals somewhere so that I can st
   nameLunches();
   await plan(page);
   await expect(skippedList(page)).toHaveCount(0);
-  await drag(page, lunch(page, "mon"), -300);
+  await skip(page, lunch(page, "mon"));
   await expect(skippedList(page)).toContainText("Lunch of mon");
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of mon'")).toBe("skipped");
   await page.reload();
@@ -226,7 +233,7 @@ test("R5-8 'I want the instructions for how to make something to appear when I c
 test("R5-9 'The undo should only appear after you do something', and goes away with its message", async ({ page }) => {
   await plan(page);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
-  await drag(page, page.locator('article[aria-label^="Lunch:"]').first(), -300);
+  await skip(page, page.locator('article[aria-label^="Lunch:"]').first());
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0, { timeout: 11_000 });
 });

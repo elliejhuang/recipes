@@ -21,12 +21,12 @@ test("B7: Made it on a just-swapped card marks the swapped-in meal done, even on
   await page.goto(`/?${DS}`);
   await slowFirstAction(page);
   const first = page.locator("article").first();
-  await first.getByRole("button", { name: "Swap" }).click();
+  await first.getByRole("button", { name: "Swap" }).press("Enter");
   const option = page.getByRole("dialog").locator("ul button").first();
   const optionText = (await option.textContent())?.trim() ?? "";
   await option.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator("article").first().getByRole("button", { name: "Made it" }).click();
+  await page.locator("article").first().getByRole("button", { name: "Made it" }).press("Enter");
   await page.getByRole("button", { name: "Save and close" }).click();
   const doneTitle = () => sandboxQuery("select coalesce(string_agg(title, '|'), '') from plan_meals where status = 'done'");
   await expect.poll(doneTitle, { timeout: 10000 }).not.toBe("");
@@ -39,10 +39,10 @@ test("B8 (guard for the B7 fix): Undo after swap-then-Made-it leaves one meal in
   await page.goto(`/?${DS}`);
   await slowFirstAction(page);
   const first = page.locator("article").first();
-  await first.getByRole("button", { name: "Swap" }).click();
+  await first.getByRole("button", { name: "Swap" }).press("Enter");
   await page.getByRole("dialog").locator("ul button").first().click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator("article").first().getByRole("button", { name: "Made it" }).click();
+  await page.locator("article").first().getByRole("button", { name: "Made it" }).press("Enter");
   await page.getByRole("button", { name: "Save and close" }).click();
   await page.getByRole("button", { name: "Undo" }).first().click();
   const slot = () =>
