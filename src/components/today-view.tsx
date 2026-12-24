@@ -52,7 +52,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const openRecipe = recipes.find((r) => r.id === openId);
 
   return (
-    <div data-fits className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
+    <div data-fits className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-var(--page-bottom))] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-var(--page-bottom))]">
       {/* Feedback r1: one h1, "Recipes for [dinner]": no question mark, and no separate "Recipes" title in the corner. */}
       <h1 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
         <span>Recipes for</span>

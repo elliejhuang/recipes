@@ -86,7 +86,7 @@ export function GroceryLists({
   }
 
   return (
-    <div className="pb-28">
+    <div>
       <Link href="/" aria-label="Back to meal plan" className="icon-btn">
         <ChevronLeft size={20} strokeWidth={1.75} />
       </Link>
@@ -270,7 +270,7 @@ function SingleList({
   return (
     // Feedback r1: a blue page (bleeding to the screen edges) with the list on a white rounded sheet.
     // Feedback r5: less space on top, more at the sides (16px both, beyond the safe area).
-    <section data-ground="sky" className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
+    <section data-ground="sky" className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-(--page-bottom) min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-(--page-bottom) before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
       {onBack && (
         <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn mb-2">
           <ChevronLeft size={20} strokeWidth={1.75} />

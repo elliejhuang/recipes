@@ -5,15 +5,15 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-24
-**Live version:** `main` at 909cd9c (PR #13), deployed on Vercel
+**Live version:** `main` at aad4116 (PR #21), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #14, #15, #16, #17, #18 and #20. Nothing in it is live until Ellie merges it.
+Feedback rounds 9 and 10 are live (PR #21). The second half of the spacing audit is on `claude/project-thread-72v2du`, waiting for Ellie to merge.
 
 ## Next
 
-1. Merge that pull request, then reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
+1. Merge the spacing pull request, and reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -31,6 +31,7 @@ Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #1
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
 | 2026-12-22 | Round 1: Your week, voice pages, Orbit photo wheel, new tab bar, iPhone app shell | #12 |
 | 2026-12-21 | Overnight bug fixes, pale card redesign, Claude fallback for voice, locked tests | #10 |
@@ -74,6 +75,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.
+- Spacing: 20px sides on pages and sheets (Groceries is 16px, Ellie's ask), 20px inside cards, 12px between cards, 24px between sections, 8px from a label to its content. Page titles 28px medium, sheet titles 20px medium. Voice mode (24px sides) and the calories sheet title (22px) don't follow this yet.
+- The room under a page's last item is `--page-bottom` in `globals.css`, larger when the tab bar shows. Pages don't add their own.
 - Pale cards with dark text. Colours: lemon `#efebc0`, sky `#6daedb` (never for text), carbon `#222`, grape `#4b4e6d`, thistle `#e9d2f4`.
 - Roomy and quiet: few boxes, lines, shadows and icons. About me is modelled on a Headspace choice screen.
 

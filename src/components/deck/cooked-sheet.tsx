@@ -132,7 +132,7 @@ export function CookedSheet({
         aria-modal="true"
         aria-label="Cooked"
         tabIndex={-1}
-        className="sheet-up absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-[28px] border border-b-0 border-black/[0.06] bg-white px-6 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.08)] outline-none"
+        className="sheet-up absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-[28px] border border-b-0 border-black/[0.06] bg-white px-5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.08)] outline-none"
       >
         {page === "wheel" ? (
           <>
@@ -152,7 +152,7 @@ export function CookedSheet({
             type="button"
             onClick={() => void save()}
             aria-label="Save and close"
-            className="icon-btn !absolute right-4 top-4"
+            className="icon-btn !absolute right-5 top-4"
           >
             <X size={20} strokeWidth={1.75} />
           </button>

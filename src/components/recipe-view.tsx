@@ -115,7 +115,7 @@ export function RecipeView({
 
   return (
     <article>
-      <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/72 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-3.5 backdrop-blur-xl backdrop-saturate-[1.8] material sm:-mt-8">
+      <div className="no-print sticky top-0 z-20 -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] flex items-center justify-between bg-white/72 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 backdrop-blur-xl backdrop-saturate-[1.8] material sm:-mt-8">
         <button
           onClick={() => router.push("/")}
           aria-label="Back"
@@ -142,8 +142,8 @@ export function RecipeView({
         </div>
       )}
 
-      <header className="flex flex-col gap-1 pt-[22px] pb-1">
-        <h1 className="text-[28px] leading-[34px] font-bold tracking-[-0.022em] text-balance">
+      <header className="flex flex-col gap-2 pt-6">
+        <h1 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-balance">
           {recipe.title}
         </h1>
         {subtitle && (
@@ -172,7 +172,7 @@ export function RecipeView({
       {/* Phone-only note: this becomes a bottom sheet, pinned under the
           content instead of just trailing off at the end of the scroll —
           the spacer below reserves the room it takes up once it's fixed. */}
-      <div className="no-print fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-[26px] sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100">
+      <div className="no-print fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4 border-t border-rule bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-xl backdrop-saturate-[1.8] sm:static sm:inset-auto sm:border-0 sm:bg-transparent sm:px-0 sm:pt-6 sm:pb-10 sm:shadow-none sm:backdrop-blur-none sm:backdrop-saturate-100">
         <CaloriesLine
           calories={calories}
           proteinG={proteinG}
@@ -276,7 +276,7 @@ function Ingredients({
   if (!slots.length) return null;
 
   return (
-    <section aria-label="Ingredients" className="flex flex-col gap-2 pt-[18px]">
+    <section aria-label="Ingredients" className="flex flex-col gap-2 pt-6">
       <h2 className="eyebrow leading-4">Ingredients</h2>
       <ul className="flex flex-col">
         {slots.map((slot) => {
@@ -425,7 +425,7 @@ function MethodBlock({ recipeId, value }: { recipeId: number; value: string }) {
   };
 
   return (
-    <section className="flex flex-col gap-2 pt-[26px]">
+    <section className="flex flex-col gap-2 pt-6">
       <h2 className="eyebrow leading-4">How &amp; notes</h2>
       {editing ? (
         <textarea
