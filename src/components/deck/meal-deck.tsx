@@ -262,6 +262,7 @@ export function MealDeck({
       note: m.note ?? null,
       inRotation: !!m.inRotation,
       photoUrl: null,
+      imageUrl: m.imageUrl,
     });
 
   // Feedback r5: "swap for any lunch in this week's meal plan": every other one, then what the server offers.

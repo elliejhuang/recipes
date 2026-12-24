@@ -21,7 +21,7 @@ test("R9-w1 the button on Plan and the page it opens have the same name", async 
   await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 });
 
-test("R9-w2 the arrow is level with the label; two goals fit without '+1 more'; activity says what it means", async ({ page }) => {
+test("R9-w2 the arrow is level with the label; two goals fit without '+1 more'; activity is explained only while choosing", async ({ page }) => {
   await week(page, { goals: ["Lose fat", "Build muscle"], activity: "Light" });
   await about(page);
   for (const label of ["Goals", "Activity"]) {
@@ -32,7 +32,11 @@ test("R9-w2 the arrow is level with the label; two goals fit without '+1 more'; 
   const goals = page.getByRole("button", { name: /^Goals/ });
   await expect(goals.locator("[data-goal-tag]")).toHaveText(["Lose fat", "Build muscle"]);
   await expect(goals.getByText(/more$/).locator("visible=true")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Activity/ })).toContainText("exercise 1 to 3 days a week");
+  const activity = page.getByRole("button", { name: /^Activity/ });
+  await expect(activity.locator("[data-goal-tag]")).toHaveText("Light");
+  await expect(activity).not.toContainText("days a week");
+  await activity.click();
+  await expect(page.getByRole("radio", { name: "Light", exact: true })).toContainText("exercise 1 to 3 days a week");
 });
 
 test("R9-w3 tapping a last-week meal opens it; rating, note and photo are saved and shown; a swipe doesn't open it", async ({ page }) => {
@@ -57,6 +61,7 @@ test("R9-w3 tapping a last-week meal opens it; rating, note and photo are saved 
   await page.getByRole("radio", { name: "5 stars" }).click();
   await note(page).fill("Better with feta");
   await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(card.getByRole("img", { name: "5 out of 5 stars" })).toBeVisible();
   await expect(card).toContainText("Better with feta");
@@ -80,6 +85,7 @@ test("R9-w4 Recipes I've made: one card per dish, from any week, sorted into lik
   await list.first().getByRole("button").click();
   await page.getByRole("radio", { name: "4 stars" }).click();
   await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(list).toHaveCount(0);
   await page.getByRole("button", { name: "Liked", exact: true }).click();
   await expect(list).toHaveCount(2);
@@ -124,8 +130,29 @@ test("R9-w6 the season menu works from the keyboard and closes on a tap outside"
   await page.keyboard.press("Enter");
   await expect(season).toHaveText("Spring");
   await season.click();
-  await page.getByRole("heading", { name: "Other factors" }).click();
+  await page.getByRole("heading", { name: "Other factors" }).click({ position: { x: 4, y: 4 } }); // clear of the menu, which can open upward
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await pickFromPill(page.getByRole("combobox", { name: "Cycle phase" }), "Luteal");
   await expect(page.getByRole("checkbox", { name: "Include cycle phase" })).toBeChecked();
+});
+
+const onWheel = () => sql("select count(*) from list_recipes l join lists on lists.id = l.list_id join plan_meals m on m.recipe_id = l.recipe_id where lists.name = 'Rotation' and m.plan_key = 'tue-dinner'");
+
+test("R9-w7 a dish rated 4 or 5 gets a second page to add it to the wheel; it isn't asked again once it's there", async ({ page }) => {
+  sql("update plan_meals set status = 'done' where plan_key = 'tue-dinner'");
+  await week(page);
+  const edit = page.getByRole("button", { name: "Edit Chicken and broccoli" });
+  const sheet = page.getByRole("dialog");
+  const rate = async (stars: string) => { await edit.click(); await page.getByRole("radio", { name: stars }).click(); await page.getByRole("button", { name: "Done" }).click(); };
+  await rate("2 stars");
+  await expect(sheet).toHaveCount(0);
+  expect(onWheel()).toBe("0");
+  await rate("5 stars");
+  await expect(sheet.getByRole("heading", { name: "Add it to your wheel?" })).toBeFocused();
+  await sheet.getByRole("button", { name: "Add to wheel" }).click();
+  await expect(sheet.getByRole("heading", { name: "It’s on your wheel" })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  expect(onWheel()).toBe("1");
+  await rate("4 stars");
+  await expect(sheet).toHaveCount(0);
 });

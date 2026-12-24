@@ -274,12 +274,7 @@ export function AboutMe({ state, patch, history, onEdit }: { state: CheckinState
           <PickRow
             id="activity-panel"
             label="Activity"
-            chosen={state.activity ? ACTIVITY.filter((a) => a === state.activity).map((a) => (
-              <span key={a} className="block">
-                <Tag look={ACTIVITY_LOOK[a]}>{a}</Tag>
-                <span className="mt-1.5 block text-[13px] leading-5 text-secondary">{ACTIVITY_MEANS[a]}</span>
-              </span>
-            )) : <None>Not selected</None>}
+            chosen={state.activity ? ACTIVITY.filter((a) => a === state.activity).map((a) => <Tag key={a} look={ACTIVITY_LOOK[a]}>{a}</Tag>) : <None>Not selected</None>}
           >
             <div role="radiogroup" aria-label="Activity" className="flex flex-col gap-3">
               {ACTIVITY.map((a) => (

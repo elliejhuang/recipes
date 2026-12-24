@@ -41,7 +41,7 @@ export function FactorRow({ label, include, on, onToggle, value, options, onChan
   );
 }
 
-/** The pill and its menu. The choices are pills too, each with its own icon, the current one filled in. */
+/** The pill and its menu. The choices are rounded rectangles that follow the menu's own corners, the current one filled in. */
 function PillSelect({ label, on, value, options, onChange }: Pick<Props, "label" | "on" | "value" | "options" | "onChange">) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -119,7 +119,7 @@ function PillSelect({ label, on, value, options, onChange }: Pick<Props, "label"
           // Keeps focus on the pill, so its keys go on working.
           onPointerDown={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()}
-          className={clsx("fade-in absolute right-0 z-20 flex w-max min-w-44 flex-col gap-1 rounded-[28px] bg-white p-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.14)]", up ? "bottom-full mb-2" : "top-full mt-2")}
+          className={clsx("fade-in absolute right-0 z-20 flex w-max min-w-44 flex-col gap-1 rounded-[20px] bg-white p-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.14)]", up ? "bottom-full mb-2" : "top-full mt-2")}
         >
           {options.map((o, i) => (
             <div
@@ -129,7 +129,7 @@ function PillSelect({ label, on, value, options, onChange }: Pick<Props, "label"
               aria-selected={i === chosen}
               onClick={() => pick(i)}
               onPointerMove={() => setActive(i)}
-              className={clsx("flex min-h-11 cursor-pointer items-center gap-2 rounded-full pr-5 pl-3.5 text-[15px] leading-5 font-medium text-ink", i === chosen ? o.color : i === active && "bg-card")}
+              className={clsx("flex min-h-11 cursor-pointer items-center gap-2 rounded-[14px] pr-5 pl-3.5 text-[15px] leading-5 font-medium text-ink", i === chosen ? o.color : i === active && "bg-card")}
             >
               <o.Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
               {o.label}

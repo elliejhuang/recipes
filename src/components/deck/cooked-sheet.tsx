@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Star, X } from "lucide-react";
+import { Camera, Star, X } from "lucide-react";
 import { clsx } from "clsx";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 import { useFocusTrap } from "./use-focus-trap";
+import { WheelStep } from "./wheel-step";
 import type { CookedMeal } from "@/lib/plan/types";
 
 export type CookedActions = {
@@ -30,8 +31,8 @@ export async function uploadToRecipe(recipeId: number, file: File, replace: bool
 }
 
 /**
- * After a meal is made: a photo, a 1 to 5 rating, a note, and whether it joins
- * the wheel. A light sheet over a light backdrop. Done saves what changed.
+ * After a meal is made: a photo, a 1 to 5 rating and a note. A light sheet over a light backdrop. Done saves what
+ * changed; for a dish she liked (4 or 5 stars) that isn't on the wheel yet, a second page then offers to add it.
  */
 export function CookedSheet({
   meal,
@@ -46,7 +47,7 @@ export function CookedSheet({
   const [busy, setBusy] = useState<"photo" | "save" | null>(null);
   const [rating, setRating] = useState(meal.rating ?? 0);
   const [note, setNote] = useState(meal.note ?? "");
-  const [wheel, setWheel] = useState(meal.inRotation);
+  const [page, setPage] = useState<"rate" | "wheel">("rate");
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -93,7 +94,7 @@ export function CookedSheet({
   }
 
   const saving = useRef(false);
-  async function save() {
+  async function save(done = false) {
     // Esc or a backdrop tap while Done is already saving would save twice.
     if (saving.current) return;
     saving.current = true;
@@ -105,8 +106,10 @@ export function CookedSheet({
       if (rating !== stars.current.saved || note.trim() !== (meal.note ?? "")) {
         await actions.rate(meal.mealId, rating > 0 ? rating : null, note);
       }
-      if (wheel && !meal.inRotation) await actions.saveToWheel(meal.mealId);
-      onClose();
+      if (done && rating >= 4 && !meal.inRotation) {
+        setBusy(null);
+        setPage("wheel");
+      } else onClose();
     } catch {
       saving.current = false;
       setError("Couldn’t save that. Try again.");
@@ -114,13 +117,15 @@ export function CookedSheet({
     }
   }
 
+  // Closing the sheet: from the first page that also saves, from the second there is nothing left to save.
+  const leave = async () => (page === "wheel" ? onClose() : save());
   useEffect(() => {
-    saveRef.current = save;
+    saveRef.current = leave;
   });
 
   return (
     <div className="fixed inset-0 z-40">
-      <div aria-hidden onClick={() => void save()} className="fade-in absolute inset-0 bg-white/60 backdrop-blur-sm" />
+      <div aria-hidden onClick={() => void leave()} className="fade-in absolute inset-0 bg-white/60 backdrop-blur-sm" />
       <div
         ref={panel}
         role="dialog"
@@ -129,6 +134,15 @@ export function CookedSheet({
         tabIndex={-1}
         className="sheet-up absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-[28px] border border-b-0 border-black/[0.06] bg-white px-6 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.08)] outline-none"
       >
+        {page === "wheel" ? (
+          <>
+            <button type="button" onClick={onClose} aria-label="Close" className="icon-btn !absolute top-4 right-4 z-10">
+              <X size={20} strokeWidth={1.75} />
+            </button>
+            <WheelStep title={meal.title} image={photo ?? meal.imageUrl ?? null} onAdd={() => actions.saveToWheel(meal.mealId)} onClose={onClose} />
+          </>
+        ) : (
+          <>
         <div className="-mt-0.5 flex min-h-11 items-center pr-12">
           <div className="min-w-0">
             <h2 className="text-[20px] leading-7 font-medium text-ink">How did it go?</h2>
@@ -208,25 +222,6 @@ export function CookedSheet({
           className="field mt-2 resize-none text-[15px] leading-5"
         />
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={wheel}
-          onClick={() => setWheel(!wheel)}
-          className="mt-4 flex h-12 w-full items-center justify-between gap-3 rounded-full border border-black/[0.06] pr-3 pl-5 text-left text-[15px] font-medium text-ink hover:bg-card"
-        >
-          Save to wheel
-          <span
-            aria-hidden
-            className={clsx(
-              "flex size-6 shrink-0 items-center justify-center rounded-full border",
-              wheel ? "border-ink bg-ink text-white" : "border-strong text-transparent",
-            )}
-          >
-            <Check size={16} strokeWidth={2} />
-          </span>
-        </button>
-
         {error && (
           <p role="alert" className="mt-3 text-[13px] leading-5 text-warn">
             {error}
@@ -235,12 +230,14 @@ export function CookedSheet({
 
         <button
           type="button"
-          onClick={() => void save()}
+          onClick={() => void save(true)}
           disabled={busy !== null}
           className="mt-4 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
         >
           {busy === "save" ? "Saving…" : "Done"}
         </button>
+          </>
+        )}
       </div>
     </div>
   );
