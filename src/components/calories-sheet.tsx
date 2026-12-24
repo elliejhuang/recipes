@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Loader2, ScanLine, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -22,6 +22,7 @@ import {
   type NutritionLabel,
 } from "@/lib/parse-nutrition-label";
 import { scanText } from "@/lib/scan-text";
+import { Fold } from "./week-checkin/fold";
 
 function overrideOf(ing: Ingredient): MacroOverride | null {
   return ing.caloriesOverride != null
@@ -57,8 +58,9 @@ const MACROS = [
 type MacroKey = (typeof MACROS)[number]["key"];
 
 /**
- * Where the calories come from, one chosen ingredient at a time. Each number
- * is for the whole amount on the line; typing over one replaces it, and the
+ * Where the calories come from. Feedback r11: "a bit simpler ... so many things that look the same". The total leads,
+ * then a plain list with one number a line; tapping a line opens its macros and Scan label, one line at a time. Each
+ * number is for the whole amount on the line; typing over one replaces it, and the
  * app remembers it for that ingredient in every other recipe too.
  */
 export function CaloriesSheet({
@@ -95,6 +97,7 @@ export function CaloriesSheet({
   }, [onClose]);
 
   const chosen = ingredients.filter((i) => i.selected);
+  const [openId, setOpenId] = useState<number | null>(null);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
@@ -131,14 +134,15 @@ export function CaloriesSheet({
           onSaved={onSaved}
         />
 
-        <p className="eyebrow px-5 pt-3 leading-4">By ingredient</p>
-        <ul className="flex flex-col overflow-y-auto px-5 pb-5">
+        <ul aria-label="By ingredient" className="flex flex-col overflow-y-auto px-5 pt-2 pb-5">
           {chosen.map((ing) => (
             <CalorieRow
               key={ing.id}
               recipeId={recipeId}
               ingredient={ing}
               learnedFoods={learnedFoods}
+              open={openId === ing.id}
+              onToggle={() => setOpenId((id) => (id === ing.id ? null : ing.id))}
               onSaved={onSaved}
             />
           ))}
@@ -155,13 +159,18 @@ function CalorieRow({
   recipeId,
   ingredient,
   learnedFoods,
+  open,
+  onToggle,
   onSaved,
 }: {
   recipeId: number;
   ingredient: Ingredient;
   learnedFoods: LearnedFoods;
+  open: boolean;
+  onToggle: () => void;
   onSaved?: () => Promise<void>;
 }) {
+  const panel = useId();
   const override = overrideOf(ingredient);
   const parsed = parseIngredientLine(ingredient.raw);
   const result = estimateIngredient({ ...parsed, override }, learnedFoods);
@@ -225,11 +234,50 @@ function CalorieRow({
   const fromLabel = label ? scaleMacros(label.perServing, factor ?? 1) : null;
 
   return (
-    <li className="flex flex-col gap-2 border-b border-rule py-4 last:border-0">
-      {/* Feedback r10: "Make scan label on the right and then put all of the 4 different macros on the bottom". */}
+    <li className="border-b border-rule last:border-0">
       <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{ingredient.raw}</p>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={onToggle}
+          className="flex min-h-[52px] min-w-0 flex-1 items-center gap-4 rounded-sm py-3 text-left"
+        >
+          <span className={clsx("min-w-0 flex-1 text-[15px] leading-5 [overflow-wrap:anywhere]", open && "font-semibold")}>{ingredient.raw}</span>
+          {/* Open, its place goes to Scan label: the number is in the first box. */}
+          {!open && (
+            <span className={clsx("shrink-0 text-[15px] leading-5 tabular-nums", current?.calories == null && "text-secondary")}>
+              {current?.calories == null ? "Add" : shown("calories")}
+              {current?.calories != null && <span className="sr-only"> kcal</span>}
+            </span>
+          )}
+        </button>
+        {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
+        {open && (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={scanning !== null}
+            className="fade-in relative flex h-9 shrink-0 items-center gap-1.5 rounded-btn-sm bg-stone px-3 text-[13px] leading-5 font-medium tabular-nums before:absolute before:-inset-x-1 before:-inset-y-1 hover:bg-pill"
+          >
+            <ScanLine aria-hidden size={16} strokeWidth={1.75} />
+            {scanning !== null ? `Reading ${Math.round(scanning * 100)}%` : "Scan label"}
+          </button>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void scanLabel(file);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      <Fold id={panel} open={open}>
+        <div className="flex flex-col gap-2 pb-4">
           <p className={clsx("hidden text-[13px] leading-5 sm:block", status === "unknown" ? "text-warn" : "text-secondary")}>
             {status === "yours" && "Your number"}
             {status === "learned" && "From a number you set before"}
@@ -249,113 +297,93 @@ function CalorieRow({
               </>
             )}
           </p>
-        </div>
-        {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={scanning !== null}
-          className="relative flex h-9 shrink-0 items-center gap-1.5 rounded-btn-sm bg-stone px-3 text-[13px] leading-5 font-medium tabular-nums before:absolute before:-inset-x-1 before:-inset-y-1 hover:bg-pill"
-        >
-          <ScanLine aria-hidden size={16} strokeWidth={1.75} />
-          {scanning !== null ? `Reading ${Math.round(scanning * 100)}%` : "Scan label"}
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void scanLabel(file);
-            e.target.value = "";
-          }}
-        />
-      </div>
-      <div className="grid grid-cols-4 gap-2">
-        {MACROS.map(({ key, label, name }) => (
-          <NumberField key={key} label={label} name={name} value={typed[key] ?? shown(key)} onChange={(v) => setTyped((now) => ({ ...now, [key]: v }))} onDone={save} />
-        ))}
-      </div>
-
-      {scanError && <p className="text-xs leading-4 font-semibold text-warn">{scanError}</p>}
-
-      {label && fromLabel && (
-        <div className="flex flex-col gap-2 rounded-[14px] bg-card p-3 text-[13px] leading-[18px]">
-          <p className="font-medium text-secondary">
-            The label says {label.perServing.calories} kcal
-            {label.serving ? ` per ${label.serving}` : " per serving"}.{" "}
-            {factor === null ? (
-              <>Couldn&rsquo;t match that to &ldquo;{ingredient.raw}&rdquo;, so this counts one serving.</>
-            ) : factor !== 1 ? (
-              <>Yours is {formatFactor(factor)} servings.</>
-            ) : null}
-          </p>
-          <p className="font-semibold">
-            {Math.round(fromLabel.calories ?? 0)} kcal
-            {fromLabel.proteinG != null && ` · ${Math.round(fromLabel.proteinG)} g protein`}
-            {fromLabel.fatG != null && ` · ${Math.round(fromLabel.fatG)} g fat`}
-            {fromLabel.fiberG != null && ` · ${Math.round(fromLabel.fiberG)} g fiber`}
-          </p>
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                const macros = fromLabel;
-                setLabel(null);
-                setTyped({});
-                commit(() => setIngredientNutrition(ingredient.id, recipeId, macros));
-              }}
-              className="flex min-h-11 items-center rounded-btn bg-ink px-4 text-[15px] font-medium text-white"
-            >
-              Use these
-            </button>
-            <button
-              onClick={() => setLabel(null)}
-              className="flex min-h-11 items-center rounded-btn bg-pill px-4 text-[15px] font-medium"
-            >
-              Cancel
-            </button>
+          <div className="grid grid-cols-4 gap-2">
+            {MACROS.map(({ key, label, name }) => (
+              <NumberField key={key} label={label} name={name} value={typed[key] ?? shown(key)} onChange={(v) => setTyped((now) => ({ ...now, [key]: v }))} onDone={save} />
+            ))}
           </div>
+
+          {scanError && <p className="text-xs leading-4 font-semibold text-warn">{scanError}</p>}
+
+          {label && fromLabel && (
+            <div className="flex flex-col gap-2 rounded-[14px] bg-card p-3 text-[13px] leading-[18px]">
+              <p className="font-medium text-secondary">
+                The label says {label.perServing.calories} kcal
+                {label.serving ? ` per ${label.serving}` : " per serving"}.{" "}
+                {factor === null ? (
+                  <>Couldn&rsquo;t match that to &ldquo;{ingredient.raw}&rdquo;, so this counts one serving.</>
+                ) : factor !== 1 ? (
+                  <>Yours is {formatFactor(factor)} servings.</>
+                ) : null}
+              </p>
+              <p className="font-semibold">
+                {Math.round(fromLabel.calories ?? 0)} kcal
+                {fromLabel.proteinG != null && ` · ${Math.round(fromLabel.proteinG)} g protein`}
+                {fromLabel.fatG != null && ` · ${Math.round(fromLabel.fatG)} g fat`}
+                {fromLabel.fiberG != null && ` · ${Math.round(fromLabel.fiberG)} g fiber`}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    const macros = fromLabel;
+                    setLabel(null);
+                    setTyped({});
+                    commit(() => setIngredientNutrition(ingredient.id, recipeId, macros));
+                  }}
+                  className="flex min-h-11 items-center rounded-btn bg-ink px-4 text-[15px] font-medium text-white"
+                >
+                  Use these
+                </button>
+                <button
+                  onClick={() => setLabel(null)}
+                  className="flex min-h-11 items-center rounded-btn bg-pill px-4 text-[15px] font-medium"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </Fold>
     </li>
   );
 }
 
-/** One number, its name above it. The whole box takes the tap, and what's there is selected, so typing replaces it. */
-function NumberField({
-  label,
-  name,
-  value,
-  onChange,
-  onDone,
-}: {
+type NumberProps = {
   /** What it's called out loud, with its unit. */
   label: string;
-  name: string;
   value: string;
   onChange: (v: string) => void;
   onDone: () => void;
-}) {
+};
+
+/** A number you type over: what's there is selected, and it's as wide as its digits, so what follows sits right after. */
+function NumberInput({ label, value, onChange, onDone, className }: NumberProps & { className: string }) {
+  return (
+    <input
+      inputMode="decimal"
+      enterKeyHint="done"
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ""))}
+      onFocus={(e) => e.target.select()}
+      onBlur={onDone}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      placeholder="–"
+      aria-label={label}
+      style={{ width: `${Math.max(1, value.length) + 0.25}ch` }}
+      className={clsx("max-w-full min-w-0 border-0 bg-transparent p-0 font-semibold tabular-nums outline-none", className)}
+    />
+  );
+}
+
+/** One macro, its name above it. The whole box takes the tap. */
+function NumberField({ name, ...input }: NumberProps & { name: string }) {
   return (
     <label className="block min-w-0 cursor-text rounded-btn bg-card px-3 py-2 focus-within:bg-white focus-within:shadow-[inset_0_0_0_1.5px_var(--color-ink)]">
       <span aria-hidden className="block text-[13px] leading-5 text-secondary">{name}</span>
       <span className="flex items-baseline gap-0.5">
-        <input
-          inputMode="decimal"
-          enterKeyHint="done"
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ""))}
-          onFocus={(e) => e.target.select()}
-          onBlur={onDone}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          placeholder="–"
-          aria-label={label}
-          // As wide as its number, so the unit sits right after it. A tap anywhere in the box lands here.
-          style={{ width: `${Math.max(1, value.length) + 0.25}ch` }}
-          className="max-w-full min-w-0 border-0 bg-transparent p-0 text-[17px] leading-6 font-semibold tabular-nums outline-none"
-        />
-        {value && label.startsWith("g ") && <span aria-hidden className="text-[13px] leading-5 text-secondary">g</span>}
+        <NumberInput {...input} className="text-[17px] leading-6" />
+        {input.value && input.label.startsWith("g ") && <span aria-hidden className="text-[13px] leading-5 text-secondary">g</span>}
       </span>
     </label>
   );
@@ -401,32 +429,23 @@ function TotalRow({
         : "From the recipe site.";
 
   return (
-    <div className="mx-5 flex items-center gap-3 rounded-[18px] bg-card py-2 pr-2 pl-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-[15px] leading-5 font-semibold">Per serving</p>
-        <p
-          className={clsx(
-            "text-[13px] leading-5 text-secondary",
-            source === "ingredients" && "hidden sm:block",
-          )}
-        >
-          <span className={clsx(source !== "ingredients" && "hidden sm:inline")}>{note} </span>
-          {source !== "ingredients" && (
-            <>
-              <button
-                onClick={() => commit(() => switchToIngredientNutrition(recipeId))}
-                className="underline underline-offset-2"
-              >
-                Add up ingredients
-              </button>
-            </>
-          )}
-        </p>
-      </div>
-      {pending && <Loader2 size={14} className="shrink-0 animate-spin text-muted" />}
-      <div className="w-24 shrink-0 [&>label]:bg-white">
-        <NumberField label="kcal" name="Calories" value={value} onChange={setValue} onDone={save} />
-      </div>
+    <div className="px-5">
+      <label className="flex cursor-text items-baseline gap-2 rounded-[18px] bg-card px-5 py-3 focus-within:bg-white focus-within:shadow-[inset_0_0_0_1.5px_var(--color-ink)]">
+        <NumberInput label="kcal" value={value} onChange={setValue} onDone={save} className="text-[34px] leading-10 tracking-[-0.02em]" />
+        <span aria-hidden className="flex-1 text-[15px] leading-5 text-secondary">calories per serving</span>
+        {pending && <Loader2 size={14} className="shrink-0 animate-spin self-center text-muted" />}
+      </label>
+      <p className={clsx("px-5 pt-1 text-[13px] leading-5 text-secondary", source === "ingredients" && "hidden sm:block")}>
+        <span className={clsx(source !== "ingredients" && "hidden sm:inline")}>{note} </span>
+        {source !== "ingredients" && (
+          <button
+            onClick={() => commit(() => switchToIngredientNutrition(recipeId))}
+            className="relative underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3"
+          >
+            Add up ingredients
+          </button>
+        )}
+      </p>
     </div>
   );
 }

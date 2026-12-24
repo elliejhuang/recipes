@@ -41,10 +41,19 @@ async function calories(page: Page) {
   return c;
 }
 
-test("R10-1 each ingredient has Scan label on its right and calories, protein, fat and fiber in one row under it", async ({ page }) => {
+/** Round 11: an ingredient's macros and Scan label show once its line is tapped. */
+async function openRow(c: Locator, n = 0) {
+  const row = c.getByRole("listitem").nth(n);
+  await row.locator("button[aria-expanded]").click();
+  await expect(row.getByRole("button", { name: "Scan label" })).toBeVisible();
+  await c.page().waitForTimeout(400);
+  return row;
+}
+
+test("R10-1 an open ingredient has Scan label on its right and calories, protein, fat and fiber in one row under it", async ({ page }) => {
   const c = await calories(page);
-  const row = c.getByRole("listitem").first();
-  const [name, scan, all] = [await rect(row.locator("p").first()), await rect(row.getByRole("button", { name: "Scan label" })), await rect(row)];
+  const row = await openRow(c);
+  const [name, scan, all] = [await rect(row.locator("button[aria-expanded] span").first()), await rect(row.getByRole("button", { name: "Scan label" })), await rect(row)];
   expect(scan.x).toBeGreaterThanOrEqual(name.x + name.width);
   expect(scan.x + scan.width).toBeCloseTo(all.x + all.width, 0);
   const boxes = await Promise.all(["kcal", "g protein", "g fat", "g fiber"].map((l) => rect(row.locator("label").filter({ has: page.getByLabel(l, { exact: true }) }))));
@@ -58,7 +67,7 @@ test("R10-1 each ingredient has Scan label on its right and calories, protein, f
 
 test("R10-2 a tap selects the number, going from one box to the next keeps both, and what's not touched stays", async ({ page }) => {
   const c = await calories(page);
-  const row = c.getByRole("listitem").first();
+  const row = await openRow(c);
   const at = (l: string) => row.getByLabel(l, { exact: true });
   const fiber = await at("g fiber").inputValue();
   await at("kcal").click();
