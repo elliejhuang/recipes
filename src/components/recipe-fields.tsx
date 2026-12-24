@@ -207,7 +207,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
             {options.map((o) => (
               <li key={o.id} className="flex min-h-11 items-center gap-2">
                 <InlineText label="Option" value={o.raw} onSave={(line) => (line ? edits.change(o, line) : edits.remove(o))} className="min-w-0 flex-1 text-[15px] leading-5 text-ink" />
-                <button type="button" aria-label={`Remove ${nameOf(o)}`} onClick={() => edits.remove(o)} className="-mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-grape hover:bg-white/60 focus-visible:outline-ink">
+                <button type="button" aria-label={`Remove ${nameOf(o)}`} onClick={() => edits.remove(o)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-grape hover:bg-white/60 focus-visible:outline-ink">
                   <X aria-hidden size={16} strokeWidth={1.75} />
                 </button>
               </li>
@@ -234,7 +234,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
         )}
           <div className="flex items-center">
             <AddLine label="Add a swap" onAdd={(line) => edits.addSwap(chosen, line)} />
-            <button type="button" onClick={() => setEditing((e) => !e)} className="-mr-1 min-h-11 shrink-0 rounded-full px-2 text-[13px] leading-5 text-grape hover:text-ink focus-visible:outline-ink">
+            <button type="button" onClick={() => setEditing((e) => !e)} className="min-h-11 shrink-0 rounded-sm pl-2 text-[13px] leading-5 text-grape hover:text-ink focus-visible:outline-ink">
               {editing ? "Done" : "Edit swaps"}
             </button>
           </div>
