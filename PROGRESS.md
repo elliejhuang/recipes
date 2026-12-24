@@ -9,11 +9,11 @@ This repo is public: keep health details, secrets, account ids and security gaps
 
 ## Now
 
-Voice mode's Ingredients page (round 11) is in its own pull request: no label, centered, type as large as fits. Not live until Ellie merges it.
+Feedback rounds 9 and 10 are live. Round 11 is in progress; its first piece is a simpler calories sheet.
 
 ## Next
 
-1. Merge that pull request. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
+1. Reinstall the iPhone app once (`ios/install.sh`) when its build is confirmed: voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -31,7 +31,7 @@ Voice mode's Ingredients page (round 11) is in its own pull request: no label, c
 
 | Date | What shipped | PR |
 |---|---|---|
-| 2026-12-24 | Feedback rounds 9 and 10 in one pull request (replaced #14-#18 and #20) | #21 |
+| 2026-12-24 | Rounds 9-10: voice that keeps listening, card swipes instead of buttons, editing from the recipe sheet, recipe history, Apple Health, rounded rectangles, one-line hints | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
 | 2026-12-22 | Round 1: Your week, voice pages, Orbit photo wheel, new tab bar, iPhone app shell | #12 |
 | 2026-12-21 | Overnight bug fixes, pale card redesign, Claude fallback for voice, locked tests | #10 |
@@ -60,7 +60,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Recipe sheet**
 - No Edit button. Everything saves where it's typed; tap the photo, tags or calories to change them, each in its own bottom sheet.
-- Calories are edited per ingredient: Scan label on the right, then calories, protein, fat and fiber in a row. Carbs and sugar follow the calories.
+- The calories sheet opens as the per-serving total and a plain list, one number a line. Tapping an ingredient opens its Scan label and calories, protein, fat and fiber, one ingredient at a time. Carbs and sugar follow the calories.
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
