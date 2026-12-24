@@ -299,11 +299,11 @@ test("R8-13 '4 servings doesn't look like it's editable': a stepper; the calorie
   await expect(d.getByText("200 kcal"), "still right once saved").toBeVisible();
 });
 
-test("R8-14 photo, meals and deleting can still be reached, and one shape of pill is left", async ({ page }) => {
+test("R8-14 photo, meals and deleting can still be reached, and no pill is left (round 10)", async ({ page }) => {
   choices();
   const d = await sheet(page);
   const shapes = await d.locator("*").evaluateAll((els) => [...new Set(els.filter((e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return s.backgroundColor !== "rgba(0, 0, 0, 0)" && r.height >= 20 && r.height <= 60 && r.width > r.height * 1.3 && (e.textContent ?? "").trim(); }).map((e) => (parseFloat(getComputedStyle(e).borderTopLeftRadius) >= e.getBoundingClientRect().height / 2 ? "pill" : "other")))]);
-  expect(shapes).toEqual(["pill"]);
+  expect(shapes).toEqual(["other"]);
   // Round 9: "Photos, meals, and more, we do not need to": each is reached from the sheet itself.
   await expect(d.getByRole("link", { name: "Photo, meals and more" })).toHaveCount(0);
   await expect(d.getByRole("button", { name: /^Meals: lunch, dinner/ })).toBeEnabled();

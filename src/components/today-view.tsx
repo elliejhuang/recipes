@@ -241,7 +241,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     return (
       <div className="my-auto flex h-[300px] flex-col items-center justify-center gap-3 rounded-[26px] border-[1.5px] border-dashed border-rule bg-card px-8 text-center">
         <p className="text-[17px] leading-6 font-medium">Nothing for {label.toLowerCase()} yet</p>
-        <p className="text-sm text-muted">Tag a recipe for this meal and it&apos;ll show up here.</p>
+        <p className="text-sm text-muted">Tag a recipe for this meal.</p>
         <Link href="/recipes/new" className="btn mt-1">
           New recipe
         </Link>

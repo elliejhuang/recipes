@@ -180,7 +180,7 @@ export function PhotoSheet({ source, onPickAnother, onSave, onClose }: { source:
         {failed && <p role="alert" className="mt-2 text-center text-[13px] leading-5 text-warn">Couldn’t save that photo. Try another one.</p>}
 
         <div className="mt-4 flex gap-3">
-          <button type="button" onClick={onPickAnother} className="h-12 flex-1 rounded-full bg-stone text-[15px] font-medium text-ink hover:bg-pill">
+          <button type="button" onClick={onPickAnother} className="h-12 flex-1 rounded-btn bg-stone text-[15px] font-medium text-ink hover:bg-pill">
             Choose another
           </button>
           <button
@@ -190,7 +190,7 @@ export function PhotoSheet({ source, onPickAnother, onSave, onClose }: { source:
               const next = { src: source.src, crop };
               cropped(next).then((photo) => onSave(photo, next), () => setFailed(true));
             }}
-            className="h-12 flex-1 rounded-full bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
+            className="h-12 flex-1 rounded-btn bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
           >
             Save photo
           </button>

@@ -125,7 +125,7 @@ export function RecipeView({
         </button>
         <button
           onClick={() => setEditing(true)}
-          className="inline-flex min-h-11 items-center rounded-full bg-stone px-5 text-sm leading-[18px] font-semibold"
+          className="inline-flex min-h-11 items-center rounded-btn bg-stone px-5 text-sm leading-[18px] font-semibold"
         >
           Edit
         </button>
@@ -291,7 +291,7 @@ function Ingredients({
                       aria-pressed={option.selected}
                       title={option.raw}
                       className={clsx(
-                        "inline-flex min-h-11 max-w-full items-center rounded-full border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
+                        "inline-flex min-h-11 max-w-full items-center rounded-btn border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
                         option.selected
                           ? "border-ink bg-ink font-semibold text-white"
                           : "border-rule font-medium hover:border-faint",
@@ -378,7 +378,7 @@ function AddOptionPill({ recipeId, slot }: { recipeId: number; slot: string }) {
       <button
         onClick={() => setOpen(true)}
         aria-label={`Add an option to ${slot}`}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-[1.5px] border-dashed border-strong px-4 py-2 text-[15px] leading-[18px] font-semibold text-secondary hover:border-muted hover:text-ink"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-btn border-[1.5px] border-dashed border-strong px-4 py-2 text-[15px] leading-[18px] font-semibold text-secondary hover:border-muted hover:text-ink"
       >
         +
       </button>
@@ -504,7 +504,7 @@ function CaloriesLine({
 /** How many servings it makes — the calories above are one of them. */
 function ServingsStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex items-center rounded-full bg-stone" role="group" aria-label="Servings">
+    <div className="flex items-center rounded-btn bg-stone" role="group" aria-label="Servings">
       <button
         onClick={() => onChange(value - 1)}
         disabled={value <= 1}

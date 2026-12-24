@@ -9,15 +9,15 @@ const TABS = [
 export type DetailTab = (typeof TABS)[number]["key"];
 
 /**
- * Ingredients or how to make it, on the Plan cards and the recipe sheet alike. Feedback r6: "it can be just like text and
- * then a divider line and then one of them is dark and one of them is inactive ... that should be consistent".
+ * Ingredients or how to make it, on the Plan cards and the recipe sheet alike. Feedback r10: "I like one control with
+ * two halves ... make that toggle kind of like a rounded rectangle".
  */
-export function DetailTabs({ label, tab, onTab, panelId, idFor, className }: { label: string; tab: DetailTab; onTab(t: DetailTab): void; panelId: string; idFor(t: DetailTab): string; className?: string }) {
+export function DetailTabs({ label, tab, onTab, panelId, idFor, className }: { label: string; tab: DetailTab; onTab(t: DetailTab): void; panelId?: string; idFor(t: DetailTab): string; className?: string }) {
   return (
     <div
       role="tablist"
       aria-label={label}
-      className={clsx("flex gap-6 border-b border-black/10", className)}
+      className={clsx("flex w-max rounded-btn bg-grape/[0.14] px-[3px]", className)}
       onKeyDown={(e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
         e.preventDefault();
@@ -36,13 +36,10 @@ export function DetailTabs({ label, tab, onTab, panelId, idFor, className }: { l
           aria-controls={panelId}
           tabIndex={tab === t.key ? 0 : -1}
           onClick={() => onTab(t.key)}
-          className={clsx(
-            "h-11 rounded-sm text-[15px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-ink",
-            // The inactive grey is as light as it can go and still read on all three card colours (4.6:1 on thistle).
-            tab === t.key ? "text-ink" : "text-[#5c5e74]",
-          )}
+          // The whole 44px takes the tap; the white half sits 3px inside it.
+          className="flex h-11 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
         >
-          {t.label}
+          <span className={clsx("flex h-[38px] items-center rounded-[11px] px-4 transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-grape")}>{t.label}</span>
         </button>
       ))}
     </div>

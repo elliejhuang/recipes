@@ -66,12 +66,11 @@ test("R6-20 recipe sheet: photo on the left, then title, tags and calories besid
 
 const tabLook = (list: Locator) => list.evaluate((el) => {
   const s = getComputedStyle(el);
-  const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => { const c = getComputedStyle(t); return { bg: c.backgroundColor, color: c.color, size: c.fontSize, on: t.getAttribute("aria-selected"), h: t.getBoundingClientRect().height }; });
+  const tabs = [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map((t) => { const c = getComputedStyle(t); return { bg: c.backgroundColor, face: getComputedStyle(t.firstElementChild!).backgroundColor, color: c.color, size: c.fontSize, on: t.getAttribute("aria-selected"), h: t.getBoundingClientRect().height }; });
   return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, line: parseFloat(s.borderBottomWidth), tabs };
 });
-const dark = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).map(Number).reduce((a, b) => a + b, 0);
 
-test("R6-21 the tabs are text over a divider line, dark and inactive, the same on the cards and the sheet", async ({ page }) => {
+test("R6-21 the tabs are one rounded-rectangle switch (round 10), the same on the cards and the sheet", async ({ page }) => {
   await pinClock(page);
   await page.goto(`/?${DS}`);
   const card = page.locator("article").first();
@@ -83,15 +82,14 @@ test("R6-21 the tabs are text over a divider line, dark and inactive, the same o
   const d = await sheet(page);
   const onSheet = await tabLook(d.getByRole("tablist", { name: "Recipe details" }));
   for (const [n, l] of [["card", onCard], ["sheet", onSheet]] as const) {
-    expect(l.bg, `${n}: no pill behind`).toBe(CLEAR);
-    expect(l.line, `${n}: divider line`).toBeGreaterThan(0);
+    expect(l.bg, `${n}: one control behind both`).not.toBe(CLEAR);
+    expect(parseFloat(l.radius), `${n}: rounded`).toBeGreaterThanOrEqual(10);
+    expect(parseFloat(l.radius), `${n}: not a pill`).toBeLessThanOrEqual(16);
     expect(l.tabs).toHaveLength(2);
     for (const t of l.tabs) {
-      expect(t.bg, `${n}: no pill on a tab`).toBe(CLEAR);
       expect(t.h, `${n}: tap size`).toBeGreaterThanOrEqual(44);
     }
-    const [on, off] = [l.tabs.find((t) => t.on === "true")!, l.tabs.find((t) => t.on === "false")!];
-    expect(dark(on.color), `${n}: the active one is darker`).toBeLessThan(dark(off.color));
+    expect(l.tabs.map((t) => t.face), `${n}: only the chosen half is white`).toEqual(["rgb(255, 255, 255)", CLEAR]);
   }
   expect(onSheet.tabs.map((t) => [t.size, t.color])).toEqual(onCard.tabs.map((t) => [t.size, t.color]));
 });
@@ -344,7 +342,7 @@ test("R6-35 labels sit inside the boxes as filler text, close together, with 'Le
   for (const v of ["How last week went: Hungry by 3pm", "Leftovers to use: Half a pot of chili", "Additional notes: Friends over on Friday"]) expect(text).toContain(v);
 });
 
-test("R6-36 season and cycle: a small select button on the left and a coloured pill with an icon", async ({ page }) => {
+test("R6-36 season and cycle: a small select button on the left and a coloured button with an icon (round 10: a rounded rectangle)", async ({ page }) => {
   await week(page);
   const [sBox, cBox] = [page.getByRole("checkbox", { name: "Include season" }), page.getByRole("checkbox", { name: "Include cycle phase" })];
   const [season, cycle] = [page.getByRole("combobox", { name: "Season" }), page.getByRole("combobox", { name: "Cycle phase" })];
@@ -352,9 +350,9 @@ test("R6-36 season and cycle: a small select button on the left and a coloured p
   await expect(sBox).toBeChecked();
   await expect(cBox).not.toBeChecked();
   await expect(season).toHaveText("Winter");
-  const pill = (l: Locator) => l.evaluate((e) => { let p: HTMLElement = e as HTMLElement; while (getComputedStyle(p).backgroundColor === "rgba(0, 0, 0, 0)") p = p.parentElement!; const s = getComputedStyle(p); const r = p.getBoundingClientRect(); return { bg: s.backgroundColor, round: parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1, svg: p.querySelectorAll("svg").length, x: r.left }; });
+  const pill = (l: Locator) => l.evaluate((e) => { let p: HTMLElement = e as HTMLElement; while (getComputedStyle(p).backgroundColor === "rgba(0, 0, 0, 0)") p = p.parentElement!; const s = getComputedStyle(p); const r = p.getBoundingClientRect(); return { bg: s.backgroundColor, radius: parseFloat(s.borderTopLeftRadius), svg: p.querySelectorAll("svg").length, x: r.left }; });
   const on = await pill(season);
-  expect(on.round).toBe(true);
+  expect(on.radius).toBe(14);
   expect(on.svg, "an icon and the arrow").toBeGreaterThanOrEqual(2);
   const c = await box(sBox);
   expect(c.x + c.width).toBeLessThanOrEqual(on.x);

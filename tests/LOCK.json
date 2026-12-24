@@ -1,8 +1,8 @@
 {
   "tests/e2e/card-spacing.spec.ts": "961b7fe020b34e29af962c69e054307c36e6794de2aca6bc7ebf9961ae0a6e1b",
   "tests/e2e/cook-alignment.spec.ts": "783c9c5b85f56949b776cb82ff2adc12bf030450682024685d7881af5c34d8fe",
-  "tests/e2e/cook-voice.spec.ts": "221a770c91f01d4d42b75c34a1de44a8a6937a4ae64b081413b7b7f4ec635469",
-  "tests/e2e/deck-race.spec.ts": "310374db267e8dca2e7468a7795d0c9719d7a75ea0e938e0cc3b33a04a8514c7",
+  "tests/e2e/cook-voice.spec.ts": "1f5cdcc864d86cbc3969cbf3d2e781522a130c5957d7ffc05e489f2fa10fd47f",
+  "tests/e2e/deck-race.spec.ts": "db5474f163249e3892fb90d9f1c58f2a6d809278df1275c336f6f64d74ec684d",
   "tests/e2e/deck-sheets.spec.ts": "bae9e0c809b2030ca44d970b0fb28da919039d0398744b558ad5a5f28ae22aef",
   "tests/e2e/deck-today.spec.ts": "267cd14bd3b90d1dde4a7cdd03edab67375683c735bf5baaf5ef2d0b5d3e4118",
   "tests/e2e/grader-ui.spec.ts": "cf77830dd31de258d114823275cf55d7ae2871cd91bcd000bb6fd74fddb3a464",

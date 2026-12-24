@@ -539,7 +539,7 @@ export function CookScreen({
                     setTimerEnd(null);
                     setTimerOpen(false);
                   }}
-                  className="h-11 rounded-full px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
+                  className="h-11 rounded-btn px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
                 >
                   Stop
                 </button>
@@ -551,7 +551,7 @@ export function CookScreen({
                   if (timerDone) setTimerDone(false);
                   else setTimerOpen((o) => !o);
                 }}
-                className="h-11 rounded-full bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
+                className="h-11 rounded-btn bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
               >
                 {timerDone ? "Time's up" : fmtClock(left)}
               </button>
@@ -705,7 +705,7 @@ export function CookScreen({
                 <button
                   type="button"
                   onClick={() => commit({ ...ctxRef.current, pendingFinish: false })}
-                  className="h-11 rounded-full px-4 text-[16px] leading-6 hover:bg-black/[0.05]"
+                  className="h-11 rounded-btn px-4 text-[16px] leading-6 hover:bg-black/[0.05]"
                 >
                   Not yet
                 </button>
@@ -714,7 +714,7 @@ export function CookScreen({
                   type="button"
                   disabled={finishing}
                   onClick={() => void doFinish()}
-                  className="h-11 rounded-full bg-grape px-4 text-[16px] font-medium leading-6 text-white"
+                  className="h-11 rounded-btn bg-grape px-4 text-[16px] font-medium leading-6 text-white"
                 >
                   Made it
                 </button>
@@ -734,7 +734,7 @@ export function CookScreen({
                 type="button"
                 disabled={finishing}
                 onClick={() => void doFinish()}
-                className="h-11 shrink-0 rounded-full bg-grape px-5 text-[15px] font-medium leading-5 text-white"
+                className="h-11 shrink-0 rounded-btn bg-grape px-5 text-[15px] font-medium leading-5 text-white"
               >
                 Made it
               </button>

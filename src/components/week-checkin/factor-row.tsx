@@ -104,7 +104,7 @@ function PillSelect({ label, on, value, options, onChange }: Pick<Props, "label"
             setOpen(false);
           }
         }}
-        className={clsx("flex h-11 items-center gap-1.5 rounded-full pr-3 pl-3.5 text-[15px] leading-5 font-medium focus-visible:outline-2 focus-visible:outline-ink", on ? [color, "text-ink"] : "bg-card text-secondary")}
+        className={clsx("flex h-11 items-center gap-1.5 rounded-btn pr-3 pl-3.5 text-[15px] leading-5 font-medium focus-visible:outline-2 focus-visible:outline-ink", on ? [color, "text-ink"] : "bg-card text-secondary")}
       >
         <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
         <span>{shown}</span>

@@ -5,6 +5,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { groceryItems, ingredients, planMeals, planWeeks, recipes } from "@/db/schema";
+import { getWeekListId } from "@/lib/plan/server";
 import { groupSlots } from "@/lib/slots";
 import type { CookData } from "./types";
 
@@ -31,11 +32,13 @@ export async function getCookData(mealId: number): Promise<CookData | null> {
   ]);
   if (!recipe) return null;
 
-  const groceries = week?.groceryListId
+  // A week that came without groceries keeps using the list before it, the same one the Groceries tab shows.
+  const listId = week?.groceryListId ?? (await getWeekListId());
+  const groceries = listId
     ? await db
         .select({ id: groceryItems.id, name: groceryItems.name, checked: groceryItems.checked })
         .from(groceryItems)
-        .where(eq(groceryItems.listId, week.groceryListId))
+        .where(eq(groceryItems.listId, listId))
         .orderBy(asc(groceryItems.position), asc(groceryItems.id))
     : [];
 

@@ -154,7 +154,7 @@ test("R9-r8 deleting asks first, then goes back to the wheel", async ({ page }) 
   await expect(page).toHaveURL(/view=recipes/);
 });
 
-test("R9-g1 groceries is blue past its edges, with no frosted strip, and Delete is a pill", async ({ page }) => {
+test("R9-g1 groceries is blue past its edges, with no frosted strip, and Delete is a rounded rectangle (round 10)", async ({ page }) => {
   await pinClock(page);
   await page.goto(`/groceries?list=week&${DS}`);
   await expect(page.getByRole("checkbox").first()).toBeVisible();
@@ -171,7 +171,9 @@ test("R9-g1 groceries is blue past its edges, with no frosted strip, and Delete 
   await page.mouse.move(row.x + 130, row.y + 22, { steps: 6 });
   const del = page.getByText("Delete", { exact: true });
   const tile = (await del.boundingBox())!;
-  expect(await del.evaluate((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThanOrEqual(tile.height / 2);
+  const r = await del.evaluate((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius));
+  expect(r).toBeGreaterThanOrEqual(8);
+  expect(r, "not a pill").toBeLessThan(tile.height / 2 - 4);
   await page.mouse.up();
   await expect(page.locator("[data-undo]")).toBeVisible();
   await page.waitForTimeout(3000);

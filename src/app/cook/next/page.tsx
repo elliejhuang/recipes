@@ -16,9 +16,9 @@ export default async function CookNext({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col items-center justify-center text-center">
       <h1 className="text-[28px] leading-9 font-medium tracking-[-0.02em]">Nothing to cook yet</h1>
-      <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">Voice mode walks you through the next meal in your plan. Add a week and it&apos;s ready.</p>
+      <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">Add a week, then cook it by voice.</p>
       <Link href="/plan/import" className="btn btn-primary mt-6">
-        Import week
+        Plan next week
       </Link>
       <Link href={closeHref(from)} className="btn mt-2">
         Go back

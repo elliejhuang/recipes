@@ -56,7 +56,7 @@ export function History({ history, onEdit }: { history: HistoryMeal[]; onEdit(m:
               setTaste(t);
               setAll(false);
             }}
-            className={clsx("min-h-11 rounded-full px-4 text-[15px] leading-5 font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ink", t === taste ? "bg-grape text-white" : "bg-white text-ink")}
+            className={clsx("min-h-11 rounded-btn px-4 text-[15px] leading-5 font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ink", t === taste ? "bg-grape text-white" : "bg-white text-ink")}
           >
             {t}
           </button>
@@ -74,7 +74,7 @@ export function History({ history, onEdit }: { history: HistoryMeal[]; onEdit(m:
         <p className="text-[15px] leading-5 text-secondary">{EMPTY[taste]}</p>
       )}
       {list.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="mt-2 min-h-11 w-full rounded-full text-[15px] leading-5 font-medium text-ink focus-visible:outline-2 focus-visible:outline-ink">
+        <button type="button" onClick={() => setAll(true)} className="mt-2 min-h-11 w-full rounded-btn text-[15px] leading-5 font-medium text-ink focus-visible:outline-2 focus-visible:outline-ink">
           Show all {list.length}
         </button>
       )}

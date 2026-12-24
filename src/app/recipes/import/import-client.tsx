@@ -201,10 +201,7 @@ export function ImportClient({
       </h1>
       {!error && (
         <p className="mt-2 text-[15px] leading-6 text-secondary">
-          Paste a link and it&rsquo;ll pull the ingredients, steps and any
-          nutrition the site published — Pinterest pins get followed through to
-          the blog behind them. Or paste the recipe&rsquo;s text, or scan a
-          photo of it: a cookbook page, a card, a screenshot.
+          Paste a link and it fills in the recipe.
         </p>
       )}
 
@@ -218,10 +215,10 @@ export function ImportClient({
         <div className="mt-6">
           <p className="mb-2 text-[13px] leading-5 text-secondary">
             {fromScan
-              ? "Here's what the photo says. Fix anything it misread — an l for a 1, a stray symbol — then read it again."
+              ? "From your photo. Fix anything it misread."
               : needsCaption
-                ? "Copy the caption from the post and drop it here."
-                : "A caption, a screenshot's text, anything with the ingredients one per line."}
+                ? "Paste the caption from the post here."
+                : "Any text with one ingredient per line."}
           </p>
           <textarea
             value={text}

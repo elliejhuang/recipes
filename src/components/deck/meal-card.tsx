@@ -16,14 +16,15 @@ const FADE = 40; // px of the fade at the bottom of the preview
  * Feedback r5: the swipe copies Apple's Reminders (reference she approved): the actions grow in beside the card, the
  * outer one first, and stay after you let go until one is tapped; a full swipe does the outer one. Her change: they
  * are as tall as the card, with the card's own corners, instead of small pills.
- * Feedback r9: skipping was too easy and Swap was hard to reach. Swap is now the outer one, so a full swipe opens the
- * swap sheet (nothing is lost if you didn't mean it) and Skip always takes a tap. Past the two actions the card drags
- * at half speed, so a full swipe has to be meant.
+ * Feedback r9: skipping was too easy and Swap was hard to reach. Past the two actions the card drags at half speed, so
+ * a full swipe has to be meant.
+ * Feedback r10: "if you pull it all the way through to skip, but if you pull it halfway through and click, then you
+ * swap". Skip is the outer one; Swap sits beside the card and always takes a tap.
  */
 const TILE = 88; // px, one action at rest
 const GAP = 8; // px between the card and the actions
 const REST = { left: 2 * (TILE + GAP), right: TILE + GAP };
-const fullLeft = (w: number) => w * 0.66; // past here a release opens Swap
+const fullLeft = (w: number) => w * 0.66; // past here a release is Skip
 const DRAG_PAST_REST = 0.5; // how much of the finger's travel the card follows once both left actions are out
 const fullRight = (w: number) => w * 0.6; // past here a release is Made it
 const DRAG_START = 10; // px of clear horizontal travel before a swipe is captured
@@ -159,18 +160,18 @@ function tiles(x: number, w: number, armed: boolean): { key: ActionKey; size: nu
   const d = Math.abs(x);
   const room = Math.max(0, d - GAP);
   if (x > 0) return [{ key: "done", size: Math.min(room, w), offset: 0, opacity: clamp(room / TILE, 0, 1) }];
-  if (armed) return [{ key: "swap", size: Math.min(room, w), offset: 0, opacity: 1 }, { key: "skip", size: 0, offset: Math.min(room, w), opacity: 0 }];
+  if (armed) return [{ key: "skip", size: Math.min(room, w), offset: 0, opacity: 1 }, { key: "swap", size: 0, offset: Math.min(room, w), opacity: 0 }];
   // The outer one grows first, then the inner one between it and the card; further out, the outer stretches and the inner fades.
   const over = Math.max(0, d - REST.left);
   const outer = Math.min(room, TILE) + over;
   const inner = clamp(room - outer - GAP, 0, TILE);
   return [
-    { key: "swap", size: outer, offset: 0, opacity: clamp(outer / TILE, 0, 1) },
-    { key: "skip", size: inner, offset: outer + GAP, opacity: clamp(inner / TILE, 0, 1) * (1 - clamp(over / (fullLeft(w) - REST.left), 0, 1)) },
+    { key: "skip", size: outer, offset: 0, opacity: clamp(outer / TILE, 0, 1) },
+    { key: "swap", size: inner, offset: outer + GAP, opacity: clamp(inner / TILE, 0, 1) * (1 - clamp(over / (fullLeft(w) - REST.left), 0, 1)) },
   ];
 }
 
-/** One meal as a solid coloured card. Tap to open it; swipe left for Skip and Swap, right for Made it. */
+/** One meal as a solid coloured card. Tap to open it; swipe left for Swap and Skip, right for Made it. */
 export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onToggle, onDone, onSkip, onSwap }: Props) {
   const [drag, setDrag] = useState<number | null>(null); // the card's offset while a finger is on it
   const [exit, setExit] = useState<"done" | "skip" | null>(null);
@@ -249,10 +250,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
     g.current = null;
     if (!s || s.id !== e.pointerId || !s.on) return;
     const to = at(s, e.clientX);
-    if (to <= -fullLeft(w)) {
-      setDrag(null);
-      return run.swap();
-    }
+    if (to <= -fullLeft(w)) return fling("skip");
     if (to >= fullRight(w)) return fling("done");
     // Half an action out, or a flick that way, opens it; a flick back closes it.
     const flick = Math.abs(s.v) > 0.4 && e.timeStamp - s.last.t < 60 ? Math.sign(s.v) : 0;
@@ -277,7 +275,16 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
   const tap = () => {
     if (moved.current) moved.current = false;
     else if (swiped) onSwiped(null);
-    else onToggle(box.current?.querySelector<HTMLElement>("[data-meal-toggle]") ?? box.current!);
+    else {
+      // Closed, the switch says Ingredients, so that's what a tap on the card opens to.
+      if (!open) setTab("ingredients");
+      onToggle(box.current?.querySelector<HTMLElement>("[data-meal-toggle]") ?? box.current!);
+    }
+  };
+  /** Feedback r10: the switch is on closed cards too; choosing a half opens the card to it. */
+  const choose = (t: DetailTab) => {
+    if (!open || swiped || moved.current) tap();
+    if (!swiped) setTab(t);
   };
   const run: Record<ActionKey, () => void> = {
     done: () => fling("done"),
@@ -351,7 +358,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
         >
           {/* Feedback r9: "even more subtle": smaller, and as light as it can go and still read on all three card colours. */}
           <span data-meal-meta className="block text-[12px] leading-5 text-[#5c5e74]">{meta}</span>
-          <span data-meal-title className="mt-2 line-clamp-4 block text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+          <span data-meal-title className={clsx("mt-2 text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]", open ? "block" : "line-clamp-4")}>
             {meal.title}
           </span>
           {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>}
@@ -364,9 +371,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           <VoiceLink href={`${cookHref}?listen=1`} label="Cook with voice" size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
         )}
 
-        <Collapse open={open} reduced={reduced}>
-          <DetailTabs label="Meal details" className="mx-5" tab={tab} onTab={setTab} panelId={`${uid}-panel`} idFor={(t) => `${uid}-${t}`} />
-        </Collapse>
+        <DetailTabs label="Meal details" className="mx-5 mt-1" tab={tab} onTab={choose} panelId={open ? `${uid}-panel` : undefined} idFor={(t) => `${uid}-${t}`} />
 
         {/* Feedback r1: tapping the preview opens it too (the button above is the keyboard path). Open, it's for reading: a tap there only puts a swiped card back. */}
         <div onClick={open && !swiped ? undefined : tap} className={open ? undefined : "cursor-pointer"}>
@@ -388,7 +393,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
               data-card-action={k}
               disabled={exit !== null}
               onClick={run[k]}
-              className="sr-only focus-visible:not-sr-only focus-visible:h-11 focus-visible:rounded-full focus-visible:bg-white focus-visible:px-5 focus-visible:text-[15px] focus-visible:font-medium focus-visible:outline-ink"
+              className="sr-only focus-visible:not-sr-only focus-visible:h-11 focus-visible:rounded-btn focus-visible:bg-white focus-visible:px-5 focus-visible:text-[15px] focus-visible:font-medium focus-visible:outline-ink"
             >
               {ACTIONS[k].label}
             </button>

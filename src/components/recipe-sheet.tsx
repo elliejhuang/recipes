@@ -334,9 +334,9 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
               </h2>
               {(tags.length > 0 || full) && (
                 <button type="button" disabled={!full} aria-label={`Meals: ${tags.join(", ") || "none"}. Change`} onClick={() => setEditing("meals")} className="-mb-2 flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg py-2 text-left focus-visible:outline-ink">
-                  {!tags.length && <span className="rounded-full bg-white/60 px-2.5 py-1 text-xs leading-4 font-semibold text-ink/75">Add a meal</span>}
+                  {!tags.length && <span className="rounded-lg bg-white/60 px-2.5 py-1 text-xs leading-4 font-semibold text-ink/75">Add a meal</span>}
                   {tags.map((tag) => (
-                    <span key={tag} className="rounded-full bg-white/60 px-2.5 py-1 text-xs leading-4 font-semibold text-ink/75">
+                    <span key={tag} className="rounded-lg bg-white/60 px-2.5 py-1 text-xs leading-4 font-semibold text-ink/75">
                       {tag}
                     </span>
                   ))}
@@ -379,10 +379,10 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
         </div>
         <div role="status" className="pointer-events-none absolute inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] flex justify-center px-5">
           {toast && (
-            <div className="wheel-fade pointer-events-auto flex min-h-[52px] max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white">
+            <div className="wheel-fade pointer-events-auto flex min-h-[52px] max-w-full items-center gap-3 rounded-toast bg-ink py-1 pr-1 pl-5 text-white">
               <span className={clsx("truncate text-[15px] leading-5", !undoToast && "pr-4")}>{toast.text}</span>
               {undoToast && (
-                <button type="button" onClick={undoToast} className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white">
+                <button type="button" onClick={undoToast} className="h-11 shrink-0 rounded-btn px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white">
                   Undo
                 </button>
               )}
@@ -404,7 +404,7 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
           />
         )}
         {editing === "meals" && <MealsSheet value={periods} onChange={changeMeals} onClose={() => setEditing(null)} />}
-        {editing === "delete" && <DeleteSheet title={title} onDelete={remove} onClose={() => setEditing(null)} />}
+        {editing === "delete" && <DeleteSheet onDelete={remove} onClose={() => setEditing(null)} />}
         {loaded && editing === "calories" && <Calories loaded={loaded} servings={count ?? loaded.recipe.servings} onSaved={reload} onClose={() => setEditing(null)} />}
       </div>
     </div>

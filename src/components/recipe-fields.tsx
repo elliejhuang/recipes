@@ -59,7 +59,7 @@ export function InlineText({ label, value, onSave, className, placeholder, twoLi
       }}
       className={clsx(
         "peer block resize-none overflow-hidden border-0 [overflow-wrap:anywhere] placeholder:text-grape focus:outline-none",
-        pill ? "rounded-full bg-white/60 px-2.5 py-1 focus:bg-white" : "rounded-[4px] bg-transparent p-0 focus:bg-white/55 focus:shadow-[0_0_0_6px_rgba(255,255,255,0.55)]",
+        pill ? "rounded-lg bg-white/60 px-2.5 py-1 focus:bg-white" : "rounded-[4px] bg-transparent p-0 focus:bg-white/55 focus:shadow-[0_0_0_6px_rgba(255,255,255,0.55)]",
         twoLines && "max-h-[2lh] not-focus:!text-transparent focus:max-h-none",
         className,
       )}
@@ -132,7 +132,12 @@ export function SheetIngredients({ rows, servings, onServings, edits }: { rows: 
  *  "Amount" for one row: shown short ("2 tbsp"), kept as written unless it's changed. */
 function Amount({ row, onLine }: { row: Ingredient; onLine(line: string): void }) {
   const { amount, rest } = splitAmount(row.raw);
-  return <InlineText label="Amount" value={shortenAmount(amount)} onSave={(a) => onLine(`${a} ${amount ? rest : row.raw}`.trim())} placeholder="Amount" pill className={amountCls} />;
+  return (
+    // The pill is 28px tall; the label around it takes a tap over the row's whole height.
+    <label className="-my-2 block shrink-0 py-2">
+      <InlineText label="Amount" value={shortenAmount(amount)} onSave={(a) => onLine(`${a} ${amount ? rest : row.raw}`.trim())} placeholder="Amount" pill className={amountCls} />
+    </label>
+  );
 }
 
 function Line({ row, edits }: { row: Ingredient; edits: IngredientEdits }) {
@@ -251,7 +256,7 @@ function Servings({ value, onChange }: { value: number; onChange(n: number): voi
     </button>
   );
   return (
-    <div role="group" aria-label="Servings" className="mt-5 flex w-max items-center rounded-full bg-white/60 text-ink">
+    <div role="group" aria-label="Servings" className="mt-5 flex w-max items-center rounded-btn bg-white/60 text-ink">
       {step(-1, "Fewer servings", Minus, value <= 1)}
       <span aria-live="polite" className="min-w-[5.5rem] text-center text-[15px] leading-5 font-medium tabular-nums">
         {value === 1 ? "1 serving" : `${value} servings`}
@@ -295,7 +300,12 @@ export function SheetSteps({ method, edits }: { method: string | null; edits: St
             <InlineText
               label="Step"
               value={step.text}
-              onSave={(next) => (next ? edits.change(i, next) : edits.remove(i))}
+              onSave={(next) => {
+                if (next) return edits.change(i, next);
+                // Dropped here by its key: when the next step says the same thing, the text alone can't tell which one went.
+                setSteps((all) => all.filter((s) => s.key !== step.key));
+                edits.remove(i);
+              }}
               className="min-w-0 flex-1 text-[15px] leading-[22px] text-ink"
             />
           </li>

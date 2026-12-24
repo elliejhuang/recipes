@@ -300,7 +300,7 @@ function SingleList({
             type="button"
             onClick={clearAll}
             disabled={!clearable.length}
-            className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-2 text-[15px] leading-5 font-medium text-secondary hover:text-ink disabled:opacity-40"
+            className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-btn px-2 text-[15px] leading-5 font-medium text-secondary hover:text-ink disabled:opacity-40"
           >
             Clear
           </button>
@@ -345,12 +345,12 @@ function SingleList({
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(1.75rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-5"
       >
         {toast && (
           <div
             key={toast.id}
-            className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
+            className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-toast bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
           >
             <span className="truncate text-[15px] leading-5">{toast.text}</span>
             {toast.undo && (
@@ -358,7 +358,7 @@ function SingleList({
                 type="button"
                 data-undo
                 onClick={toast.undo}
-                className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15"
+                className="h-11 shrink-0 rounded-btn px-4 text-[15px] font-medium text-white hover:bg-white/15"
               >
                 Undo
               </button>
@@ -426,6 +426,8 @@ function Row({
         if (!s.live) {
           if (Math.abs(mx) < 10 || Math.abs(mx) < Math.abs(my) * 1.5) return;
           s.live = true;
+          // A press on the name puts the cursor in it; once it's a swipe, its outline would trail beside Delete.
+          if (e.currentTarget.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
           e.currentTarget.setPointerCapture(e.pointerId);
         }
         setDx(Math.min(0, mx));
@@ -447,7 +449,7 @@ function Row({
       {dx < 0 && (
         // Feedback r9: a pill with a gap before the row, like every other shape here; it was a square black block.
         // Feedback r1: the Delete reveal fills the gap the row leaves as it slides (the row itself stays transparent, so the sheet reads as one white surface).
-        <div aria-hidden className="absolute inset-y-0.5 right-2.5 flex items-center justify-center overflow-hidden rounded-full bg-ink text-[15px] font-medium text-white" style={{ width: Math.max(0, -dx - 18) }}>
+        <div aria-hidden className="absolute inset-y-0.5 right-2.5 flex items-center justify-center overflow-hidden rounded-btn-sm bg-ink text-[15px] font-medium text-white" style={{ width: Math.max(0, -dx - 18) }}>
           Delete
         </div>
       )}

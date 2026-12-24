@@ -144,11 +144,11 @@ export function MealsSheet({ value, onChange, onClose }: { value: string[]; onCh
   );
 }
 
-export function DeleteSheet({ title, onDelete, onClose }: { title: string; onDelete(): Promise<void>; onClose(): void }) {
+export function DeleteSheet({ onDelete, onClose }: { onDelete(): Promise<void>; onClose(): void }) {
   const [busy, setBusy] = useState(false);
   return (
     <EditSheet title="Delete this recipe?" onClose={onClose}>
-      <p className="pt-1 text-[15px] leading-[22px] text-secondary">{title} will be gone for good, with its photos and steps.</p>
+      <p className="pt-1 text-[15px] leading-[22px] text-secondary">Its photos and steps go too, for good.</p>
       <div className="flex flex-col gap-2 pt-5">
         <button
           type="button"

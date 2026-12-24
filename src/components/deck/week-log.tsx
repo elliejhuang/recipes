@@ -10,7 +10,7 @@ const weekday = (iso: string) => {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 };
 
-const btn = "h-11 rounded-full px-4 text-[15px] leading-5 font-medium focus-visible:outline-ink";
+const btn = "h-11 rounded-btn px-4 text-[15px] leading-5 font-medium focus-visible:outline-ink";
 
 function Sign({ meal }: { meal: DeckMeal }) {
   if (meal.status === "done" && meal.rating) return <Stars rating={meal.rating} />;

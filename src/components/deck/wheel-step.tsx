@@ -80,10 +80,10 @@ export function WheelStep({ title, image, onAdd, onClose }: { title: string; ima
       {failed && <p role="alert" className="mt-3 text-[13px] leading-5 text-warn">Couldn’t add it. Try again.</p>}
 
       <div className={clsx("mt-6 flex w-full flex-col gap-1 transition-opacity duration-200", added && "opacity-0")} inert={added}>
-        <button type="button" onClick={() => void add()} disabled={state !== "ask"} className="h-14 w-full rounded-full bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8]">
+        <button type="button" onClick={() => void add()} disabled={state !== "ask"} className="h-14 w-full rounded-btn bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8]">
           {state === "saving" ? "Adding…" : "Add to wheel"}
         </button>
-        <button type="button" onClick={onClose} disabled={state !== "ask"} className="h-11 w-full rounded-full text-[15px] font-medium text-secondary hover:text-ink">
+        <button type="button" onClick={onClose} disabled={state !== "ask"} className="h-11 w-full rounded-btn text-[15px] font-medium text-secondary hover:text-ink">
           Not now
         </button>
       </div>

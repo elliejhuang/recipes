@@ -49,7 +49,7 @@ const MEALS = [
 /** The cover photo's hidden file input — a `photoMenu`'s "Add photo" is a `<label htmlFor>` to this. */
 export const COVER_PHOTO_INPUT_ID = "recipe-cover-photo";
 
-const PILL = "rounded-full px-3.5 py-[7px] text-[15px] leading-[18px] border-[1.5px]";
+const PILL = "rounded-btn-sm px-3.5 py-[7px] text-[15px] leading-[18px] border-[1.5px]";
 
 /**
  * Add and Edit are the same screen: a photo (and where its circle crops), a
@@ -191,7 +191,7 @@ export function RecipeEditor({
           onClick={save}
           disabled={pending}
           className={clsx(
-            "items-center gap-1.5 rounded-full bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60",
+            "items-center gap-1.5 rounded-btn bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60",
             mode === "edit" ? "flex" : "hidden sm:flex",
           )}
         >
@@ -211,7 +211,7 @@ export function RecipeEditor({
             <button
               onClick={() => fileRef.current?.click()}
               className={clsx(
-                "items-center gap-1.5 rounded-full font-semibold",
+                "items-center gap-1.5 rounded-btn font-semibold",
                 shownPhoto ? "min-h-11 bg-stone px-5 text-[15px] leading-5" : "absolute right-3 bottom-3 bg-white/92 px-3 py-[7px] text-[13px] leading-4",
                 !shownPhoto && photoMenu ? "hidden sm:flex" : "flex",
               )}
@@ -269,7 +269,7 @@ export function RecipeEditor({
                 // inputs), rather than .chip's own full pill — back to the
                 // pill shape at sm+, where .chip is also how the desktop
                 // header's Scan photo/Paste text/Paste link read.
-                className={clsx("chip rounded-[14px] sm:rounded-full", on && "chip-on")}
+                className={clsx("chip", on && "chip-on")}
               >
                 {label}
               </button>
@@ -320,14 +320,14 @@ export function RecipeEditor({
               <button
                 onClick={() => startTransition(() => void deleteRecipe(recipeId))}
                 disabled={pending}
-                className="rounded-full bg-warn px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-60"
+                className="rounded-btn-sm bg-warn px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-60"
               >
                 Yes, delete
               </button>
               <button
                 onClick={() => setConfirmingDelete(false)}
                 disabled={pending}
-                className="rounded-full bg-stone px-3.5 py-1.5 text-[13px] font-semibold"
+                className="rounded-btn-sm bg-stone px-3.5 py-1.5 text-[13px] font-semibold"
               >
                 Cancel
               </button>
@@ -376,12 +376,12 @@ function OptionPill({
   };
   const { amount, rest } = splitAmount(line);
   const food = rest || parseIngredientLine(line).name || line;
-  const chip = "rounded-full px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold";
+  const chip = "rounded-lg px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold";
 
   return (
     <div
       className={clsx(
-        "flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] py-[4px] pr-3.5 pl-[4px] text-[15px] leading-[18px]",
+        "flex max-w-full items-center gap-1.5 rounded-btn border-[1.5px] py-[4px] pr-3.5 pl-[4px] text-[15px] leading-[18px]",
         selected ? "border-ink bg-ink text-white" : "border-rule bg-white",
       )}
     >
@@ -458,7 +458,7 @@ function AmountChipInput({
       aria-label={`Amount of ${food}`}
       placeholder="100 g"
       size={Math.max(5, value.length + 1)}
-      className="shrink-0 rounded-full bg-white px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-faint"
+      className="shrink-0 rounded-btn-sm bg-white px-[9px] py-[3px] text-[13px] leading-[18px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-faint"
     />
   );
 }
@@ -622,7 +622,7 @@ function IngredientsEditor({
                     aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
                     className={clsx(
                       // Feedback r9: a pill either way, so an amount reads as something you can type.
-                      "shrink-0 rounded-full bg-white px-2.5 py-1 text-[13px] leading-[18px] text-secondary",
+                      "shrink-0 rounded-lg bg-white px-2.5 py-1 text-[13px] leading-[18px] text-secondary",
                       amount ? "font-semibold" : "font-medium",
                     )}
                   >

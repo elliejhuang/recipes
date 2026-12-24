@@ -199,6 +199,8 @@ export function WeekCheckin() {
 
   const season = seasonOf(new Date());
   const waiting = meals === null && !lastFailed;
+  const skipped = rest.missed.filter((m) => !m.swappedFor).length;
+  const missed = [count(skipped, "skipped"), count(rest.missed.length - skipped, "swapped")].filter(Boolean).join(", ");
   const shownSeason = state.season === AUTO ? season : state.season;
 
   return (
@@ -214,32 +216,28 @@ export function WeekCheckin() {
         {lastFailed ? (
           <p className="flex items-center justify-between text-[15px] leading-6 text-secondary">
             Couldn&apos;t load last week.
-            <button type="button" onClick={loadLast} className="min-h-11 rounded-full px-3 font-medium text-ink">Try again</button>
+            <button type="button" onClick={loadLast} className="min-h-11 rounded-btn px-3 font-medium text-ink">Try again</button>
           </p>
         ) : meals === null ? (
           <p aria-hidden className="invisible text-[15px] leading-6">&nbsp;</p>
         ) : kept.length ? (
           <>
+            {/* Feedback r10: one short line, above the meals. */}
+            <p className="-mt-1 mb-3 truncate text-[13px] leading-5 text-secondary">Tap to edit, swipe left to leave out{missed && ` · ${missed}`}</p>
             <div className="space-y-2">
               {kept.map((m) => (
                 <MadeCard key={m.id} meal={m} onOpen={() => edit(m)} onRemove={() => patch({ leftOut: [...latest.current.leftOut, m.id] })} />
               ))}
             </div>
-            <p className="mt-2 text-[13px] leading-5 text-secondary">Tap a meal to edit it. Swipe left to leave it out of the copy.</p>
           </>
         ) : (
-          <p className="text-[15px] leading-6 text-secondary">{meals.length ? "Everything is left out." : "No meals marked made yet."}</p>
+          <p className="text-[15px] leading-6 text-secondary">{meals.length ? "Everything is left out." : "No meals marked made yet."}{missed && ` ${missed}.`}</p>
         )}
         {/* Left-out meals stay left out, so there has to be a way back. */}
         {meals && kept.length < meals.length && (
-          <button type="button" onClick={() => patch({ leftOut: latest.current.leftOut.filter((id) => !meals.some((m) => m.id === id)) })} className="-ml-3 min-h-11 rounded-full px-3 text-[15px] leading-5 font-medium text-ink">
+          <button type="button" onClick={() => patch({ leftOut: latest.current.leftOut.filter((id) => !meals.some((m) => m.id === id)) })} className="-ml-3 min-h-11 rounded-btn px-3 text-[15px] leading-5 font-medium text-ink">
             Put back <span className="font-normal text-secondary">{meals.length - kept.length}</span>
           </button>
-        )}
-        {rest.missed.length > 0 && (
-          <p className="text-[13px] leading-5 text-secondary">
-            Claude also hears about {[count(rest.missed.filter((m) => !m.swappedFor).length, "skipped"), count(rest.missed.filter((m) => m.swappedFor).length, "swapped")].filter(Boolean).join(" and ")}.
-          </p>
         )}
       </Section>
 
@@ -286,7 +284,7 @@ export function WeekCheckin() {
         // Copying before last week is in would leave it out without a word.
         disabled={waiting}
         onClick={copy}
-        className="mt-8 h-14 w-full rounded-xl bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-lemon"
+        className="mt-8 h-14 w-full rounded-btn bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-lemon"
       >
         <span aria-hidden>{copied ? "Copied" : "Copy for Claude"}</span>
       </button>
@@ -358,7 +356,7 @@ export function WeekCheckin() {
                   ))}
                 </ul>
               )}
-              <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-xl bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+              <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-btn bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
                 {saving ? "Adding…" : "Add to plan"}
               </button>
             </div>

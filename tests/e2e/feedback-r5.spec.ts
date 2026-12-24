@@ -49,7 +49,7 @@ async function drag(page: Page, el: Locator, dx: number, release = true) {
 
 const act = (card: Locator, k: "swap" | "skip" | "done") => card.locator(`[data-swipe-action="${k}"]`);
 
-/** Round 9: a full swipe opens Swap, so skipping is swipe, then tap. */
+/** Halfway, then tap Skip. */
 async function skip(page: Page, card: Locator) {
   await drag(page, card, -190);
   await act(card, "skip").click();
@@ -71,7 +71,7 @@ test("R5-1 'You should still be able to see like the swap and the skip': both st
   const box = (await card.boundingBox())!;
   const cardRadius = await card.evaluate((el) => Math.max(...[el, ...el.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().height >= el.getBoundingClientRect().height - 1).map((n) => parseFloat(getComputedStyle(n).borderTopLeftRadius) || 0)));
   const at: number[] = [];
-  for (const k of ["skip", "swap"] as const) {
+  for (const k of ["swap", "skip"] as const) {
     const b = (await act(card, k).boundingBox())!;
     expect(Math.abs(b.height - box.height), `${k} is full height`).toBeLessThanOrEqual(1);
     expect(Math.abs(b.y - box.y)).toBeLessThanOrEqual(1);
@@ -79,7 +79,7 @@ test("R5-1 'You should still be able to see like the swap and the skip': both st
     expect(await act(card, k).evaluate((e) => parseFloat(getComputedStyle(e).opacity))).toBeGreaterThan(0.98);
     at.push(b.x, b.x + b.width);
   }
-  expect(at[2] - at[1], "round 9: Skip is left of Swap, with a gap").toBeGreaterThanOrEqual(4);
+  expect(at[2] - at[1], "round 10: Swap is left of Skip, with a gap").toBeGreaterThanOrEqual(4);
   // Still open a moment later: nothing fires until one is tapped.
   await page.waitForTimeout(800);
   await expect(act(card, "skip")).toBeVisible();
@@ -105,7 +105,7 @@ test("R5-2 the two actions do what they say when tapped, and tapping the card pu
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of wed'")).toBe("skipped");
 });
 
-test("R5-3 one card open at a time; a full swipe opens Swap (round 9; it used to skip); swiping right a little shows Made it and waits", async ({ page }) => {
+test("R5-3 one card open at a time; a full swipe skips (round 10); swiping right a little shows Made it and waits", async ({ page }) => {
   nameLunches();
   await plan(page);
   const cards = page.locator("article");
@@ -117,8 +117,8 @@ test("R5-3 one card open at a time; a full swipe opens Swap (round 9; it used to
   await expect(act(cards.nth(1), "done")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await drag(page, lunch(page, "thu"), -310);
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(lunch(page, "thu")).toHaveCount(1);
+  await expect(lunch(page, "thu")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("R5-4 'swap for any lunch in this week's meal plan': the sheet lists this week's lunches and trades the days, and undo trades back", async ({ page }) => {
@@ -216,7 +216,8 @@ test("R5-7 skipped meals still show when nothing else is left to cook", async ({
 test("R5-8 'I want the instructions for how to make something to appear when I click on the tile as well'", async ({ page }) => {
   await plan(page);
   const card = page.locator('article[aria-label^="Lunch: Chicken, farro"]').first();
-  await expect(card.getByRole("tab", { name: "Steps" })).toBeHidden();
+  // Round 10: the switch is on a closed card too.
+  await expect(card.getByRole("tab", { name: "Steps" })).toBeVisible();
   await card.locator("[data-meal-toggle]").click();
   const tabs = card.getByRole("tablist", { name: "Meal details" });
   await expect(tabs.getByRole("tab")).toHaveText(["Ingredients", "Steps"]);

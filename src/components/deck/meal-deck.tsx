@@ -379,7 +379,7 @@ function Toasts({ toast, onUndo }: { toast: Toast | null; onUndo(): void }) {
       {toast && (
         <div
           key={toast.id}
-          className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
+          className="wheel-fade pointer-events-auto flex max-w-full items-center gap-3 rounded-toast bg-ink py-1 pr-1 pl-5 text-white shadow-[0_8px_32px_rgba(0,0,0,0.16)]"
         >
           <span className="truncate text-[15px] leading-5">{toast.text}</span>
           {toast.undo && (
@@ -387,7 +387,7 @@ function Toasts({ toast, onUndo }: { toast: Toast | null; onUndo(): void }) {
               type="button"
               onClick={onUndo}
               data-toast-undo
-              className="h-11 shrink-0 rounded-full px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white"
+              className="h-11 shrink-0 rounded-btn px-4 text-[15px] font-medium text-white hover:bg-white/15 focus-visible:outline-white"
             >
               Undo
             </button>

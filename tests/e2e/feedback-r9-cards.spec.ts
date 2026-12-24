@@ -1,6 +1,6 @@
 /**
  * Feedback round 9 (2026-12-23), plan cards and the cooking view.
- *  Plan: no buttons on a card. Swipe left: Skip and Swap stay until one is tapped; a full swipe opens Swap and never skips.
+ *  Plan: no buttons on a card. Swipe left: Swap and Skip stay until one is tapped; a full swipe skips (round 10).
  *   The swipes work on an open card too. [data-card-action] are the same actions for keyboards and VoiceOver.
  *  Voice, Steps page: scrolling moves the highlight while the list stays put; a list taller than the screen shifts only
  *   as far as it has to. Ingredients page: always lands square, with its side margin.
@@ -40,14 +40,14 @@ test("R9-1 a long swipe that isn't a full one still waits, with Skip and Swap bo
   await expect(page.locator("article")).toHaveCount(count);
 });
 
-test("R9-2 a full swipe opens Swap, and closing it leaves the meal where it was", async ({ page }) => {
+test("R9-2 a full swipe skips (round 10; it used to open Swap), and Undo brings the meal back", async ({ page }) => {
   await plan(page);
   const card = page.locator("article").first();
   const [count, label] = [await page.locator("article").count(), await card.getAttribute("aria-label")];
   await drag(page, card, -320);
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.locator("article")).toHaveCount(count - 1);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("[data-toast-undo]").click();
   await expect(page.locator("article")).toHaveCount(count);
   await expect(card).toHaveAttribute("aria-label", label!);
 });

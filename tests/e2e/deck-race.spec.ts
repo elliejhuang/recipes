@@ -17,14 +17,14 @@ async function slowFirstAction(page: Page) {
 }
 
 /**
- * The card has no visible buttons any more. B7 uses the full swipes a finger makes; B8 uses the hidden buttons that
- * keyboards and VoiceOver get, so both ways of acting on a just-swapped card stay covered.
+ * The card has no visible buttons any more. B7 uses the swipes a finger makes: halfway left leaves Swap and Skip
+ * showing (a full left swipe skips), and a full right swipe is Made it. B8 uses the hidden buttons that keyboards and
+ * VoiceOver get, so both ways of acting on a just-swapped card stay covered.
  */
-async function fullSwipe(page: Page, card: Locator, way: "left" | "right") {
+async function swipe(page: Page, card: Locator, dx: number) {
   await card.scrollIntoViewIfNeeded();
   const box = (await card.boundingBox())!;
-  const x0 = way === "left" ? box.x + box.width - 20 : box.x + 20;
-  const dx = way === "left" ? -320 : 320;
+  const x0 = dx < 0 ? box.x + box.width - 20 : box.x + 20;
   await page.mouse.move(x0, box.y + 50);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (dx * i) / 10, box.y + 50);
@@ -43,12 +43,14 @@ test("B7: Made it on a just-swapped card marks the swapped-in meal done, even on
   await page.goto(`/?${DS}`);
   await slowFirstAction(page);
   const first = page.locator("article").first();
-  await fullSwipe(page, first, "left"); // opens Swap
+  await swipe(page, first, -190); // halfway: Swap and Skip stay showing
+  await page.waitForTimeout(450); // the card settles
+  await first.locator('[data-swipe-action="swap"]').click();
   const option = replacement(page);
   const optionText = (await option.textContent())?.trim() ?? "";
   await option.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await fullSwipe(page, page.locator("article").first(), "right"); // Made it
+  await swipe(page, page.locator("article").first(), 320); // Made it
   await page.getByRole("button", { name: "Save and close" }).click();
   const doneTitle = () => sandboxQuery("select coalesce(string_agg(title, '|'), '') from plan_meals where status = 'done'");
   await expect.poll(doneTitle, { timeout: 10000 }).not.toBe("");

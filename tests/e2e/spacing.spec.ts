@@ -21,6 +21,8 @@ for (const path of ["/groceries?list=week&", "/recipes/1?", "/?"]) {
 test("Add a recipe leaves the same gap above the link and the text", async ({ page }) => {
   const gap = async (url: string, next: string) => {
     await page.goto(url);
+    // The words are streamed in hidden first, so wait until they show.
+    await expect(page.getByText("Paste a link and it")).toBeVisible();
     const intro = (await page.getByText("Paste a link and it").boundingBox())!;
     const below = (await page.locator(next).first().boundingBox())!;
     return below.y - (intro.y + intro.height);

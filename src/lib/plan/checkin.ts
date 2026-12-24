@@ -71,10 +71,10 @@ export const GOALS = ["Lose fat", "Build muscle", "More energy", "Maintain"] as 
 export const ACTIVITY = ["Light", "Moderate", "Active", "Intense"] as const;
 /** What each level means, shown beside it and sent to Claude with it. */
 export const ACTIVITY_MEANS: Record<(typeof ACTIVITY)[number], string> = {
-  Light: "Mostly sitting, exercise 1 to 3 days a week",
-  Moderate: "On your feet a bit, exercise 3 to 5 days a week",
-  Active: "Hard exercise 6 or 7 days a week",
-  Intense: "Hard training every day, or a physical job too",
+  Light: "1 to 3 workouts a week",
+  Moderate: "3 to 5 workouts a week",
+  Active: "Hard workouts most days",
+  Intense: "Hard training every day",
 };
 export const SEASONS = ["Winter", "Spring", "Summer", "Autumn"] as const;
 export const CYCLE = ["Period", "Follicular", "Ovulation", "Luteal"] as const;

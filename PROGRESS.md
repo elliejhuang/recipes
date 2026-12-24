@@ -4,27 +4,27 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 **Live version:** `main` at 909cd9c (PR #13), deployed on Vercel
 
 ## Now
 
-Nothing is half-built. Next up is using the app for a real week and fixing what gets in the way.
+Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #14, #15, #16, #17, #18 and #20. Nothing in it is live until Ellie merges it.
 
 ## Next
 
-1. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
-2. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
-3. Decide on PR #11 (Claude connector: save and read the week plan). Open, not reviewed.
-4. Decide whether Your week should sync between Safari and the iPhone app. Today it's saved on each device.
+1. Merge that pull request, then reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
+2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
+3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
+4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
+5. Decide on PR #11 (Claude connector: save and read the week plan). Open, not reviewed.
+6. Decide whether Plan next week should sync between Safari and the iPhone app. Today it's saved on each device.
 
 ### Known small issues
 
-- If a recipe has the same step twice in a row, clearing one can confuse the two.
 - Undo only covers the last thing removed.
 - An ingredient choice's name can only be changed in the full editor.
 - "1 14-oz can" is read as amount "1 14".
-- After a week imported without groceries, voice says there's no list, though the Groceries tab still shows the last one.
 - Two browser tests are timing-sensitive: `r7c` c13 and the `r6f` quick flick. Rerun them alone before trusting a failure.
 
 ## Done
@@ -42,11 +42,12 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Product**
 - Claude writes the week and the app is where you act on it. It is a planner, not a calorie tracker: no daily totals, no rings, just numbers.
-- Your week is one editable page with a single Copy for Claude. Low ratings fill "Recipes I don't like" and go to Claude.
+- Plan next week is one editable page with a single Copy for Claude. Low ratings fill "Recipes I don't like" and go to Claude.
 - Lunch and dinner are separate labels over one shared set of recipes.
 
 **Plan**
-- Swiping left leaves Skip and Swap showing. A full swipe opens Swap, and Skip always takes a tap, because skipping by accident was too easy. Right is Made it.
+- Swiping left halfway leaves Swap and Skip showing, to tap. All the way skips. Past the two buttons the card drags at half speed, because skipping by accident was too easy. Right is Made it.
+- The Ingredients and Steps switch shows on closed cards too; tapping a half opens the card to it.
 - No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
 - Skipped meals stay available, in the swap list and in the "Earlier this week" log.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.
@@ -57,7 +58,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - The blank line for adding an item is at the end.
 
 **Recipe sheet**
-- No Edit button. Everything saves where it's typed; photo, tags and delete are under "Photo, meals and more".
+- No Edit button. Everything saves where it's typed; tap the photo, tags or calories to change them, each in its own bottom sheet.
+- Calories are edited per ingredient: Scan label on the right, then calories, protein, fat and fiber in a row. Carbs and sugar follow the calories.
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
@@ -69,6 +71,9 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Never commit the signing team id in `ios/MyTable.xcodeproj/project.pbxproj`.
 
 **Design**
+- Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
+- Hint text is `#6e6e73`, short, and never takes two lines.
+- Undo sits above the bottom bar and never touches it.
 - Pale cards with dark text. Colours: lemon `#efebc0`, sky `#6daedb` (never for text), carbon `#222`, grape `#4b4e6d`, thistle `#e9d2f4`.
 - Roomy and quiet: few boxes, lines, shadows and icons. About me is modelled on a Headspace choice screen.
 

@@ -167,7 +167,7 @@ export function CookedSheet({
             type="button"
             onClick={() => file.current?.click()}
             disabled={busy === "photo"}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-stone px-5 text-[15px] font-medium text-ink hover:bg-pill disabled:opacity-50"
+            className="inline-flex h-11 items-center gap-2 rounded-btn bg-stone px-5 text-[15px] font-medium text-ink hover:bg-pill disabled:opacity-50"
           >
             <Camera size={20} strokeWidth={1.75} />
             {busy === "photo" ? "Adding…" : photo ? "Change photo" : "Add photo"}
@@ -232,7 +232,7 @@ export function CookedSheet({
           type="button"
           onClick={() => void save(true)}
           disabled={busy !== null}
-          className="mt-4 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
+          className="mt-4 h-12 w-full rounded-btn bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
         >
           {busy === "save" ? "Saving…" : "Done"}
         </button>

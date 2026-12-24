@@ -34,9 +34,9 @@ test("R9-w2 the arrow is level with the label; two goals fit without '+1 more'; 
   await expect(goals.getByText(/more$/).locator("visible=true")).toHaveCount(0);
   const activity = page.getByRole("button", { name: /^Activity/ });
   await expect(activity.locator("[data-goal-tag]")).toHaveText("Light");
-  await expect(activity).not.toContainText("days a week");
+  await expect(activity).not.toContainText("workouts");
   await activity.click();
-  await expect(page.getByRole("radio", { name: "Light", exact: true })).toContainText("exercise 1 to 3 days a week");
+  await expect(page.getByRole("radio", { name: "Light", exact: true })).toContainText("1 to 3 workouts");
 });
 
 test("R9-w3 tapping a last-week meal opens it; rating, note and photo are saved and shown; a swipe doesn't open it", async ({ page }) => {
