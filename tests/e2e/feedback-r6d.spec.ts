@@ -54,7 +54,7 @@ async function open(page: Page, o: Opts = {}) {
   await page.goto(`/cook/preview?${DS}`);
   await expect(orb(page)).toBeVisible();
 }
-const orb = (p: Page) => p.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (p: Page) => p.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const starts = (p: Page) => p.evaluate(() => (window as any).__rec.starts as number);
 const say = async (p: Page, t: string, isFinal = true) => p.evaluate(([t, f]) => (window as any).__emit(t, f), [t, isFinal] as const);
 const listenNow = async (p: Page) => { await orb(p).click(); await expect.poll(() => starts(p)).toBe(1); };

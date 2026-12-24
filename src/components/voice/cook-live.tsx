@@ -7,6 +7,6 @@ import { CookScreen } from "./cook-screen";
 
 const actions: CookActions = { checkGroceries, finish: deckDone };
 
-export function CookLive({ data }: { data: CookData }) {
-  return <CookScreen data={data} actions={actions} />;
+export function CookLive({ data, closeHref }: { data: CookData; closeHref: string }) {
+  return <CookScreen data={data} actions={actions} closeHref={closeHref} />;
 }

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { clsx } from "clsx";
 import { setNavSlot } from "./nav-slot";
+import { useToday } from "./deck/use-today";
+import { VoiceLink } from "./voice/voice-link";
 import { BookOpen, CalendarDays, Apple } from "lucide-react";
 
 const SHOWN = ["/", "/deck-preview", "/groceries", "/groceries/preview"];
@@ -12,6 +14,7 @@ const SHOWN = ["/", "/deck-preview", "/groceries", "/groceries/preview"];
 function Tabs() {
   const pathname = usePathname();
   const recipes = useSearchParams().get("view") === "recipes";
+  const today = useToday("");
   if (!SHOWN.includes(pathname)) return null;
   const preview = pathname.endsWith("preview");
   const groceries = pathname.startsWith("/groceries");
@@ -28,7 +31,7 @@ function Tabs() {
       aria-label="Primary"
       className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-30"
     >
-      {/* Feedback r1b: a Dusty Grape island (inset 16px, 30px radius, soft shadow + top highlight); the active tab is a white pill; the Plan page's voice orb is portalled into the slot at the right end. */}
+      {/* Feedback r1b: a Dusty Grape island (inset 16px, 30px radius, soft shadow + top highlight); the active tab is a white pill; the voice orb sits at the right end on every tab. Plan portals its own in, because it knows about cards just marked or swapped. */}
       <div className="mx-auto max-w-md px-4">
         <div className="pointer-events-auto flex h-[68px] items-center gap-1 rounded-[30px] bg-grape p-1.5 shadow-[0_10px_30px_rgba(75,78,109,0.35),inset_0_1px_0_rgba(255,255,255,0.18)]">
           {tabs.map(({ id, label, href, Icon }) => {
@@ -48,14 +51,21 @@ function Tabs() {
               </Link>
             );
           })}
-          <div ref={setNavSlot} className="flex shrink-0 items-center" />
+          {current === "plan" ? (
+            <div ref={setNavSlot} className="flex min-w-15 shrink-0 items-center" />
+          ) : (
+            <VoiceLink
+              href={preview ? "/cook/preview?listen=1" : `/cook/next?listen=1&from=${current}&day=${today}`}
+              className="ml-1 size-14 shrink-0 focus-visible:outline-white"
+            />
+          )}
         </div>
       </div>
     </nav>
   );
 }
 
-/** Floating tab pill: Plan | Recipes | Groceries. The round voice button sits at its right on the meal plan. */
+/** Floating tab pill: Plan | Recipes | Groceries. The round voice button sits at its right. */
 export function BottomNav() {
   return (
     <Suspense>

@@ -2,10 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { createPortal } from "react-dom";
-import { useNavSlot } from "@/components/nav-slot";
 import { usePathname, useRouter } from "next/navigation";
-import { Orb } from "@/components/voice/orb";
+import { PlanVoiceTab } from "@/components/voice/voice-link";
 import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
 import { PERIOD_COLOR, PERIOD_LABEL, byEatingOrder, slotPosition } from "@/lib/plan/types";
 import { CookedSheet, type CookedActions } from "./cooked-sheet";
@@ -25,16 +23,6 @@ type Undo = { before: [id: number, prev: Override | undefined][]; saved: Promise
 type Toast = { id: number; text: string; undo?: Undo };
 
 const TOAST_MS = 8000;
-
-/** iOS only lets speech play after a tap: a silent utterance on the press unlocks it for the voice screen. */
-function primeSpeech() {
-  if (!(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))) return;
-  try {
-    const u = new SpeechSynthesisUtterance(" ");
-    u.volume = 0;
-    window.speechSynthesis?.speak(u);
-  } catch {}
-}
 
 /** Puts each card back to what it showed before. */
 const revert = (o: Record<number, Override>, before: Undo["before"]) => {
@@ -102,7 +90,6 @@ export function MealDeck({
   const router = useRouter();
   const pathname = usePathname();
   const reduced = useReducedMotion();
-  const navSlot = useNavSlot();
   const [over, setOver] = useState<Record<number, Override>>({});
   const [toast, setToast] = useState<Toast | null>(null);
   const [swapFor, setSwapFor] = useState<DeckMeal | null>(null);
@@ -311,6 +298,7 @@ export function MealDeck({
       <div className="mx-auto max-w-md pb-[calc(7rem+env(safe-area-inset-bottom))]">
         {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
         <TopBar title="Plan" action="import" />
+        <PlanVoiceTab />
         <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
@@ -333,17 +321,7 @@ export function MealDeck({
       <TopBar title="Plan" action="import" />
 
       {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
-      {top && navSlot && createPortal(
-        <Link
-          href={`${cookHref(cookNext.id)}?listen=1`}
-          aria-label="Voice mode"
-          onPointerDown={primeSpeech}
-          className="ml-1 flex size-14 items-center justify-center overflow-hidden rounded-full bg-white"
-        >
-          <Orb state="idle" readLevel={() => 0} size={56} />
-        </Link>,
-        navSlot,
-      )}
+      <PlanVoiceTab href={cookNext && `${cookHref(cookNext.id)}?listen=1`} />
 
       <div className="mt-6 flex flex-col gap-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
         {queue.map((m, i) => (
