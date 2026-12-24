@@ -145,6 +145,7 @@ const meals: DeckMeal[] = SEEDS.map(([day, period, title, cal, p, f, fi, minutes
     planKey: `${iso(day)}-${period}`,
     date: iso(day),
     period,
+    position: i,
     title,
     servings: 1,
     minutes,
@@ -155,6 +156,7 @@ const meals: DeckMeal[] = SEEDS.map(([day, period, title, cal, p, f, fi, minutes
     recipeId: 100 + id,
     swapOptions: swaps(id, period, title, counts[0], counts[1], counts[2]),
     ingredients: INGREDIENTS[(id + period.length) % INGREDIENTS.length],
+    steps: ["Get everything out and chop what needs chopping.", "Cook the protein over medium-high heat, 5 to 6 minutes.", "Add the rest, toss together and taste for salt."],
     ...rest,
   };
 });

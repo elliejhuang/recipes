@@ -34,6 +34,19 @@ async function drag(page: Page, el: ReturnType<Page["locator"]>, dx: number, rel
   if (release) await page.mouse.up();
 }
 
+async function dragMiddle(page: Page, el: ReturnType<Page["locator"]>, dx: number, release = true) {
+  const box = (await el.boundingBox())!;
+  const y = box.y + box.height / 2; // sampling: rows are 44px now, so 60px down was the next item
+  const x0 = box.x + box.width / 2;
+  await page.mouse.move(x0, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(x0 + (dx * i) / 12, y);
+    await page.waitForTimeout(16);
+  }
+  if (release) await page.mouse.up();
+}
+
 test("R1-1 'delete the daily calories': no daily totals above the cards", async ({ page }) => {
   await plan(page);
   await expect(page.locator('section[aria-label="Today"]')).toHaveCount(0);
@@ -101,15 +114,16 @@ test("R1-4 'a smooth glide open': the title stays put and the card grows over se
   expect(biggest).toBeLessThanOrEqual(growth * 0.4);
 });
 
-test("R1-5a swipe left a little shows Swap and opens the swap sheet", async ({ page }) => {
+test("R1-5a a short swipe left leaves Swap and Skip showing; Swap opens the swap sheet", async ({ page }) => {
   await plan(page);
   const card = page.locator('article[aria-label^="Lunch:"]').first();
   await card.scrollIntoViewIfNeeded();
-  await drag(page, card, -100, false);
-  // The action revealed behind the card, like Mail or Messages.
-  await expect(page.locator('[data-swipe-action="swap"]')).toBeVisible();
-  await expect(page.locator('[data-swipe-action="skip"]')).toBeHidden();
-  await page.mouse.up();
+  await drag(page, card, -100);
+  // Both stay after release, and nothing happens until one is tapped.
+  await expect(card.locator('[data-swipe-action="swap"]')).toBeVisible();
+  await expect(card.locator('[data-swipe-action="skip"]')).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await card.locator('[data-swipe-action="swap"]').click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("dialog").locator("ul button").first()).toBeVisible();
 });
@@ -198,7 +212,7 @@ test("R1-8c groceries: swipe an item left to delete it", async ({ page }) => {
   const name = await itemName(page.getByRole("checkbox").first());
   const named = page.getByRole("checkbox", { name: new RegExp(`^${esc(name)}`, "i") });
   const row = page.locator("li").filter({ has: named }).first();
-  await drag(page, row, -250);
+  await dragMiddle(page, row, -250);
   await expect(named).toHaveCount(0);
 });
 
@@ -230,12 +244,14 @@ test("R1-8e groceries: tapping the dot checks an item off and it moves to the bo
   expect(isLastInSection).toBe(true);
 });
 
-test("R1-8f groceries: aisle sections stay, and Add item sits above the items", async ({ page }) => {
+test("R1-8f groceries: no aisle sections, and Add is the next line under the items", async ({ page }) => {
+  // Round 6 replaced the rest: "get rid of the dividing it by grocery section", "just have an empty bullet there".
+  // Round 8, "I would do C": the blank line moved from the top to the end of the list.
   await groceries(page);
-  await expect(page.getByText("Produce", { exact: true })).toBeVisible();
-  const add = (await page.getByPlaceholder(/add an item/i).boundingBox())!;
-  const firstItem = (await page.getByRole("checkbox").first().boundingBox())!;
-  expect(add.y).toBeLessThan(firstItem.y);
+  await expect(page.getByText("Produce", { exact: true })).toHaveCount(0);
+  const add = (await page.getByLabel("Add to list").boundingBox())!;
+  const lastItem = (await page.getByRole("checkbox").last().boundingBox())!;
+  expect(add.y).toBeGreaterThan(lastItem.y);
 });
 
 async function recipes(page: Page) {

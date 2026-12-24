@@ -2,21 +2,25 @@
 
 /**
  * Voice mode: one flat, full-screen cook view on a single background. The
- * recipe name and the close button sit at the top, the ingredients fill the
- * middle, the current step sits above a bottom row with the step controls on
- * the left and the orb (tap to start or stop, hold to talk) on the right.
+ * recipe name and the close button sit at the top; the middle swipes between
+ * Talk, Ingredients and Steps (every step listed, the current one highlighted;
+ * scroll or tap to move on, and after the last step it starts again); the orb (tap to start or stop, hold to
+ * talk) sits bottom right.
  * Voice only: no keyboard. Groceries are voice-only here too.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
-import { applyEffect, interpret, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { applyEffect, restoreIngredients, interpret, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { primeChime, ring } from "@/lib/voice/chime";
+import { forgetCook, loadCook, saveCook } from "@/lib/voice/cook-memory";
 import { useVoice, type VoiceState } from "@/lib/voice/use-voice";
 import css from "./cook.module.css";
+import { Offline } from "@/components/offline";
 import { Orb } from "./orb";
 
 type Line = { id: number; heard: string; reply: string; ok: boolean };
@@ -30,6 +34,9 @@ const STATE_LABEL: Record<VoiceState, string> = {
 
 const ICON = { size: 20, strokeWidth: 1.75 } as const;
 const HOLD_MS = 350;
+/** Where the current step rests, and how far down the list a step counts as "being read", in px. */
+const STEP_TOP = 12;
+const READ_LINE = 60;
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function CookScreen({
@@ -68,10 +75,24 @@ export function CookScreen({
   const [note, setNote] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
+  /** The reply last put away by moving on to another step. */
+  const [putAway, setPutAway] = useState(0);
+  const [announced, setAnnounced] = useState(0);
   const ingRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   const madeBtn = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+
+  /* Feedback r6: the steps list drives the highlight. A hand scroll (finger, wheel, page keys) picks the step at the
+     reading line near the top; a tap or a spoken "next" glides that step up to the line instead. */
+  const stepsRef = useRef<HTMLDivElement>(null);
+  /** True from a hand scroll until it settles, momentum included. A glide of ours never counts. */
+  const handScroll = useRef(false);
+  const lastScroll = useRef(0);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The step came from the scroll itself, so the list is already in the right place. */
+  const fromScroll = useRef(false);
+  useEffect(() => () => clearTimeout(settle.current), []);
 
   /* Only a region that actually scrolls joins the tab order. */
   useEffect(() => {
@@ -84,6 +105,37 @@ export function CookScreen({
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, [ctx.ingredients]);
+
+  /* The highlighted step glides to the top of the list. Only the list scrolls, never the pager. */
+  useLayoutEffect(() => {
+    const box = stepsRef.current;
+    const li = box?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!box || !li) return;
+    if (fromScroll.current) {
+      fromScroll.current = false;
+      return;
+    }
+    box.scrollTo({
+      top: box.scrollTop + li.getBoundingClientRect().top - box.getBoundingClientRect().top - STEP_TOP,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [ctx.step]);
+
+  /* Room under the last step, so it can reach the reading line too. */
+  useLayoutEffect(() => {
+    const box = stepsRef.current;
+    const ol = box?.querySelector<HTMLElement>("ol");
+    const lastLi = ol?.lastElementChild as HTMLElement | null | undefined;
+    if (!box || !ol || !lastLi) return;
+    const fit = () => {
+      ol.style.paddingBottom = `${Math.max(24, box.clientHeight - lastLi.offsetHeight - STEP_TOP)}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    ro.observe(lastLi);
+    return () => ro.disconnect();
+  }, [ctx.steps]);
 
   /* "Mark as made?" takes focus when it appears and hands it back when it goes. */
   const asking = ctx.pendingFinish;
@@ -98,7 +150,14 @@ export function CookScreen({
     }
   }, [asking]);
 
-  const commit = (next: CookCtx) => {
+  const commit = (next: CookCtx, byScroll = false) => {
+    if (next.step !== ctxRef.current.step) {
+      fromScroll.current = byScroll;
+      // Scrolling past steps isn't read out one by one; a tap or a spoken "next" is.
+      if (!byScroll) setAnnounced(next.step);
+      // A spoken or tapped step glides into place; what's left of a hand scroll mustn't pick another.
+      if (!byScroll) handScroll.current = false;
+    }
     ctxRef.current = next;
     setCtx(next);
   };
@@ -115,6 +174,7 @@ export function CookScreen({
     setFinishing(true);
     try {
       await actions.finish(data.mealId);
+      forgetCook(data.mealId);
       router.push(`/?cooked=${data.mealId}`);
     } catch {
       setFinishing(false);
@@ -124,9 +184,11 @@ export function CookScreen({
   }
 
   /** Asks Claude (Haiku) about the recipe; null if it's not set up, slow or fails. */
-  async function askClaude(question: string, c: CookCtx): Promise<string | null> {
+  async function askClaude(question: string, c: CookCtx, stop: AbortSignal): Promise<{ reply: string; ok: boolean }> {
+    const no = (reply: string) => ({ reply, ok: false });
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10_000);
+    stop.addEventListener("abort", () => ctrl.abort());
     try {
       const res = await fetch("/api/cook/ask", {
         method: "POST",
@@ -139,30 +201,31 @@ export function CookScreen({
           steps: c.steps,
           step: c.step,
           ingredients: c.ingredients.map((i) => i.line),
-          recent: log.slice(-3).map(({ heard, reply }) => ({ heard, reply })),
+          recent: recentForClaude(log),
         }),
       });
-      if (!res.ok) return null;
+      if (res.status === 503) return no("Claude isn't set up yet. I can still help with steps, amounts and timers.");
+      if (!res.ok) return no("Something went wrong with that one. Try again.");
       const body = (await res.json()) as { reply?: unknown };
-      return typeof body.reply === "string" && body.reply ? body.reply : null;
+      return typeof body.reply === "string" && body.reply ? { reply: body.reply, ok: true } : no("I didn't get an answer. Try again.");
     } catch {
-      return null;
+      return no(ctrl.signal.aborted ? "That took too long. Ask me again." : "I can't get online right now. Check your connection.");
     } finally {
       clearTimeout(t);
     }
   }
 
   /** One heard sentence in, one spoken reply out. */
-  async function handle(text: string): Promise<string | null> {
+  async function handle(text: string, stop: AbortSignal): Promise<string | null> {
     const base = { ...ctxRef.current, timerLeft: timerLeft() };
     const out = interpret(text, base);
     if (out.ignore) return null;
     if (out.reply === UNKNOWN_REPLY && !out.effects.length) {
       // The rules had nothing; ask Claude. Taps made while it thinks stay put.
-      const answer = await askClaude(text, base);
-      const reply = answer ?? out.reply;
+      const { reply, ok } = await askClaude(text, base, stop);
+      if (stop.aborted) return null;
       commit({ ...ctxRef.current, timerLeft: null, lastReply: reply });
-      setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok: answer !== null }]);
+      setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok }]);
       return reply;
     }
     let next = base;
@@ -181,6 +244,8 @@ export function CookScreen({
         actions.checkGroceries(e.ids, e.checked).catch(() => setNote("Couldn't update the grocery list."));
       } else if (e.type === "finish") {
         void doFinish();
+      } else if (e.type === "pause-listening") {
+        voiceRef.current?.pause();
       } else if (e.type === "stop-speaking") {
         voiceRef.current?.stopSpeaking();
       }
@@ -190,7 +255,7 @@ export function CookScreen({
     return out.reply || null;
   }
 
-  const voice = useVoice((text) => handle(text));
+  const voice = useVoice((text, _source, stop) => handle(text, stop), ctx.ingredients.map((i) => i.name));
   useEffect(() => {
     voiceRef.current = voice;
   });
@@ -221,12 +286,58 @@ export function CookScreen({
         setTimerEnd(null);
         setTimerDone(true);
         navigator.vibrate?.([200, 100, 200]);
-        const v = voiceRef.current;
-        if (v?.active) v.speak("Timer's done.");
+        ring();
+        // Said after the ring, not over it.
+        setTimeout(() => {
+          const v = voiceRef.current;
+          if (v?.active) v.speak("Timer's done.");
+        }, 1200);
       }
     }, 250);
     return () => clearInterval(id);
   }, [timerEnd]);
+
+  /* A ring is easy to miss with the tap running: again at 12 and 24 seconds, until she dismisses it. */
+  useEffect(() => {
+    if (!timerDone) return;
+    const again = [setTimeout(ring, 12_000), setTimeout(ring, 24_000)];
+    return () => again.forEach(clearTimeout);
+  }, [timerDone]);
+
+  /* Her place, changed amounts and the timer survive leaving voice mode. Read after the first paint, since the server
+     can't know them; nothing is written until that has happened. */
+  const remembered = useRef(false);
+  useEffect(() => {
+    const m = loadCook(data.mealId);
+    if (m) {
+      const start = ctxRef.current;
+      // A recipe she had scaled comes back the same size.
+      const c = m.scale && m.scale !== 1 ? applyEffect(start, { type: "scale", factor: m.scale }) : start;
+      commit({
+        ...c,
+        step: Math.min(Math.max(0, m.step), Math.max(0, c.steps.length - 1)),
+        ingredients: restoreIngredients(c.ingredients, m.ingredients),
+      });
+      if (m.timerEnd !== null) {
+        if (m.timerEnd > Date.now()) {
+          timerEndRef.current = m.timerEnd;
+          setTimerEnd(m.timerEnd);
+          setNow(Date.now());
+        } else {
+          setTimerDone(true);
+          ring();
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!remembered.current) {
+      remembered.current = true;
+      return;
+    }
+    if (!finishing) saveCook(data.mealId, { step: ctx.step, ingredients: ctx.ingredients, timerEnd, title: data.title, scale: ctx.recipeServings / data.recipeServings });
+  }, [ctx.step, ctx.ingredients, ctx.recipeServings, timerEnd, finishing, data.mealId, data.title, data.recipeServings]);
 
   /* Keep the screen on while cooking. */
   useEffect(() => {
@@ -268,17 +379,50 @@ export function CookScreen({
     const el = pagerRef.current;
     if (el) el.scrollTo({ left: i * el.clientWidth });
   };
-  /* A tap on the Steps page (under 10px and 300ms, not on a button) is next step. */
-  const tap = useRef<{ x: number; y: number; t: number } | null>(null);
+  const byHand = () => {
+    handScroll.current = true;
+  };
+  const onStepsScroll = () => {
+    lastScroll.current = performance.now();
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      handScroll.current = false;
+    }, 150);
+    const box = stepsRef.current;
+    if (!box || !handScroll.current) return;
+    const top = box.getBoundingClientRect().top;
+    let at = 0;
+    box.querySelectorAll("[data-step]").forEach((li, i) => {
+      if (li.getBoundingClientRect().top - top <= READ_LINE) at = i;
+    });
+    if (at === ctxRef.current.step) return;
+    commit({ ...ctxRef.current, step: at }, true);
+  };
+  const onStepsKey = (e: React.KeyboardEvent) => {
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (by) {
+      e.preventDefault();
+      goStep(ctxRef.current.step + by);
+    } else if ([" ", "PageDown", "PageUp", "Home", "End"].includes(e.key)) byHand();
+  };
+  /* A tap on the Steps page (under 10px and 300ms): on another step, that step;
+     on the current one or empty space, the next, and after the last the first
+     again. A tap that only stops a moving scroll does nothing else. */
+  const tap = useRef<{ x: number; y: number; t: number; step: number | null } | null>(null);
   const stepTap = {
     onPointerDown: (e: React.PointerEvent) => {
-      tap.current = (e.target as HTMLElement).closest("button") ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      const target = e.target as HTMLElement;
+      const li = target.closest<HTMLElement>("[data-step]");
+      const stopping = handScroll.current && e.timeStamp - lastScroll.current < 120;
+      tap.current = target.closest("button") || stopping ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp, step: li ? Number(li.dataset.step) : null };
     },
     onPointerUp: (e: React.PointerEvent) => {
       const s = tap.current;
       tap.current = null;
       if (!s || e.timeStamp - s.t >= 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 10) return;
-      goStep(ctxRef.current.step + 1);
+      const current = ctxRef.current.step;
+      const count = ctxRef.current.steps.length;
+      if (count) goStep(s.step !== null && s.step !== current ? s.step : (current + 1) % count);
     },
     onPointerCancel: () => {
       tap.current = null;
@@ -295,6 +439,8 @@ export function CookScreen({
   const sample = countable ? `how many ${countable.name.toLowerCase()}?` : `how much ${(byLength[0]?.name ?? "feta").toLowerCase()}?`;
 
   const goStep = (index: number) => {
+    handScroll.current = false;
+    setPutAway(logId.current);
     const i = Math.min(Math.max(0, index), Math.max(0, ctx.steps.length - 1));
     commit({ ...ctxRef.current, step: i });
   };
@@ -314,8 +460,7 @@ export function CookScreen({
     onPointerUp: () => {
       if (press.current.timer) clearTimeout(press.current.timer);
       if (press.current.held) voice.hold.up();
-      else if (voice.active) voice.pause();
-      else voice.start();
+      else tapOrb();
     },
     onPointerCancel: () => {
       if (press.current.timer) clearTimeout(press.current.timer);
@@ -324,11 +469,24 @@ export function CookScreen({
     onKeyDown: (e: React.KeyboardEvent) => {
       if ((e.key === " " || e.key === "Enter") && !e.repeat) {
         e.preventDefault();
-        if (voice.active) voice.pause();
-        else voice.start();
+        tapOrb();
       }
     },
   };
+
+  /* While it talks, a tap only hushes it; a mic that went quiet is reopened; otherwise the tap is on or off. */
+  function tapOrb() {
+    primeChime();
+    if (voice.state === "speaking") voice.stopSpeaking();
+    else if (voice.deaf) voice.restartListening();
+    else if (voice.active) voice.pause();
+    else voice.start();
+  }
+
+  /* The reply, on the pages that don't already show it. A step read aloud is already highlighted on Steps. */
+  const reading = last !== undefined && ctx.steps.length > 0 && last.reply === `Step ${ctx.step + 1} of ${ctx.steps.length}. ${ctx.steps[ctx.step]}`;
+  const caption =
+    pageIx === 0 ? null : voice.interim ? null : voice.state === "thinking" ? "One sec…" : last && last.id > putAway && !(reading && pageIx === 2) ? last.reply : null;
 
   const hint = !voice.canHear
     ? "Voice isn't available in this browser. Try Safari or Chrome."
@@ -342,14 +500,14 @@ export function CookScreen({
           ? `Try: ${sample}`
           : "Tap the orb to start, or hold to talk";
 
-  const stepBtn =
-    "flex size-11 items-center justify-center rounded-full text-ink hover:bg-black/[0.05] disabled:opacity-30";
-
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-col">
         {/* Top: the recipe on the left, the timer and the way out on the right. */}
-        <header className="flex items-start gap-2 px-6 pt-[calc(12px+env(safe-area-inset-top))]">
+        <div className="shrink-0 pt-[calc(12px+env(safe-area-inset-top))]">
+          <Offline cooking />
+        </div>
+        <header className="flex items-start gap-2 px-6">
           <h1 className="line-clamp-2 min-w-0 flex-1 pt-2 text-[20px] font-semibold leading-7 tracking-[-0.01em] [overflow-wrap:anywhere]">
             {data.title}
           </h1>
@@ -444,43 +602,69 @@ export function CookScreen({
             </div>
           </div>
 
-          <div role="group" aria-label="Steps" {...stepTap} className="flex h-full w-full shrink-0 snap-start snap-always select-none flex-col overflow-y-auto px-6 pb-2 pt-5">
+          <div role="group" aria-label="Steps" {...stepTap} className="relative flex h-full w-full shrink-0 snap-start snap-always select-none flex-col overflow-hidden pt-5">
             {ctx.steps.length > 0 ? (
               <>
-                <div className="flex items-center">
-                  <button type="button" aria-label="Previous step" disabled={ctx.step === 0} onClick={() => goStep(ctx.step - 1)} className={clsx(stepBtn, "-ml-3")}>
-                    <ChevronLeft {...ICON} />
-                  </button>
-                  <h2 className="px-1 text-[15px] font-medium leading-5 tabular-nums whitespace-nowrap">
-                    Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
-                  </h2>
-                  {!lastStep && (
-                    <button type="button" aria-label="Next step" onClick={() => goStep(ctx.step + 1)} className={stepBtn}>
-                      <ChevronRight {...ICON} />
-                    </button>
-                  )}
-                </div>
-                <p aria-live="polite" aria-atomic="true" key={ctx.step} className={clsx("mt-3 text-[28px] font-medium leading-[1.3] tracking-[-0.015em]", css.fresh)}>
-                  {ctx.steps[ctx.step]}
+                <h2 className="px-6 text-[15px] font-medium leading-5 tabular-nums">
+                  Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
+                </h2>
+                <p aria-live="polite" aria-atomic="true" className="sr-only">
+                  Step {announced + 1}: {ctx.steps[announced]}
                 </p>
+                <div
+                  ref={stepsRef}
+                  role="region"
+                  aria-label="All steps"
+                  tabIndex={0}
+                  onScroll={onStepsScroll}
+                  onTouchMove={byHand}
+                  onWheel={byHand}
+                  onKeyDown={onStepsKey}
+                  className={clsx("mt-2 min-h-0 flex-1 overflow-y-auto px-2 [overflow-anchor:none]", css.edges)}
+                >
+                  <ol role="list" className="pb-6 pt-3">
+                    {ctx.steps.map((text, i) => (
+                      <li
+                        key={i}
+                        data-step={i}
+                        // For screen readers, which activate without a pointer. Not a button (she asked for none here): touch goes
+                        // through stepTap, arrow keys through the list.
+                        onClick={(e) => e.detail === 0 && goStep(i)}
+                        aria-current={i === ctx.step ? "step" : undefined}
+                        className={clsx(
+                          // One size for every step: only colour marks the current one, so nothing shifts while scrolling.
+                          "cursor-pointer rounded-2xl px-4 py-3.5 text-[24px] leading-8 tracking-[-0.01em] transition-colors duration-200 [overflow-wrap:anywhere]",
+                          i === ctx.step ? "bg-[#efebc0] text-ink" : "text-secondary",
+                        )}
+                      >
+                        {text}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               </>
             ) : (
-              <p className="text-[16px] leading-6 text-grape">No steps listed</p>
+              <p className="px-6 text-[16px] leading-6 text-grape">No steps listed</p>
             )}
           </div>
         </div>
 
+        {caption && (
+          <div data-voice-caption className={clsx("mx-4 mt-2 max-h-[30dvh] shrink-0 overflow-y-auto rounded-[20px] bg-card px-4 py-3", css.fresh)}>
+            <p className="text-[18px] leading-6 font-medium [overflow-wrap:anywhere]">{caption}</p>
+          </div>
+        )}
+
         {/* Page dots. */}
         <div role="group" aria-label="Pages" className="flex justify-center">
           {PAGES.map((n, i) => (
-            <button key={n} type="button" aria-label={`Show ${n} page`} aria-current={pageIx === i ? "true" : undefined} onClick={() => showPage(i)} className="flex h-11 w-11 items-center justify-center">
+            <button key={n} type="button" aria-label={`Show ${n} page`} aria-current={pageIx === i ? "true" : undefined} onClick={() => showPage(i)} className="flex h-11 w-6 items-center justify-center">
               <span className={clsx("block size-2 rounded-full", pageIx === i ? "bg-grape" : "bg-grape/25")} />
             </button>
           ))}
         </div>
 
-
-        {/* Bottom row: steps on the left, the orb on the right. */}
+        {/* Bottom row: status on the left, the orb on the right. */}
         <div className="relative flex items-center justify-between gap-3 pb-[calc(12px+env(safe-area-inset-bottom))] pl-4 pr-3 pt-1">
           {ctx.pendingFinish && (
             <div
@@ -521,7 +705,8 @@ export function CookScreen({
 
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 pl-2">
             <div aria-live="polite" className="min-h-5 text-[13px] leading-5 text-grape">
-              {hint}
+              {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && hint}
+              {voice.unheard && <span className="block text-[15px] leading-5 text-ink">No sound? Turn off Silent mode and check the volume.</span>}
               {note && <span className="block">{note}</span>}
             </div>
             {(lastStep || ctx.steps.length === 0) && (

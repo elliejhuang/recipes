@@ -1,6 +1,6 @@
 /**
- * Synthesised sound for the dish wheel: a soft woody click per detent and a
- * two-note chime when it lands. Web Audio only, no files. Every entry point is
+ * Synthesised sound for the dish wheel: a soft woody click per detent.
+ * Feedback r5: the chime on landing is gone (she likes the clicks, not the ding). Web Audio only, no files. Every entry point is
  * safe to call anywhere: it does nothing on the server, without AudioContext,
  * or while the tab is hidden.
  */
@@ -60,26 +60,5 @@ export function wheelClick(speed = 0) {
     src.connect(band).connect(gain).connect(c.destination);
     src.start(t);
     src.stop(t + 0.04);
-  } catch {}
-}
-
-/** A gentle two-note chime for when the wheel comes to rest on a dish. */
-export function wheelLand() {
-  try {
-    const c = audio();
-    if (!c || c.state !== "running") return;
-    [880, 1320].forEach((freq, i) => {
-      const t = c.currentTime + i * 0.06;
-      const osc = c.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const gain = c.createGain();
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.12, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-      osc.connect(gain).connect(c.destination);
-      osc.start(t);
-      osc.stop(t + 0.28);
-    });
   } catch {}
 }

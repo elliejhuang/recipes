@@ -62,7 +62,7 @@
       if (this._id) return;
       this._id = nextId++;
       listeners.set(this._id, this);
-      post({ type: "listen.start", id: this._id, continuous: !!this.continuous });
+      post({ type: "listen.start", id: this._id, continuous: !!this.continuous, hints: Array.isArray(this.hints) ? this.hints.slice(0, 80).map(String) : [] });
     }
     stop() {
       if (this._id) post({ type: "listen.stop", id: this._id });
@@ -145,4 +145,26 @@
     },
   };
   define(navigator, "wakeLock", wakeLock);
+  define(window, "print", () => post({ type: "print" }));
+
+  // The page paints under the clock. A strip the height of the status bar keeps
+  // scrolled text from showing through it; sheets and cook mode sit above it.
+  if (typeof document !== "undefined" && document.adoptedStyleSheets && typeof CSSStyleSheet === "function") {
+    const strip = new CSSStyleSheet();
+    strip.replaceSync(`
+      html::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto 0;
+        height: env(safe-area-inset-top);
+        z-index: 25;
+        pointer-events: none;
+        background: rgb(255 255 255 / 0.92);
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+      }
+      html:has(section.bg-sky-soft.min-h-dvh)::before { background: rgb(211 231 244 / 0.92); }
+    `);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, strip];
+  }
 })();

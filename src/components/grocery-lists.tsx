@@ -51,10 +51,13 @@ const SWIPE_PX = 88;
 export function GroceryLists({
   lists,
   initialOpenId = null,
+  weekListId = null,
   actions = REAL,
 }: {
   lists: GroceryListWithItems[];
   initialOpenId?: number | null;
+  /** This week's list, the one Claude filled: it shows her own items apart. */
+  weekListId?: number | null;
   actions?: GroceryActions;
 }) {
   const [openId, setOpenId] = useState<number | null>(initialOpenId);
@@ -74,6 +77,7 @@ export function GroceryLists({
       <SingleList
         key={open.id}
         list={open}
+        planned={open.id === weekListId}
         actions={actions}
         // Feedback r1: no back arrow on the list you land on from the tab; only a list opened from the index gets a way back to it.
         onBack={open.id === initialOpenId ? undefined : () => setOpenId(null)}
@@ -148,28 +152,24 @@ export function GroceryLists({
   );
 }
 
-/** Rows grouped under their aisle (the item's `detail`), in the order they first appear. */
-function groupByAisle(items: Item[]) {
-  const groups: { aisle: string | null; items: Item[] }[] = [];
-  for (const item of items) {
-    const aisle = item.detail?.trim() || null;
-    let g = groups.find((x) => x.aisle === aisle);
-    if (!g) {
-      g = { aisle, items: [] };
-      groups.push(g);
-    }
-    g.items.push(item);
-  }
-  // Items with no aisle (typed by hand) first, without a header.
-  return groups.sort((a, b) => Number(b.aisle === null) - Number(a.aisle === null));
+/** Without an aisle first, then by aisle (the item's `detail`) in the order the aisles first appear. No headings. */
+function inOrder(items: Item[]) {
+  const aisle = (i: Item) => i.detail?.trim() || "";
+  const seen = ["", ...new Set(items.map(aisle).filter(Boolean))];
+  return [...items].sort((a, b) => seen.indexOf(aisle(a)) - seen.indexOf(aisle(b)));
 }
+
+/** Everything Claude lists has an aisle (importWeek); what she types never does. */
+const isOwn = (i: Item) => !i.detail;
 
 function SingleList({
   list,
+  planned,
   actions,
   onBack,
 }: {
   list: GroceryListWithItems;
+  planned: boolean;
   actions: GroceryActions;
   onBack?: () => void;
 }) {
@@ -192,7 +192,10 @@ function SingleList({
 
   const items = list.items.filter((i) => !gone.has(i.id));
   const isChecked = (i: Item) => ticks[i.id] ?? i.checked;
-  const left = items.filter((i) => !isChecked(i)).length;
+  // Feedback r8: "separate the grocery list into 2 sections": Claude's for this week, then her own.
+  const claudes = planned ? items.filter((i) => !isOwn(i)) : [];
+  const own = planned ? items.filter(isOwn) : items;
+  const clearable = planned ? claudes : items;
 
   /** `keepTyping` only from return: after a tap elsewhere, pulling focus back would raise the keyboard again. */
   const add = (keepTyping: boolean) => {
@@ -245,9 +248,10 @@ function SingleList({
   };
 
   // Feedback r1: Clear empties the list (replaces the More menu); Undo in the toast puts everything back.
+  // Feedback r8: on this week's list that means Claude's items; hers stay.
   const clearAll = () => {
-    if (!items.length) return;
-    const gone1 = items;
+    if (!clearable.length) return;
+    const gone1 = clearable;
     setGone((g) => new Set([...g, ...gone1.map((i) => i.id)]));
     startTransition(() => void Promise.all(gone1.map((i) => actions.remove(i.id))));
     setToast({
@@ -261,15 +265,18 @@ function SingleList({
     });
   };
 
+  const rowProps = { isChecked, onToggle: toggle, onRemove: remove, onRename: (i: Item, n: string) => startTransition(() => void actions.rename(i.id, n)) };
+
   return (
     // Feedback r1: a blue page (bleeding to the screen edges) with the list on a white rounded sheet.
-    <section className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-3 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-8">
+    // Feedback r5: less space on top, more at the sides (16px both, beyond the safe area).
+    <section className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
       {onBack && (
         <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn mb-2">
           <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
       )}
-      <div className="rounded-[28px] bg-white px-4 pt-5 pb-4">
+      <div className="rounded-[28px] bg-white px-5 pt-4 pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             {list.isAuto ? (
@@ -287,21 +294,35 @@ function SingleList({
                 className="h-9 w-full rounded-sm border-none bg-transparent p-0 text-[28px] leading-9 font-medium tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
               />
             )}
-            <p className="text-[13px] leading-5 text-secondary tabular-nums">{left} to buy</p>
           </div>
+          {/* Feedback r5: a quiet text button; the pill made the header heavy. Still 44px. */}
           <button
             type="button"
             onClick={clearAll}
-            disabled={!items.length}
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-sky-soft px-4 text-[15px] leading-5 font-medium text-ink hover:bg-sky/40 disabled:opacity-40"
+            disabled={!clearable.length}
+            className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-2 text-[15px] leading-5 font-medium text-secondary hover:text-ink disabled:opacity-40"
           >
             Clear
           </button>
         </div>
 
-        {/* Feedback r1: Add sits at the top, above the items. */}
-        <div className="mt-3 flex min-h-12 items-center gap-3 border-b border-black/[0.06] pr-1 pl-1">
-          <Plus size={20} strokeWidth={1.75} className="shrink-0 text-faint" />
+        {claudes.length > 0 && <Rows items={claudes} {...rowProps} />}
+        {planned && <h2 className="mt-6 text-[17px] leading-6 font-medium">My items</h2>}
+        {own.length > 0 && <Rows items={own} {...rowProps} />}
+        {added.map((a) => (
+          <p key={a} className="flex h-11 items-center pl-[38px] text-[15px] leading-6 text-secondary">
+            {a}
+          </p>
+        ))}
+
+        {/* Feedback r8: "I would do C": the blank line sits at the end, like the next line of a list. */}
+        <div className="flex items-center gap-3.5">
+          <span
+            aria-hidden
+            data-add-bullet
+            onClick={() => inputRef.current?.focus()}
+            className="size-6 shrink-0 rounded-full border border-strong"
+          />
           <input
             ref={inputRef}
             value={draft}
@@ -310,41 +331,14 @@ function SingleList({
               if (e.key === "Enter") add(true);
             }}
             onBlur={() => add(false)}
-            placeholder="Add an item"
             // Feedback r1: kept distinct from the row fields, which are all named "Item".
             aria-label="Add to list"
-            className="h-12 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+            className="h-11 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] outline-none placeholder:text-secondary focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
           />
         </div>
-        {added.map((a) => (
-          <p key={a} className="px-1 py-3 text-[15px] leading-6 text-secondary">
-            {a}
-          </p>
-        ))}
 
-        {groupByAisle(items).map((group) => (
-          <div key={group.aisle ?? "other"} className="mt-4">
-            {group.aisle && <h2 className="px-1 pb-1 text-[13px] leading-5 font-medium text-secondary">{group.aisle}</h2>}
-            <ul>
-              {/* Feedback r1: a checked item drops to the bottom of its aisle (stable otherwise). */}
-              {[...group.items]
-                .sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)))
-                .map((item) => (
-                  <Row
-                    key={`${item.id}:${item.name}`}
-                    item={item}
-                    checked={isChecked(item)}
-                    onToggle={() => toggle(item)}
-                    onRemove={() => remove(item)}
-                    onRename={(n) => startTransition(() => void actions.rename(item.id, n))}
-                  />
-                ))}
-            </ul>
-          </div>
-        ))}
-
-        {items.length === 0 && added.length === 0 && (
-          <p className="mt-4 text-[13px] leading-5 text-secondary">Empty. Type above and press return.</p>
+        {!planned && items.length === 0 && added.length === 0 && (
+          <p className="mt-4 text-[13px] leading-5 text-secondary">Nothing here yet. Tap the circle to add something.</p>
         )}
       </div>
 
@@ -377,6 +371,22 @@ function SingleList({
 }
 
 /**
+ * One plain list. What you're buying in the same aisle sits together, checked items go last.
+ * Feedback r5: the 24px dot lines up with the title; its 44px target hangs into the padding.
+ */
+function Rows({ items, isChecked, onToggle, onRemove, onRename }: { items: Item[]; isChecked(i: Item): boolean; onToggle(i: Item): void; onRemove(i: Item): void; onRename(i: Item, name: string): void }) {
+  return (
+    <ul className="-mx-2.5">
+      {inOrder(items)
+        .sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)))
+        .map((item) => (
+          <Row key={`${item.id}:${item.name}`} item={item} checked={isChecked(item)} onToggle={() => onToggle(item)} onRemove={() => onRemove(item)} onRename={(n) => onRename(item, n)} />
+        ))}
+    </ul>
+  );
+}
+
+/**
  * Feedback r1: the round dot is the checkbox, the name is a text field you edit in place, and a left swipe deletes
  * (a "Delete" reveal sits behind the row).
  */
@@ -403,7 +413,7 @@ function Row({
 
   return (
     <li
-      className="relative overflow-hidden border-b border-black/[0.06] last:border-b-0"
+      className="relative overflow-hidden"
       onPointerDown={(e) => {
         swiped.current = false;
         swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
@@ -441,7 +451,8 @@ function Row({
         </div>
       )}
       <div
-        className="relative flex min-h-16 touch-pan-y items-center gap-1"
+        // Feedback r5: 44px rows, down from 64.
+        className="relative flex h-11 touch-pan-y items-center gap-1"
         style={{ transform: `translateX(${dx}px)`, transition: dx === 0 ? "transform 200ms ease-out" : "none" }}
       >
         <button
@@ -483,12 +494,12 @@ function Row({
           }}
           aria-label="Item"
           className={clsx(
-            "h-12 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ink",
+            "h-11 min-w-0 flex-1 rounded-sm border-none bg-transparent p-0 text-[15px] leading-6 text-ellipsis outline-none focus-visible:ring-2 focus-visible:ring-ink",
             checked ? "text-secondary line-through" : "text-ink",
           )}
         />
         {amount && (
-          <span className={clsx("shrink-0 pr-1 text-[15px] tabular-nums", checked ? "text-secondary line-through" : "text-secondary")}>
+          <span className={clsx("shrink-0 pr-2.5 pl-2 text-[15px] tabular-nums", checked ? "text-secondary line-through" : "text-secondary")}>
             {amount}
           </span>
         )}

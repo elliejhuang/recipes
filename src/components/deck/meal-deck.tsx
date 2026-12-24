@@ -7,17 +7,21 @@ import { useNavSlot } from "@/components/nav-slot";
 import { usePathname, useRouter } from "next/navigation";
 import { Orb } from "@/components/voice/orb";
 import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
-import { PERIOD_LABEL } from "@/lib/plan/types";
+import { PERIOD_COLOR, PERIOD_LABEL, byEatingOrder, slotPosition } from "@/lib/plan/types";
 import { CookedSheet, type CookedActions } from "./cooked-sheet";
 import { SwapSheet } from "./swap-sheet";
 import { TopBar } from "./top-bar";
-import { MealCard } from "./meal-card";
+import { MealCard, type SwipeSide } from "./meal-card";
+import { WeekLog } from "./week-log";
+import { RecipeSheet } from "@/components/recipe-sheet";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useToday } from "./use-today";
 import { dayLabel } from "./format";
 
-type Override = { status: MealStatus; swap?: SwapOption };
-type Undo = { mealId: number; prev: Override | undefined };
+type Place = { date: string; position: number };
+type Override = { status: MealStatus; swap?: SwapOption; place?: Place };
+/** How to take the last action back: what each card showed before, and the call that reverses it on the server. */
+type Undo = { before: [id: number, prev: Override | undefined][]; saved: Promise<boolean>; call(): Promise<void> };
 type Toast = { id: number; text: string; undo?: Undo };
 
 const TOAST_MS = 8000;
@@ -31,6 +35,16 @@ function primeSpeech() {
     window.speechSynthesis?.speak(u);
   } catch {}
 }
+
+/** Puts each card back to what it showed before. */
+const revert = (o: Record<number, Override>, before: Undo["before"]) => {
+  const copy = { ...o };
+  for (const [id, prev] of before) {
+    if (prev) copy[id] = prev;
+    else delete copy[id];
+  }
+  return copy;
+};
 
 /** "Monday, Dec 21" from an ISO date; "Today · Wednesday, Dec 16" when it's near. */
 const dayHeader = (iso: string, today: string) => {
@@ -46,6 +60,7 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
   return {
     ...m,
     status: o.status,
+    ...o.place,
     ...(s
       ? {
           title: s.title,
@@ -53,7 +68,8 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
           minutes: s.minutes,
           imageUrl: s.imageUrl,
           leftoverOf: null,
-          ingredients: [],
+          ingredients: s.ingredients ?? [],
+          steps: s.steps ?? [],
           swapOptions: m.swapOptions.filter((x) => x.key !== s.key),
         }
       : null),
@@ -89,81 +105,126 @@ export function MealDeck({
   const navSlot = useNavSlot();
   const [over, setOver] = useState<Record<number, Override>>({});
   const [toast, setToast] = useState<Toast | null>(null);
-  const [swapFor, setSwapFor] = useState<number | null>(null);
+  const [swapFor, setSwapFor] = useState<DeckMeal | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [cooked, setCooked] = useState<CookedMeal | null>(initialCooked ?? null);
-  const [last, setLast] = useState<Undo | null>(null);
-  const pending = useRef<Promise<unknown>>(Promise.resolve());
+  const [recipe, setRecipe] = useState<DeckMeal | null>(null);
+  const [swiped, setSwiped] = useState<{ id: number; side: SwipeSide } | null>(null);
   const seq = useRef(0);
   const refocus = useRef<number | null>(null);
   const raf = useRef(0);
 
-  const meals = useMemo(() => data.meals.map((m) => effective(m, over[m.id])), [data.meals, over]);
-  const queue = meals.filter((m) => m.status === "queued");
-  const top = queue[0];
-
   const today = useToday(data.today.date);
+
+  // Feedback r5: skipped meals stay with the week; an override can move a card between the two lists at once.
+  const meals = useMemo(
+    () => [...data.meals, ...(data.skipped ?? []), ...(data.made ?? [])].map((m) => effective(m, over[m.id])).sort(byEatingOrder),
+    [data.meals, data.skipped, data.made, over],
+  );
+  const queue = meals.filter((m) => m.status === "queued");
+  // Skipped meals just swapped into another slot. Only cards still here count: once the page refreshes, a swapped
+  // card has a new id and its old override says nothing.
+  const reused = new Set(meals.map((m) => over[m.id]?.swap?.key));
+  // Feedback r8: one log of what she made and what she skipped, whatever day it was on.
+  const logged = meals.filter((m) => m.status === "done" || (m.status === "skipped" && !reused.has(`week:${m.id}`)));
+  const top = queue[0];
+  // Voice opens what she'd cook now: today's next meal, else the next one coming, else whatever is left.
+  const cookNext = queue.find((m) => m.date >= today) ?? top;
+
+  // A swap that finishes saving while this sheet is open gives the card a new id, so find it by its place then.
+  // Without that the sheet vanished and the pick was dropped.
+  const swapping = swapFor && (queue.find((m) => m.id === swapFor.id) ?? queue.find((m) => m.date === swapFor.date && m.period === swapFor.period && m.position === swapFor.position) ?? null);
 
   // The toast clears itself.
   // Its clock starts once the sheets are out of the way, so it's seen for its full 8 s.
-  const covered = cooked !== null || swapFor !== null;
+  const covered = cooked !== null || swapping !== null || recipe !== null;
   useEffect(() => {
     if (!toast || covered) return;
     const t = setTimeout(() => setToast((cur) => (cur?.id === toast.id ? null : cur)), TOAST_MS);
     return () => clearTimeout(t);
   }, [toast, covered]);
 
-  // The top-bar Undo is good for two minutes, then it's a stale action and goes.
+  // Like Reminders: touching anywhere else puts a swiped card back.
+  const swipedId = swiped?.id;
   useEffect(() => {
-    if (!last || toast || covered) return;
-    const t = setTimeout(() => setLast(null), 120_000);
-    return () => clearTimeout(t);
-  }, [last, toast, covered]);
+    if (swipedId === undefined) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.(`[data-meal-card="${swipedId}"]`)) setSwiped(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [swipedId]);
 
   const notify = useCallback((text: string, undo?: Toast["undo"]) => {
     setToast({ id: ++seq.current, text, undo });
   }, []);
 
-  const run = useCallback(
-    (meal: DeckMeal, next: Override, text: string, call: () => Promise<void>) => {
-      const prev = over[meal.id];
-      setOver((o) => ({ ...o, [meal.id]: next }));
-      const u = { mealId: meal.id, prev };
-      setLast(u);
-      notify(text, u);
-      pending.current = call().catch(() => {
-        setOver((o) => {
-          if (o[meal.id] !== next) return o;
-          const copy = { ...o };
-          if (prev) copy[meal.id] = prev;
-          else delete copy[meal.id];
-          return copy;
-        });
+  /** Show the change now, save it behind, and offer Undo; if saving fails, put it back and say so. */
+  const run = (changes: [id: number, next: Override][], text: string, call: () => Promise<void>, reverse: () => Promise<void>) => {
+    const before: Undo["before"] = changes.map(([id]) => [id, over[id]]);
+    setSwiped(null);
+    setOver((o) => ({ ...o, ...Object.fromEntries(changes) }));
+    const saved = call().then(
+      () => true,
+      () => {
+        // Unless something newer has happened to the same cards since.
+        setOver((o) => (changes.every(([id, next]) => o[id] === next) ? revert(o, before) : o));
         notify("Couldn’t save that. The card is back.");
-      });
-    },
-    [over, notify],
-  );
+        return false;
+      },
+    );
+    notify(text, { before, saved, call: reverse });
+  };
 
   const undo = () => {
-    const u = last;
+    const u = toast?.undo;
     if (!u) return;
-    setLast(null);
     setToast(null);
-    setCooked((c) => (c?.mealId === u.mealId ? null : c));
-    setOver((o) => {
-      const copy = { ...o };
-      if (u.prev) copy[u.mealId] = u.prev;
-      else delete copy[u.mealId];
-      return copy;
-    });
-    pending.current = pending.current
-      .then(() => actions.undo(u.mealId))
-      .catch(() => notify("Couldn’t undo that. Try again in a moment."));
+    setCooked((c) => (u.before.some(([id]) => id === c?.mealId) ? null : c));
+    setOver((o) => revert(o, u.before));
+    // Nothing to reverse if it never saved (reversing a trade that didn't happen would make it happen).
+    void u.saved.then((ok) => (ok ? u.call() : undefined)).catch(() => notify("Couldn’t undo that. Try again in a moment."));
+  };
+
+  const placeOf = (m: DeckMeal): Place => ({ date: m.date, position: m.position });
+
+  const swapWith = (meal: DeckMeal, o: SwapOption) => {
+    const [kind, ref] = o.key.split(":");
+    const other = kind === "trade" ? queue.find((m) => m.id === Number(ref)) : undefined;
+    const trade = () => actions.swap(meal.id, o.key);
+    if (other) {
+      // Feedback r5: two meals still to come trade days. Trading again is the undo.
+      run(
+        [
+          [meal.id, { ...over[meal.id], status: "queued", place: placeOf(other) }],
+          [other.id, { ...over[other.id], status: "queued", place: placeOf(meal) }],
+        ],
+        `Swapped with ${dayLabel(other.date, today)}`,
+        trade,
+        trade,
+      );
+    } else {
+      run([[meal.id, { ...over[meal.id], status: "queued", swap: o }]], `Swapped for ${o.title}`, () => actions.swap(meal.id, o.key), () => actions.undo(meal.id));
+    }
+  };
+
+  /** Feedback r8: a skipped meal goes back in the plan, today. */
+  const restore = (m: DeckMeal) => {
+    const date = today;
+    const from = placeOf(m);
+    const position = slotPosition(queue.filter((q) => q.date === date), m.period, m.position);
+    refocus.current = -1;
+    run(
+      [[m.id, { ...over[m.id], status: "queued", place: { date, position } }]],
+      "Moved to today",
+      () => actions.restore(m.id, date),
+      () => actions.putBack(m.id, from),
+    );
   };
 
   /** Opening one card closes another: hold the tapped card still on screen while the other folds. */
   const toggle = (id: number, el: HTMLElement) => {
+    setSwiped(null);
     const top0 = el.getBoundingClientRect().top;
     // Only a card that closes ABOVE the tapped one can shift it.
     const prev = openId !== null && openId !== id ? document.querySelector<HTMLElement>(`[data-meal-toggle="${openId}"]`)?.closest("article") : null;
@@ -197,17 +258,34 @@ export function MealDeck({
       mealId: m.id,
       recipeId: m.recipeId,
       title: m.title,
-      rating: null,
-      note: null,
+      rating: m.rating ?? null,
+      note: m.note ?? null,
       inRotation: !!m.inRotation,
       photoUrl: null,
     });
 
-  const swapMeal = swapFor !== null ? (queue.find((m) => m.id === swapFor) ?? null) : null;
+  // Feedback r5: "swap for any lunch in this week's meal plan": every other one, then what the server offers.
+  const swapMeal = swapping && {
+    ...swapping,
+    swapOptions: [
+      ...queue
+        // Any other day this week, gone by or not: a lunch she missed can still be had. Two on the same day would trade nothing.
+        .filter((m) => m.period === swapping.period && m.date !== swapping.date)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((m): SwapOption => ({ key: `trade:${m.id}`, source: "week", title: m.title, macros: m.macros, minutes: m.minutes, imageUrl: m.imageUrl, when: dayLabel(m.date, today) })),
+      ...swapping.swapOptions,
+    ],
+  };
+
+  // The pick lands once the sheet has slid away, so it reads the card as it is then.
+  const swapNow = useRef<DeckMeal | null>(null);
+  useEffect(() => {
+    swapNow.current = swapping;
+  });
 
   // After Made it / Skip removes a card, focus would fall to <body>: send it to the toast's Undo, else the next card.
   useEffect(() => {
-    if (refocus.current === null || cooked || swapFor !== null) return;
+    if (refocus.current === null || cooked || swapping) return;
     const target =
       document.querySelector<HTMLElement>("[data-toast-undo]") ??
       document.querySelector<HTMLElement>(`[data-meal-toggle="${refocus.current}"]`);
@@ -215,25 +293,28 @@ export function MealDeck({
       target.focus({ preventScroll: true });
       refocus.current = null;
     }
-  }, [cooked, swapFor, toast, queue.length]);
+  }, [cooked, swapping, toast, queue.length]);
 
   const sheets = (
     <>
       {cooked && <CookedSheet key={cooked.mealId} meal={cooked} actions={cookedActions} onClose={closeCooked} />}
-      <Toasts toast={swapMeal || cooked ? null : toast} onUndo={undo} />
+      {recipe && <RecipeSheet key={recipe.id} recipe={{ id: recipe.recipeId, title: recipe.title, imageUrl: recipe.imageUrl }} color={PERIOD_COLOR[recipe.period]} onClose={() => setRecipe(null)} />}
+      <Toasts toast={covered ? null : toast} onUndo={undo} />
     </>
   );
+
+  const log = <WeekLog meals={logged} onOpen={setRecipe} onToday={restore} onRate={openCooked} />;
 
   // Empty
   if (!top && !swapMeal) {
     return (
-      <div className="mx-auto max-w-md">
+      <div className="mx-auto max-w-md pb-[calc(7rem+env(safe-area-inset-bottom))]">
         {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
-      <TopBar title="Plan" action="import" onUndo={last && !toast ? undo : undefined} />
-                <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
+        <TopBar title="Plan" action="import" />
+        <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
           <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
           <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
-            Every meal for this week is handled.
+            {logged.some((m) => m.status === "skipped") ? "Nothing left to cook but what you skipped." : "Every meal for this week is handled."}
           </p>
           {importHref && (
             <Link href={importHref} className="btn btn-primary mt-6">
@@ -241,6 +322,7 @@ export function MealDeck({
             </Link>
           )}
         </div>
+        {log}
         {sheets}
       </div>
     );
@@ -248,12 +330,12 @@ export function MealDeck({
 
   return (
     <div className="relative mx-auto max-w-md">
-      <TopBar title="Plan" action="import" onUndo={last && !toast ? undo : undefined} />
-      
+      <TopBar title="Plan" action="import" />
+
       {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
       {top && navSlot && createPortal(
         <Link
-          href={`${cookHref(top.id)}?listen=1`}
+          href={`${cookHref(cookNext.id)}?listen=1`}
           aria-label="Voice mode"
           onPointerDown={primeSpeech}
           className="ml-1 flex size-14 items-center justify-center overflow-hidden rounded-full bg-white"
@@ -277,29 +359,30 @@ export function MealDeck({
               open={openId === m.id}
               reduced={reduced}
               cookHref={cookHref(m.id)}
+              swiped={swiped?.id === m.id ? swiped.side : null}
+              onSwiped={(side) => setSwiped(side && { id: m.id, side })}
               onToggle={(el) => toggle(m.id, el)}
               onDone={() => {
                 refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;
-                run(m, { status: "done" }, `Marked ${PERIOD_LABEL[m.period].toLowerCase()} done`, () => actions.done(m.id));
+                run([[m.id, { ...over[m.id], status: "done" }]], `Marked ${PERIOD_LABEL[m.period].toLowerCase()} done`, () => actions.done(m.id), () => actions.undo(m.id));
                 openCooked(m);
               }}
               onSkip={() => {
                 refocus.current = queue[i + 1]?.id ?? queue[i - 1]?.id ?? -1;
-                run(m, { status: "skipped" }, `Skipped ${PERIOD_LABEL[m.period].toLowerCase()}`, () => actions.skip(m.id));
+                run([[m.id, { ...over[m.id], status: "skipped" }]], `Skipped ${PERIOD_LABEL[m.period].toLowerCase()}`, () => actions.skip(m.id), () => actions.undo(m.id));
               }}
-              onSwap={() => setSwapFor(m.id)}
+              onSwap={() => setSwapFor(m)}
             />
           </Fragment>
         ))}
+        {log}
       </div>
 
       {swapMeal && (
         <SwapSheet
           meal={swapMeal}
           onClose={() => setSwapFor(null)}
-          onPick={(o) =>
-            run(swapMeal, { status: "queued", swap: o }, `Swapped for ${o.title}`, () => actions.swap(swapMeal.id, o.key))
-          }
+          onPick={(o) => swapWith(swapNow.current ?? swapMeal, o)}
         />
       )}
 

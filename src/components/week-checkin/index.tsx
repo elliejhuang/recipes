@@ -1,29 +1,42 @@
 "use client";
 
 /**
- * "Your week": the weekly check-in. Last week's made meals, how it went, leftovers, goals and cycle, photos;
+ * "Your week": the weekly check-in. Her profile, last week's made meals, how it went, leftovers, other factors, photos, notes;
  * one Copy for Claude, then paste Claude's reply to import the new week.
  * Everything she types is kept on this device and prefilled next visit.
  */
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Droplet, Flower2, Leaf, Moon, Snowflake, Sprout, Sun, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { dayTotals, parseWeek } from "@/lib/plan/format";
 import { importWeekAction } from "@/lib/plan/actions";
-import { madeMealsAction } from "@/lib/plan/checkin-actions";
+import { lastWeekAction } from "@/lib/plan/checkin-actions";
 import {
-  ACTIVITY, CYCLE, EMPTY_STATE, GOALS, STORAGE_KEY, aboutSummary, buildCopyText, cycleValue, reviveState, seasonOf,
-  type CheckinState, type MadeMeal, type Section,
+  AUTO, CYCLE, EMPTY_STATE, SEASONS, STORAGE_KEY, buildCopyText, disliked, reviveState, seasonOf,
+  type CheckinState, type LastWeek, type MadeMeal,
 } from "@/lib/plan/checkin";
 import { PERIOD_LABEL } from "@/lib/plan/types";
 import { MadeCard } from "./made-card";
-import { EditSections } from "./edit-sections";
+import { AboutMe } from "./about-me";
+import { FactorRow } from "./factor-row";
+import { Attachments, type Attachment } from "./attachments";
+import { soft } from "./styles";
 
-const SKY_INK = "text-[#1f6a9c]"; // sky, dark enough for text
-const soft = "w-full resize-none [field-sizing:content] rounded-2xl bg-card px-4 py-4 text-[17px] leading-6 text-ink placeholder:text-secondary focus:outline-2 focus:outline-ink";
-const chip = "h-10 rounded-xl px-4 text-[14px] leading-5 whitespace-nowrap transition-colors";
+type Look = { Icon: LucideIcon; color: string };
+const SEASON_LOOK: Record<string, Look> = {
+  Winter: { Icon: Snowflake, color: "bg-sky-soft" },
+  Spring: { Icon: Flower2, color: "bg-[#e9d2f4]" },
+  Summer: { Icon: Sun, color: "bg-lemon" },
+  Autumn: { Icon: Leaf, color: "bg-lemon" },
+};
+const CYCLE_LOOK: Record<string, Look> = {
+  period: { Icon: Droplet, color: "bg-[#e9d2f4]" },
+  follicular: { Icon: Sprout, color: "bg-[#e9d2f4]" },
+  ovulation: { Icon: Sun, color: "bg-[#e9d2f4]" },
+  luteal: { Icon: Moon, color: "bg-[#e9d2f4]" },
+};
 
 function weekday(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -33,12 +46,28 @@ function within(value: number, target: number | undefined, tolerance: number) {
   return target === undefined || Math.abs(value - target) <= target * tolerance;
 }
 
-function Header({ id, children }: { id: string; children: React.ReactNode }) {
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <h2 id={id} className="mt-8 mb-2 text-[13px] leading-5 text-secondary">
+    <section aria-labelledby={id} className="mt-7">
+      <h2 id={id} className="mb-2 text-[17px] leading-6 font-medium">{title}</h2>
       {children}
-    </h2>
+    </section>
   );
+}
+
+/** Feedback r6: the label is the box's own filler text, not a heading above it. */
+/** Feedback r7: `tall` boxes are twice the height. The box grows with its text, so `rows` alone does nothing. */
+function Box({ label, rows = 1, tall, value, onChange }: { label: string; rows?: number; tall?: boolean; value: string; onChange(v: string): void }) {
+  return <textarea aria-label={label} placeholder={label} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} className={clsx(soft, "block", tall && "min-h-28")} />;
+}
+
+const count = (n: number, what: string) => (n ? `${n} ${what}` : "");
+
+/** Saving must never throw: a full or blocked store just means this change isn't kept. */
+function store(state: CheckinState) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {}
 }
 
 export function WeekCheckin() {
@@ -46,55 +75,86 @@ export function WeekCheckin() {
   const [state, setState] = useState<CheckinState>(EMPTY_STATE);
   const [loaded, setLoaded] = useState(false);
   const [meals, setMeals] = useState<MadeMeal[] | null>(null);
-  const [removed, setRemoved] = useState<number[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
-  const [photos, setPhotos] = useState<{ url: string; name: string }[]>([]);
+  const [lastFailed, setLastFailed] = useState(false);
+  const [rest, setRest] = useState<Omit<LastWeek, "made">>({ missed: [], targets: "" });
+  const [photos, setPhotos] = useState<Attachment[]>([]);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [saving, startSaving] = useTransition();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const latest = useRef(state);
+  // What she has actually entered, a step ahead of what's drawn: saving and copying read this, so a slow phone can't
+  // save or send an older version.
+  const latest = useRef(EMPTY_STATE);
+  const started = useRef(false);
 
   // Prefill from the device, once.
   useEffect(() => {
-    const saved = reviveState(window.localStorage.getItem(STORAGE_KEY));
+    if (started.current) return;
+    started.current = true;
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch {}
+    // Anything typed before this ran is newer than what was saved.
+    const early = latest.current;
+    const typed = Object.entries(early).filter(([k, v]) => k !== "text" && v !== EMPTY_STATE[k as keyof CheckinState]);
+    const words = Object.entries(early.text).filter(([, v]) => v);
+    const old = reviveState(raw);
+    const saved: CheckinState = { ...old, ...Object.fromEntries(typed), text: { ...old.text, ...Object.fromEntries(words) } };
     latest.current = saved;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading localStorage can only happen after mount
     setState(saved);
     setLoaded(true);
-    madeMealsAction().then(setMeals, () => setMeals([]));
+    loadLast();
   }, []);
 
   // Auto-save shortly after any change, and once more when the page is left.
   useEffect(() => {
     if (!loaded) return;
-    latest.current = state;
-    const t = setTimeout(() => window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)), 250);
+    const t = setTimeout(() => store(latest.current), 250);
     return () => clearTimeout(t);
   }, [state, loaded]);
   useEffect(() => {
-    const flush = () => window.localStorage.setItem(STORAGE_KEY, JSON.stringify(latest.current));
+    // Before the saved copy has been read there is nothing to keep, only something to lose.
+    const flush = () => started.current && store(latest.current);
     window.addEventListener("pagehide", flush);
     return () => window.removeEventListener("pagehide", flush);
   }, []);
-  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), [photos]);
 
-  const patch = (p: Partial<CheckinState>) => setState((s) => ({ ...s, ...p }));
-  const kept = (meals ?? []).filter((m) => !removed.includes(m.id));
+  const patch = (p: Partial<CheckinState>) => {
+    latest.current = { ...latest.current, ...p };
+    setState(latest.current);
+  };
+  const write = (key: "how" | "leftovers", value: string) => patch({ text: { ...latest.current.text, [key]: value } });
+  const kept = (meals ?? []).filter((m) => !state.leftOut.includes(m.id));
   const parsed = useMemo(() => (reply.trim() ? parseWeek(reply) : null), [reply]);
   const days = parsed?.ok ? dayTotals(parsed.week) : [];
   const targets = parsed?.ok ? parsed.week.targets : {};
 
+  function loadLast() {
+    setLastFailed(false);
+    // A request that hangs must not keep Copy waiting forever.
+    const slow = setTimeout(() => setLastFailed(true), 10_000);
+    lastWeekAction().finally(() => clearTimeout(slow)).then(
+      ({ made, ...others }) => {
+        setLastFailed(false);
+        setMeals(made);
+        setRest(others);
+      },
+      () => setLastFailed(true),
+    );
+  }
+
   async function copy() {
-    const text = buildCopyText(state, kept, new Date(), photos.length);
+    const text = buildCopyText(latest.current, meals && kept, new Date(), photos.length, rest);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
+      setCopyFailed(true);
       return;
     }
+    setCopyFailed(false);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -109,307 +169,174 @@ export function WeekCheckin() {
   }
 
   const season = seasonOf(new Date());
-
-  function renderSection(s: Section) {
-    const hid = `sec-${s.id}`;
-    switch (s.kind) {
-      case "last":
-        return (
-          <section key={s.id} aria-labelledby={hid}>
-            <Header id={hid}>{s.name}</Header>
-            {meals === null ? (
-              <p aria-hidden className="invisible text-[15px] leading-6">&nbsp;</p>
-            ) : kept.length ? (
-              <>
-                <div className="space-y-2">
-                  {kept.map((m) => (
-                    <MadeCard key={m.id} meal={m} onRemove={() => setRemoved((r) => [...r, m.id])} />
-                  ))}
-                </div>
-                <p className="mt-2 text-[13px] leading-5 text-secondary">Swipe left to leave a meal out of the copy.</p>
-              </>
-            ) : (
-              <p className="text-[15px] leading-6 text-secondary">{meals.length ? "Everything is left out." : "No meals marked made yet."}</p>
-            )}
-          </section>
-        );
-      case "text":
-        return (
-          <section key={s.id} aria-labelledby={hid}>
-            <Header id={hid}>{s.name}</Header>
-            <textarea
-              aria-labelledby={hid}
-              rows={s.id === "how" ? 2 : 1}
-              value={state.text[s.id] ?? ""}
-              onChange={(e) => setState((st) => ({ ...st, text: { ...st.text, [s.id]: e.target.value } }))}
-              className={soft}
-            />
-          </section>
-        );
-      case "choices":
-        return (
-          <section key={s.id} aria-labelledby={hid}>
-            <Header id={hid}>{s.name}</Header>
-            <div role="group" aria-labelledby={hid} className="flex flex-wrap gap-2">
-              {(s.choices ?? []).map((c) => {
-                const on = state.choice[s.id] === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setState((st) => ({ ...st, choice: { ...st.choice, [s.id]: on ? "" : c } }))}
-                    className={clsx(chip, on ? "bg-lemon font-medium text-ink" : "bg-card text-ink hover:bg-pill")}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        );
-      case "about":
-        return (
-          <section key={s.id} aria-labelledby={hid}>
-            <Header id={hid}>{s.name}</Header>
-            <div className="divide-y divide-rule">
-              <div>
-                <button
-                  type="button"
-                  aria-expanded={aboutOpen}
-                  onClick={() => setAboutOpen((o) => !o)}
-                  className="flex min-h-14 w-full items-center justify-between gap-4 rounded-xl py-1 text-left"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-[17px] leading-6 font-medium">About you</span>
-                    <span className="block truncate text-[13px] leading-5 text-secondary">{aboutSummary(state)}</span>
-                  </span>
-                  <ChevronDown aria-hidden size={20} strokeWidth={1.75} className={clsx("shrink-0 text-secondary transition-transform", aboutOpen && "rotate-180")} />
-                </button>
-                {aboutOpen && (
-                  <div className="pb-4">
-                    <p id="goals-label" className="mb-2 text-[13px] leading-5 text-secondary">Goals</p>
-                    <div role="group" aria-labelledby="goals-label" className="flex flex-wrap gap-2">
-                      {GOALS.map((g) => {
-                        const on = state.goals.includes(g);
-                        return (
-                          <button
-                            key={g}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => patch({ goals: on ? state.goals.filter((x) => x !== g) : GOALS.filter((x) => x === g || state.goals.includes(x)) })}
-                            className={clsx(chip, on ? "bg-lemon font-medium text-ink" : "bg-card text-ink hover:bg-pill")}
-                          >
-                            {g}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p id="activity-label" className="mt-4 mb-2 text-[13px] leading-5 text-secondary">Activity level</p>
-                    <div role="radiogroup" aria-labelledby="activity-label" className="flex gap-1 rounded-2xl bg-card p-1">
-                      {ACTIVITY.map((a) => {
-                        const on = state.activity === a;
-                        return (
-                          <button
-                            key={a}
-                            type="button"
-                            role="radio"
-                            aria-checked={on}
-                            onClick={() => patch({ activity: a })}
-                            className={clsx("h-9 flex-1 rounded-xl text-[14px] leading-5 transition-colors", on ? "bg-lemon font-medium" : "hover:bg-pill")}
-                          >
-                            {a}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="mt-4 flex items-baseline justify-between">
-                      <label htmlFor="weight" className="text-[17px] leading-6">Weight</label>
-                      <span className={clsx("flex items-end gap-1", SKY_INK)}>
-                        <input
-                          id="weight"
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          aria-label="Weight"
-                          value={state.weight}
-                          onChange={(e) => patch({ weight: e.target.value })}
-                          placeholder="0"
-                          className="w-24 border-0 bg-transparent p-0 text-right text-[44px] leading-[44px] font-semibold tracking-[-0.03em] [appearance:textfield] placeholder:text-faint focus:outline-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        <span className="pb-2 text-[17px] leading-6 font-medium">lb</span>
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[13px] leading-5 text-secondary">Season: {season}, from today&rsquo;s date</p>
-                  </div>
-                )}
-              </div>
-              <label className="flex min-h-14 items-center justify-between gap-4">
-                <span className="text-[17px] leading-6">Cycle phase</span>
-                <select
-                  aria-label="Cycle phase"
-                  value={state.cycle}
-                  onChange={(e) => patch({ cycle: e.target.value })}
-                  className="min-h-11 cursor-pointer appearance-none rounded-xl border-0 bg-transparent py-0 pl-3 text-right text-[17px] leading-6 text-secondary [text-align-last:right] focus:outline-none focus-visible:outline-2 focus-visible:outline-ink"
-                >
-                  {CYCLE.map((c) => (
-                    <option key={c} value={cycleValue(c)}>{c}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
-        );
-      case "media":
-        return (
-          <section key={s.id} aria-labelledby={hid}>
-            <Header id={hid}>{s.name}</Header>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = [...(e.target.files ?? [])].map((f) => ({ url: URL.createObjectURL(f), name: f.name }));
-                setPhotos((p) => [...p, ...files]);
-                e.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Add photos"
-              aria-describedby={`${hid}-help`}
-              onClick={() => fileInput.current?.click()}
-              className="flex h-28 w-full flex-col items-center justify-center gap-0.5 rounded-2xl border-[1.5px] border-dashed border-[#8e8e93] px-6 text-center text-[17px] leading-6 hover:bg-black/[0.03]"
-            >
-              <Plus aria-hidden size={20} strokeWidth={1.75} />
-              <span>Add photos</span>
-              <span id={`${hid}-help`} className="text-[13px] leading-5 text-secondary">
-                Include any additional info, like Nourish or health screenshots.
-              </span>
-            </button>
-            {photos.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-2">
-                {photos.map((p) => (
-                  <button key={p.url} type="button" aria-label={`Remove photo ${p.name}`} onClick={() => setPhotos((all) => all.filter((x) => x.url !== p.url))} className="size-14 overflow-hidden rounded-xl bg-placeholder">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of a file she just picked */}
-                    <img src={p.url} alt="" className="size-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
-            {photos.length > 0 && <p className="mt-2 text-[13px] leading-5 text-secondary">Attach these in your Claude chat; they are not part of the copied text.</p>}
-          </section>
-        );
-    }
-  }
+  const waiting = meals === null && !lastFailed;
+  const shownSeason = state.season === AUTO ? season : state.season;
 
   return (
     <div className="mx-auto max-w-xl pb-[calc(2rem+env(safe-area-inset-bottom))]">
-      <div className="flex items-center justify-between">
-        <Link href="/" aria-label="Back to meal plan" className="icon-btn">
-          <ChevronLeft size={20} strokeWidth={1.75} />
-        </Link>
-        <button type="button" onClick={() => setEditing((e) => !e)} className={clsx("-mr-2 min-h-11 rounded-xl px-2 text-[15px] hover:bg-black/[0.05]", SKY_INK)}>
-          {editing ? "Done" : "Edit sections"}
-        </button>
-      </div>
+      <Link href="/" aria-label="Back to meal plan" className="icon-btn">
+        <ChevronLeft size={20} strokeWidth={1.75} />
+      </Link>
       <h1 className="mt-2 text-[34px] leading-10 font-semibold tracking-[-0.02em]">Your week</h1>
 
-      {editing ? (
-        <div className="mt-6">
-          <EditSections state={state} onChange={setState} />
-        </div>
-      ) : (
-        <>
-          <div className="-mt-2">{state.sections.filter((s) => s.visible).map(renderSection)}</div>
+      <AboutMe state={state} patch={patch} disliked={disliked(rest.ratings ?? [], state.leftOut)} />
 
-          <button
-            type="button"
-            aria-label="Copy for Claude"
-            onClick={copy}
-            className="mt-10 h-14 w-full rounded-xl bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <span aria-hidden>{copied ? "Copied" : "Copy for Claude"}</span>
-          </button>
-          <p className="mt-2 text-center text-[13px] leading-5 text-secondary" aria-live="polite">
-            {copied ? "Copied. Paste it into Claude." : "Includes the format Claude should reply in."}
+      <Section id="sec-last" title="Last week">
+        {lastFailed ? (
+          <p className="flex items-center justify-between text-[15px] leading-6 text-secondary">
+            Couldn&apos;t load last week.
+            <button type="button" onClick={loadLast} className="min-h-11 rounded-full px-3 font-medium text-ink">Try again</button>
           </p>
-
-          <button
-            type="button"
-            aria-expanded={pasteOpen}
-            onClick={() => setPasteOpen((o) => !o)}
-            className="mt-2 flex h-12 w-full items-center justify-between rounded-xl text-[15px] text-secondary hover:text-ink"
-          >
-            {"Paste Claude's reply"}
-            {pasteOpen ? <ChevronDown aria-hidden size={20} strokeWidth={1.75} /> : <ChevronRight aria-hidden size={20} strokeWidth={1.75} />}
+        ) : meals === null ? (
+          <p aria-hidden className="invisible text-[15px] leading-6">&nbsp;</p>
+        ) : kept.length ? (
+          <>
+            <div className="space-y-2">
+              {kept.map((m) => (
+                <MadeCard key={m.id} meal={m} onRemove={() => patch({ leftOut: [...latest.current.leftOut, m.id] })} />
+              ))}
+            </div>
+            <p className="mt-2 text-[13px] leading-5 text-secondary">Swipe left to leave a meal out of the copy.</p>
+          </>
+        ) : (
+          <p className="text-[15px] leading-6 text-secondary">{meals.length ? "Everything is left out." : "No meals marked made yet."}</p>
+        )}
+        {/* Left-out meals stay left out, so there has to be a way back. */}
+        {meals && kept.length < meals.length && (
+          <button type="button" onClick={() => patch({ leftOut: latest.current.leftOut.filter((id) => !meals.some((m) => m.id === id)) })} className="-ml-3 min-h-11 rounded-full px-3 text-[15px] leading-5 font-medium text-ink">
+            Put back <span className="font-normal text-secondary">{meals.length - kept.length}</span>
           </button>
+        )}
+        {rest.missed.length > 0 && (
+          <p className="text-[13px] leading-5 text-secondary">
+            Claude also hears about {[count(rest.missed.filter((m) => !m.swappedFor).length, "skipped"), count(rest.missed.filter((m) => m.swappedFor).length, "swapped")].filter(Boolean).join(" and ")}.
+          </p>
+        )}
+      </Section>
 
-          {pasteOpen && (
-            <div className="mt-2">
-              <textarea
-                aria-label="Claude's reply"
-                value={reply}
-                onChange={(e) => setReply(e.target.value)}
-                rows={8}
-                placeholder="Paste Claude's whole reply here"
-                className={clsx(soft, "min-h-[186px] resize-y font-mono !text-[13px] leading-5")}
-              />
+      <div className="mt-7 space-y-3">
+        <Box label="How last week went" tall value={state.text.how ?? ""} onChange={(v) => write("how", v)} />
+        <Box label="Leftover ingredients" tall value={state.text.leftovers ?? ""} onChange={(v) => write("leftovers", v)} />
+      </div>
 
-              {parsed && !parsed.ok && (
-                <ul className="mt-3 space-y-1 text-[15px] leading-6 text-warn">
-                  {parsed.errors.map((e) => (
-                    <li key={e}>{e}</li>
+      <Section id="sec-factors" title="Other factors">
+        <div>
+          <FactorRow
+            label="Season"
+            include="Include season"
+            on={state.seasonOn}
+            onToggle={() => patch({ seasonOn: !state.seasonOn })}
+            value={shownSeason}
+            {...SEASON_LOOK[shownSeason]}
+            options={SEASONS.map((s) => ({ value: s, label: s }))}
+            // Picking today's season goes back to following the date, so it never goes stale.
+            onChange={(v) => patch({ season: v === season ? AUTO : v })}
+          />
+          <FactorRow
+            label="Cycle phase"
+            include="Include cycle phase"
+            on={state.cycleOn}
+            onToggle={() => patch({ cycleOn: !state.cycleOn })}
+            value={state.cycle}
+            {...(CYCLE_LOOK[state.cycle] ?? CYCLE_LOOK.period)}
+            options={CYCLE.map((c) => ({ value: c.toLowerCase(), label: c }))}
+            onChange={(cycle) => patch({ cycle })}
+          />
+        </div>
+      </Section>
+
+      <Section id="sec-media" title="Additional media">
+        <Attachments photos={photos} onChange={setPhotos} />
+      </Section>
+
+      <div className="mt-7">
+        <Box label="Additional notes" tall value={state.notes} onChange={(notes) => patch({ notes })} />
+      </div>
+
+      <button
+        type="button"
+        aria-label="Copy for Claude"
+        // Copying before last week is in would leave it out without a word.
+        disabled={waiting}
+        onClick={copy}
+        className="mt-8 h-14 w-full rounded-xl bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-lemon"
+      >
+        <span aria-hidden>{copied ? "Copied" : "Copy for Claude"}</span>
+      </button>
+      <p className="mt-2 text-center text-[13px] leading-5 text-secondary" aria-live="polite">
+        {waiting ? "Loading last week" : copyFailed ? "Couldn't copy. Tap to try again." : copied ? "Copied. Paste it into Claude." : "Includes the format Claude should reply in."}
+      </p>
+
+      <button
+        type="button"
+        aria-expanded={pasteOpen}
+        onClick={() => setPasteOpen((o) => !o)}
+        className="mt-2 flex h-12 w-full items-center justify-between rounded-xl text-[15px] text-secondary hover:text-ink"
+      >
+        {"Paste Claude's reply"}
+        {pasteOpen ? <ChevronDown aria-hidden size={20} strokeWidth={1.75} /> : <ChevronRight aria-hidden size={20} strokeWidth={1.75} />}
+      </button>
+
+      {pasteOpen && (
+        <div className="mt-2">
+          <textarea
+            aria-label="Claude's reply"
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            rows={8}
+            placeholder="Paste Claude's whole reply here"
+            className={clsx(soft, "min-h-[186px] resize-y font-mono !text-[13px] leading-5")}
+          />
+
+          {parsed && !parsed.ok && (
+            <ul className="mt-3 space-y-1 text-[15px] leading-6 text-warn">
+              {parsed.errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
+
+          {parsed?.ok && (
+            <div className="mt-5">
+              <h2 className="text-[15px] leading-6 font-medium">
+                Week of {weekday(parsed.week.week_of)} · {parsed.week.meals.length} meals
+              </h2>
+              {parsed.week.notes && <p className="mt-1 text-[15px] leading-6 text-secondary">{parsed.week.notes}</p>}
+              <ul className="mt-3 divide-y divide-rule">
+                {days.map((d) => {
+                  const dayMeals = parsed.week.meals.filter((m) => m.date === d.date);
+                  const onTarget = within(d.calories, targets.calories, 0.1) && (targets.protein_g === undefined || d.protein >= targets.protein_g * 0.95);
+                  return (
+                    <li key={d.date} className="py-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-[15px] leading-6 font-medium">{weekday(d.date)}</span>
+                        <span className={clsx("text-[13px] leading-5 tabular-nums", onTarget ? "text-secondary" : "text-warn")}>
+                          {Math.round(d.calories)} kcal · {Math.round(d.protein)} g protein · {Math.round(d.fat)} g fat · {Math.round(d.fiber)} g fiber
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[13px] leading-5 text-secondary">{dayMeals.map((m) => `${PERIOD_LABEL[m.period]}: ${m.title}`).join(" · ")}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+              {parsed.week.groceries.length > 0 && (
+                <p className="mt-3 text-[13px] leading-5 text-secondary">
+                  {parsed.week.groceries.length} grocery {parsed.week.groceries.length === 1 ? "item goes" : "items go"} into a new list.
+                </p>
+              )}
+              {[...parsed.warnings, ...serverErrors].length > 0 && (
+                <ul className="mt-3 space-y-1 text-[13px] leading-5 text-warn">
+                  {[...parsed.warnings, ...serverErrors].map((w) => (
+                    <li key={w}>{w}</li>
                   ))}
                 </ul>
               )}
-
-              {parsed?.ok && (
-                <div className="mt-5">
-                  <h2 className="text-[15px] leading-6 font-medium">
-                    Week of {weekday(parsed.week.week_of)} · {parsed.week.meals.length} meals
-                  </h2>
-                  {parsed.week.notes && <p className="mt-1 text-[15px] leading-6 text-secondary">{parsed.week.notes}</p>}
-                  <ul className="mt-3 divide-y divide-rule">
-                    {days.map((d) => {
-                      const dayMeals = parsed.week.meals.filter((m) => m.date === d.date);
-                      const onTarget = within(d.calories, targets.calories, 0.1) && (targets.protein_g === undefined || d.protein >= targets.protein_g * 0.95);
-                      return (
-                        <li key={d.date} className="py-3">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <span className="text-[15px] leading-6 font-medium">{weekday(d.date)}</span>
-                            <span className={clsx("text-[13px] leading-5 tabular-nums", onTarget ? "text-secondary" : "text-warn")}>
-                              {Math.round(d.calories)} kcal · {Math.round(d.protein)} g protein · {Math.round(d.fat)} g fat · {Math.round(d.fiber)} g fiber
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[13px] leading-5 text-secondary">{dayMeals.map((m) => `${PERIOD_LABEL[m.period]}: ${m.title}`).join(" · ")}</p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {parsed.week.groceries.length > 0 && (
-                    <p className="mt-3 text-[13px] leading-5 text-secondary">
-                      {parsed.week.groceries.length} grocery {parsed.week.groceries.length === 1 ? "item goes" : "items go"} into a new list.
-                    </p>
-                  )}
-                  {[...parsed.warnings, ...serverErrors].length > 0 && (
-                    <ul className="mt-3 space-y-1 text-[13px] leading-5 text-warn">
-                      {[...parsed.warnings, ...serverErrors].map((w) => (
-                        <li key={w}>{w}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-xl bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
-                    {saving ? "Importing…" : "Import week"}
-                  </button>
-                </div>
-              )}
+              <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-xl bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+                {saving ? "Importing…" : "Import week"}
+              </button>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

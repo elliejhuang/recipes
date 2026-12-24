@@ -1,3 +1,5 @@
+import { Offline } from "@/components/offline";
+import { CookTimer } from "@/components/cook-timer";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { BottomNav } from "@/components/bottom-nav";
@@ -44,9 +46,11 @@ export default function RootLayout({
         <BottomNav />
 
         <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 sm:pt-8">
+          <Offline />
           {children}
         </main>
 
+        <CookTimer />
         <DevStudioMount />
       </body>
     </html>

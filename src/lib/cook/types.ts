@@ -44,4 +44,8 @@ export type CookIngredient = {
   /** The option line this ingredient currently is (so swaps never offer it). */
   base: string;
   original: { line: string; quantity: number | null; unit: string | null };
+  /** The recipe's own words, never resized, so going back to its size is exact. */
+  written?: { line: string; options: string[] };
+  /** How many times the recipe's own size this is now. */
+  size?: number;
 };

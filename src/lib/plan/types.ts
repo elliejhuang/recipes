@@ -39,12 +39,17 @@ export type MealStatus = "queued" | "done" | "skipped" | "swapped";
 export type SwapOption = {
   /** Stable key to pass back to onSwap. */
   key: string;
-  /** "alternate": Claude's other version of this meal. "week": another unused meal this week, same period. "rotation": a saved favourite. */
+  /** "alternate": Claude's other version of this meal. "week": another meal this week, same period. "rotation": a saved favourite. */
   source: "alternate" | "week" | "rotation";
   title: string;
   macros: PlanMacros;
   minutes: number | null;
   imageUrl: string | null;
+  /** Feedback r5: which day a "week" option is on now, or "Skipped". */
+  when?: string;
+  /** Feedback r7: so a card just swapped in has its two tabs filled before the page refreshes. */
+  ingredients?: DeckIngredient[];
+  steps?: string[];
 };
 
 export type DeckMeal = {
@@ -54,6 +59,8 @@ export type DeckMeal = {
   /** ISO date, YYYY-MM-DD. */
   date: string;
   period: PlanPeriod;
+  /** Eating order within the week, as Claude listed it. */
+  position: number;
   title: string;
   servings: number;
   minutes: number | null;
@@ -66,9 +73,14 @@ export type DeckMeal = {
   recipeId: number;
   /** True when the recipe is already in the Rotation list (the wheel). */
   inRotation?: boolean;
+  /** What she thought of it, once made. */
+  rating?: number | null;
+  note?: string | null;
   swapOptions: SwapOption[];
   /** The recipe's ingredients with amounts as written. Empty when unknown (e.g. after a swap). */
   ingredients: DeckIngredient[];
+  /** Feedback r5: how to make it, one line per step. Empty when unknown (e.g. right after a swap). */
+  steps: string[];
 };
 
 export type DeckIngredient = { name: string; amount: string };
@@ -85,14 +97,41 @@ export type DayProgress = {
 export type DeckData = {
   weekOf: string;
   meals: DeckMeal[];
+  /** Feedback r5: meals skipped this week that aren't back in the plan, so they can still be made. */
+  skipped?: DeckMeal[];
+  /** Feedback r8: meals made this week, for the log. */
+  made?: DeckMeal[];
   today: DayProgress;
 };
+
+/**
+ * Where a meal of `period` belongs among the meals already on a day: with its own kind, else right after the
+ * last earlier one. Shared by the deck (at once) and the server (to save), so they agree.
+ */
+export function slotPosition(onDay: { period: string; position: number }[], period: PlanPeriod, fallback: number): number {
+  const rank = (p: string) => (PLAN_PERIODS as readonly string[]).indexOf(p);
+  const same = onDay.find((m) => m.period === period);
+  if (same) return same.position;
+  const before = onDay.filter((m) => rank(m.period) < rank(period)).map((m) => m.position);
+  if (before.length) return Math.max(...before);
+  return onDay.length ? Math.min(...onDay.map((m) => m.position)) : fallback;
+}
+
+/** Eating order: by day, then Claude's order, then the time of day. */
+export function byEatingOrder(a: DeckMeal, b: DeckMeal): number {
+  return a.date.localeCompare(b.date) || a.position - b.position || PLAN_PERIODS.indexOf(a.period) - PLAN_PERIODS.indexOf(b.period) || a.id - b.id;
+}
 
 /** What the deck can ask for. Each returns once the change is saved. */
 export type DeckActions = {
   done(mealId: number): Promise<void>;
   skip(mealId: number): Promise<void>;
+  /** "trade:<meal id>" exchanges two queued meals' days; doing it again puts them back. */
   swap(mealId: number, optionKey: string): Promise<void>;
+  /** Feedback r5: puts a skipped meal back in the plan on `date`. */
+  restore(mealId: number, date: string): Promise<void>;
+  /** Undoes a restore: skipped again, in its old place. */
+  putBack(mealId: number, place: { date: string; position: number }): Promise<void>;
   /** Reverts the most recent done/skip/swap. */
   undo(mealId: number): Promise<void>;
 };

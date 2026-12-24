@@ -60,15 +60,22 @@ test("R1b-2 tab bar: the voice orb sits inside the island at its right end", asy
   expect(Math.abs(nav.x + nav.width - (orb.x + orb.width))).toBeLessThanOrEqual(16);
 });
 
-test("R1b-3 less grape: Made it is pale, Swap and Skip have no fill", async ({ page }) => {
+test("R1b-3 less grape: Made it is pale, Swap and Skip have only a soft fill", async ({ page }) => {
+  // Round 6: "The swap and skip buttons don't look very visible" (they were unfilled). Still no solid grape.
   await plan(page);
   const card = page.locator("article").first();
   const made = await card.getByRole("button", { name: "Made it" }).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(made).not.toBe(GRAPE);
   expect(lum(made)).toBeGreaterThan(0.6);
   for (const name of ["Swap", "Skip"]) {
-    const bg = await card.getByRole("button", { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bg === "rgba(0, 0, 0, 0)" || bg === "transparent", `${name} background ${bg}`).toBe(true);
+    const alpha = await card.getByRole("button", { name }).evaluate((el) => {
+      const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      cx.fillStyle = getComputedStyle(el).backgroundColor;
+      cx.fillRect(0, 0, 1, 1);
+      return cx.getImageData(0, 0, 1, 1).data[3] / 255;
+    });
+    expect(alpha, `${name} has a fill`).toBeGreaterThan(0.05);
+    expect(alpha, `${name} fill stays soft`).toBeLessThanOrEqual(0.25);
   }
 });
 
@@ -131,13 +138,16 @@ test("R1b-6 orbit: a + on the orbit adds a recipe, and there's no separate Add r
   expect(outside).toBe(1);
 });
 
-test("R1b-7 recipe sheet: close and Edit sit on one row", async ({ page }) => {
+test("R1b-7 recipe sheet: close sits top right, and there is no Edit button (round 8: always editable)", async ({ page }) => {
   await recipes(page);
   await page.locator('[role="option"][aria-selected="true"]').click();
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
   await page.waitForTimeout(600);
+  await expect(sheet.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("textbox", { name: "Recipe name" })).toBeVisible();
   const close = (await sheet.getByRole("button", { name: /close/i }).first().boundingBox())!;
-  const edit = (await sheet.getByRole("button", { name: "Edit" }).or(sheet.getByRole("link", { name: "Edit" })).first().boundingBox())!;
-  expect(Math.abs(close.y + close.height / 2 - (edit.y + edit.height / 2))).toBeLessThanOrEqual(4);
+  const s = (await sheet.boundingBox())!;
+  expect(s.x + s.width - (close.x + close.width)).toBeLessThanOrEqual(16);
+  expect(close.y - s.y).toBeLessThanOrEqual(16);
 });

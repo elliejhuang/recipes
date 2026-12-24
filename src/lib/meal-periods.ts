@@ -20,16 +20,24 @@ export function mealLabel(period: string | null | undefined) {
   return MEAL_PERIODS.find((p) => p.key === period)?.label ?? null;
 }
 
-/** "Breakfast · Snack" — one recipe is "a snack"; the plural names the tab. */
+/** "Lunch · Dinner": one recipe's meals on a line. */
 export function mealsLabel(periods: string[]) {
   return mealsList(periods).join(" · ");
 }
 
-/** Same list, kept apart so a pill-per-period display can render each one. */
+/**
+ * Same list, kept apart so a pill-per-period display can render each one. Feedback r6: a "main" dish reads as two
+ * meals, "Lunch" and "Dinner", because that's how she picks them. They still share one pool underneath.
+ */
 export function mealsList(periods: string[]): string[] {
-  return MEAL_PERIODS.filter((p) => periods.includes(p.key)).map((p) =>
-    p.key === "snack" ? "Snack" : p.label,
+  return MEAL_PERIODS.filter((p) => periods.includes(p.key)).flatMap((p) =>
+    p.key === "main" ? ["Lunch", "Dinner"] : p.key === "snack" ? ["Snack"] : [p.label],
   );
+}
+
+/** Feedback r5: the recipe sheet's tags, lowercase. */
+export function mealTags(periods: string[]): string[] {
+  return mealsList(periods).map((m) => m.toLowerCase());
 }
 
 /**

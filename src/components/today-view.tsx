@@ -5,7 +5,7 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { Check, ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { periodNow, type MealPeriod } from "@/lib/meal-periods";
-import { primeWheelSound, wheelClick, wheelLand } from "@/lib/wheel-sound";
+import { primeWheelSound, wheelClick } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
 import { PERIOD_COLOR } from "@/lib/plan/types";
 import { RecipeImage } from "./recipe-image";
@@ -30,12 +30,13 @@ const reducedMotionSnapshot = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** What the heading can say. Lunch and dinner share one pool of recipes. */
+// Feedback r5: the menu words are lowercase in the text itself, like the word in the heading.
 type MealWord = "breakfast" | "lunch" | "dinner" | "snack";
 const MEAL_WORDS: { key: MealWord; period: MealPeriod; menu: string; inline: string; wheel: string }[] = [
-  { key: "breakfast", period: "breakfast", menu: "Breakfast", inline: "breakfast", wheel: "Breakfast" },
-  { key: "lunch", period: "main", menu: "Lunch", inline: "lunch", wheel: "Lunch" },
-  { key: "dinner", period: "main", menu: "Dinner", inline: "dinner", wheel: "Dinner" },
-  { key: "snack", period: "snack", menu: "Snacks", inline: "a snack", wheel: "Snacks" },
+  { key: "breakfast", period: "breakfast", menu: "breakfast", inline: "breakfast", wheel: "Breakfast" },
+  { key: "lunch", period: "main", menu: "lunch", inline: "lunch", wheel: "Lunch" },
+  { key: "dinner", period: "main", menu: "dinner", inline: "dinner", wheel: "Dinner" },
+  { key: "snack", period: "snack", menu: "snacks", inline: "a snack", wheel: "Snacks" },
 ];
 
 /**
@@ -48,6 +49,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const word = chosen ?? clockWord;
   const meal = MEAL_WORDS.find((m) => m.key === word);
   const [openId, setOpenId] = useState<number | null>(null);
+  const openRecipe = recipes.find((r) => r.id === openId);
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
@@ -67,8 +69,9 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
       )}
 
       {/* Feedback r1: a recipe opens as a tall sheet over this view, tinted like the meal cards. */}
-      {openId !== null && meal && (
-        <RecipeSheet key={openId} id={openId} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
+      {/* Feedback r5: the sheet gets what the wheel already knows, so it slides up with photo, name and tags in place. */}
+      {openRecipe && meal && (
+        <RecipeSheet key={openRecipe.id} recipe={openRecipe} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
       )}
     </div>
   );
@@ -228,8 +231,8 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
 
   const [pos, setPos] = useState(1);
   const live = useRef({ pos: 1, velocity: 0, index: 1 });
+  const caught = useRef(false);
   const frame = useRef<number | null>(null);
-  const landed = useRef(1);
   const drag = useRef<{ startX: number; startY: number; lastX: number; moved: boolean; samples: { p: number; t: number }[] } | null>(null);
 
   useEffect(() => () => void (frame.current && cancelAnimationFrame(frame.current)), []);
@@ -260,12 +263,6 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     setPos(p);
   };
 
-  const land = () => {
-    if (live.current.index === landed.current) return;
-    landed.current = live.current.index;
-    wheelLand();
-  };
-
   const stopGlide = () => {
     if (frame.current) cancelAnimationFrame(frame.current);
     frame.current = null;
@@ -278,8 +275,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     const to = clampPos(Math.round(target));
     if (reduceMotion) {
       live.current.velocity = 0;
-      turnTo(to);
-      return land();
+      return turnTo(to);
     }
     const stiffness = ((2 * Math.PI) / spring.response) ** 2;
     const friction = (4 * Math.PI * spring.damping) / spring.response;
@@ -299,7 +295,6 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
       live.current.velocity = done ? 0 : v;
       turnTo(done ? to : x);
       frame.current = done ? null : requestAnimationFrame(run);
-      if (done) land();
     };
     frame.current = requestAnimationFrame(run);
   };
@@ -311,17 +306,16 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     const to = choices.length ? choices[randomInt(choices.length)] : live.current.index;
     if (frame.current) cancelAnimationFrame(frame.current);
     if (reduceMotion) {
-      turnTo(to);
-      return land();
+      return turnTo(to);
     }
     const from = live.current.pos;
     const t0 = now();
     const dur = 1100;
     const run = (time: number) => {
       const k = Math.min(1, (time - t0) / dur);
+      live.current.velocity = (3 * (1 - k) ** 2 * (to - from) * 1000) / dur;
       turnTo(from + (to - from) * (1 - (1 - k) ** 3));
       frame.current = k < 1 ? requestAnimationFrame(run) : null;
-      if (k >= 1) land();
     };
     frame.current = requestAnimationFrame(run);
   };
@@ -329,12 +323,16 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
   const release = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d?.moved) return;
+    if (!d) return;
+    if (!d.moved) {
+      if (caught.current) settleTo(live.current.pos);
+      return;
+    }
     const at = now();
     const recent = d.samples.filter((s) => at - s.t < 100);
-    const first = recent[0] ?? d.samples[0];
-    const end = d.samples[d.samples.length - 1];
-    const velocity = end.t > first.t ? ((end.p - first.p) / (end.t - first.t)) * 1000 : 0; // items/s
+    // Held still before letting go: nothing recent, so no throw.
+    const [first, end] = [recent[0], recent[recent.length - 1]];
+    const velocity = first && end.t > first.t ? ((end.p - first.p) / (end.t - first.t)) * 1000 : 0; // items/s
     const throwBy = Math.max(-6, Math.min(6, project(velocity)));
     settleTo(live.current.pos + throwBy, { velocity, spring: FLICK_SPRING });
   };
@@ -395,6 +393,9 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
         onPointerDown={(e) => {
           primeWheelSound();
           if (drag.current || e.button !== 0) return;
+          // A finger on a moving wheel stops it. That touch is a catch, not a tap on whatever is under it.
+          caught.current = Math.abs(live.current.velocity) > 0.5;
+          if (caught.current) stopGlide();
           drag.current = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, moved: false, samples: [{ p: live.current.pos, t: now() }] };
         }}
         onPointerMove={(e) => {
@@ -415,6 +416,12 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
         }}
         onPointerUp={release}
         onPointerCancel={release}
+        onClickCapture={(e) => {
+          if (!caught.current || e.detail === 0) return;
+          caught.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onDragStart={(e) => e.preventDefault()}
         className="relative isolate w-screen max-w-md cursor-grab touch-pan-y overflow-hidden select-none active:cursor-grabbing"
         style={{ height: STAGE_H }}
@@ -478,9 +485,9 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
       </div>
 
       {/* Under the pick: its name and calories, and Spin. */}
-      <div className="flex min-h-[110px] flex-col items-center gap-1 px-6 text-center">
-        <span key={current?.id ?? "add"} className="wheel-fade flex flex-col items-center gap-1">
-          <span className="text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance">{current ? current.title : "Add a recipe"}</span>
+      <div className="flex min-h-[110px] w-full max-w-md flex-col items-center gap-1 px-6 text-center">
+        <span key={current?.id ?? "add"} className="wheel-fade flex max-w-full flex-col items-center gap-1">
+          <span className="max-w-full text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance [overflow-wrap:anywhere]">{current ? current.title : "Add a recipe"}</span>
           <span className="min-h-4 text-[13px] leading-4 font-medium text-secondary tabular-nums">
             {current?.calories != null ? `${Math.round(current.calories)} kcal` : ""}
           </span>

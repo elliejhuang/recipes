@@ -45,16 +45,13 @@ struct WebShell: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let bridge = NativeBridge()
 
-        override init() {
-            super.init()
-            // Leaving the app ends a listen cleanly instead of leaving the page waiting.
-            NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.bridge.stopAll()
-            }
-        }
-
         /// Other sites open in Safari; the app stays on My Table.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // Mail, phone and message links belong to their own apps.
+            if let url = action.request.url, ["mailto", "tel", "sms"].contains(url.scheme ?? "") {
+                UIApplication.shared.open(url)
+                return decisionHandler(.cancel)
+            }
             if let url = action.request.url, action.navigationType == .linkActivated,
                let host = url.host, host != siteURL.host, url.scheme?.hasPrefix("http") == true {
                 UIApplication.shared.open(url)
@@ -75,6 +72,31 @@ struct WebShell: UIViewRepresentable {
             decisionHandler(origin.host == siteURL.host ? .grant : .prompt)
         }
 
+        /// alert() and confirm(). Without these, confirm() is silently "no".
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+            present(alert, over: webView, otherwise: completionHandler)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+            present(alert, over: webView) { completionHandler(false) }
+        }
+
+        private func present(_ alert: UIAlertController, over webView: WKWebView, otherwise: () -> Void) {
+            var top = webView.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            guard let top else { return otherwise() }
+            top.present(alert, animated: true)
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            bridge.reset()
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             let code = (error as NSError).code
             if code == NSURLErrorCancelled { return }
@@ -93,6 +115,7 @@ struct WebShell: UIViewRepresentable {
         #endif
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            bridge.reset()
             webView.load(URLRequest(url: siteURL))
         }
 

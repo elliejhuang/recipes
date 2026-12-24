@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { parseWeek } from "./format";
-import { importWeek, markDone, markSkipped, rateMealRow, saveMealToWheel, swapMeal, undoMeal } from "./server";
+import { importWeek, markDone, markSkipped, putBackMeal, rateMealRow, restoreMeal, saveMealToWheel, swapMeal, undoMeal } from "./server";
 
 export type ImportResult = { ok: true; weekId: number } | { ok: false; errors: string[] };
 
@@ -38,6 +38,16 @@ export async function deckSwap(mealId: number, optionKey: string) {
 
 export async function deckUndo(mealId: number) {
   await undoMeal(mealId);
+  revalidatePath("/");
+}
+
+export async function deckRestore(mealId: number, date: string) {
+  await restoreMeal(mealId, date);
+  revalidatePath("/");
+}
+
+export async function deckPutBack(mealId: number, place: { date: string; position: number }) {
+  await putBackMeal(mealId, place);
   revalidatePath("/");
 }
 

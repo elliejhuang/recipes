@@ -44,6 +44,8 @@ export function buildIngredients(slots: CookSlot[]): CookIngredient[] {
         options,
         base: o.line,
         original: { line: o.line, quantity: p.quantity, unit: p.unit },
+        written: { line: o.line, options },
+        size: 1,
       });
     });
   }
