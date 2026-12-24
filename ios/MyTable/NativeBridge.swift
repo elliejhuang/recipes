@@ -434,7 +434,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         DispatchQueue.main.async { [self] in
             guard utterance === self.utterance, let speech = speaking else { return }
             startTimer?.invalidate()
-            // iOS lists voices whose files it has since removed, and those "finish" without a sound. Nobody
+            // iOS lists voices whose files it has since removed, and one of those may "finish" without a sound. Nobody
             // talks at 100 letters a second (short replies are left alone: they really are over quickly).
             if Double(speech.text.count) > 20, Date().timeIntervalSince(startedAt) < Double(speech.text.count) / 100 {
                 return isRetry ? speechFailed("finished without a sound") : sayPlainly(speech)
