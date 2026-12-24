@@ -61,6 +61,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     private var speaking: Speech?
     private var utterance: AVSpeechUtterance?
     private var startTimer: Timer?
+    private var startedAt = Date.distantPast
+    private var isRetry = false
     /// Why the playback session couldn't be set up, if it couldn't.
     private var sessionProblem: String?
     /// An utterance that hasn't started by now isn't going to.
@@ -344,6 +346,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     private func say(_ speech: Speech, retry: Bool) {
         stopAll()
         speaking = speech
+        isRetry = retry
         do {
             sessionProblem = nil
             try preparePlayback()
@@ -359,12 +362,18 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         startTimer = Timer.scheduledTimer(withTimeInterval: startWithin, repeats: false) { [weak self] _ in
             guard let self, self.utterance === utterance else { return }
             if retry { return self.speechFailed("never started") }
-            self.utterance = nil
-            self.replaceSynth()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            self.say(speech, retry: true)
+            self.sayPlainly(speech)
         }
         synth.speak(utterance)
+    }
+
+    /// The chosen voice didn't work: start over with the plain system voice, for this reply and the ones after.
+    private func sayPlainly(_ speech: Speech) {
+        utterance = nil
+        voice = nil
+        replaceSynth()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        say(speech, retry: true)
     }
 
     private func preparePlayback() throws {
@@ -416,6 +425,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         DispatchQueue.main.async { [self] in
             guard utterance === self.utterance, let speech = speaking else { return }
             startTimer?.invalidate()
+            startedAt = Date()
             emit(["type": "speak.start", "id": speech.id, "muted": AVAudioSession.sharedInstance().outputVolume < 0.05])
         }
     }
@@ -424,6 +434,11 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         DispatchQueue.main.async { [self] in
             guard utterance === self.utterance, let speech = speaking else { return }
             startTimer?.invalidate()
+            // iOS lists voices whose files it has since removed, and those "finish" without a sound. Nobody
+            // talks at 100 letters a second (short replies are left alone: they really are over quickly).
+            if Double(speech.text.count) > 20, Date().timeIntervalSince(startedAt) < Double(speech.text.count) / 100 {
+                return isRetry ? speechFailed("finished without a sound") : sayPlainly(speech)
+            }
             speaking = nil
             self.utterance = nil
             emit(["type": "speak.end", "id": speech.id])
