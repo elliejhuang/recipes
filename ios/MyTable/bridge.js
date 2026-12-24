@@ -10,6 +10,7 @@
   const post = (msg) => window.webkit.messageHandlers.myTable.postMessage(msg);
   const listeners = new Map();
   const utterances = new Map();
+  const healthReads = new Map();
   let nextId = 1;
 
   const call = (fn, arg) => {
@@ -23,7 +24,21 @@
   };
 
   window.__myTableNative = {
+    // Apple Health, read only (src/lib/plan/health.ts). Resolves to { data } or { error }.
+    readHealth() {
+      return new Promise((resolve) => {
+        const id = nextId++;
+        healthReads.set(id, resolve);
+        post({ type: "health.read", id });
+      });
+    },
     receive(e) {
+      if (e.type === "health.result") {
+        const resolve = healthReads.get(e.id);
+        healthReads.delete(e.id);
+        if (resolve) resolve(e.data ? { data: e.data } : { error: String(e.error || "not-allowed") });
+        return;
+      }
       if (e.type === "speak.start" || e.type === "speak.end") {
         const u = utterances.get(e.id);
         if (!u) return;

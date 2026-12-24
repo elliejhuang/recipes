@@ -6,6 +6,7 @@ import { clsx } from "clsx";
 import { ACTIVITY, GOALS, PHOTO_KEY, type CheckinState, type Rated } from "@/lib/plan/checkin";
 import { PERIOD_COLOR, PERIOD_LABEL } from "@/lib/plan/types";
 import { Fold } from "./fold";
+import { HealthRow } from "./health-row";
 import { Stars } from "./made-card";
 
 const SIDE = 256; // px of the stored square photo
@@ -263,6 +264,8 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
               ))}
             </div>
           </PickRow>
+
+          <HealthRow patch={patch} />
 
           <label className={clsx(field, "cursor-text")}>
             <span className="min-w-0 flex-1">

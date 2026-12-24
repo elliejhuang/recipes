@@ -40,6 +40,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     /// How long a hands-free listen waits for any words before handing back.
     private let noSpeechAfter: TimeInterval = 8
 
+    private let health = HealthReader()
+
     // MARK: Speaking state
     private let synth = AVSpeechSynthesizer()
     private var speechIds: [ObjectIdentifier: Int] = [:]
@@ -107,6 +109,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
             if !on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.releaseSession() } }
         case "print":
             printPage()
+        case "health.read":
+            // Health data goes to My Table's own page and nowhere else.
+            guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == siteURL.host else { return }
+            health.read { [weak self] result in
+                self?.emit(result.merging(["type": "health.result", "id": id]) { _, new in new })
+            }
         default:
             break
         }

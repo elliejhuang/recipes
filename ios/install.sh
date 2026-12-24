@@ -227,11 +227,24 @@ if [ -z "$BUNDLE_ID" ] && [ -f "$SAVED" ]; then BUNDLE_ID="$(head -1 "$SAVED")";
 
 echo "Building (a few minutes the first time). If macOS asks for your Mac password, click Always Allow."
 : >"$LOG"
-xcodebuild -project "$PROJECT" -scheme MyTable -configuration Release \
-  -destination "id=$UDID" -derivedDataPath "$DERIVED" \
-  -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  DEVELOPMENT_TEAM="$TEAM" ${BUNDLE_ID:+PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"} \
-  build >"$LOG" 2>&1 || explain "Building"
+build_app() {
+  xcodebuild -project "$PROJECT" -scheme MyTable -configuration Release \
+    -destination "id=$UDID" -derivedDataPath "$DERIVED" \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    DEVELOPMENT_TEAM="$TEAM" ${BUNDLE_ID:+PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"} \
+    "$@" build >"$LOG" 2>&1
+}
+NO_HEALTH=""
+if ! build_app; then
+  # If Apple won't give this account Health access, everything else should still install.
+  if said "support the HealthKit capability|doesn't (support|include) the (HealthKit|com\.apple\.developer\.healthkit)"; then
+    echo "Apple didn't allow Health access for this account. Building without it..."
+    NO_HEALTH=yes
+    build_app CODE_SIGN_ENTITLEMENTS= || explain "Building"
+  else
+    explain "Building"
+  fi
+fi
 
 APP="$DERIVED/Build/Products/Release-iphoneos/MyTable.app"
 BUILT_ID="$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist" 2>/dev/null)"
@@ -249,4 +262,5 @@ echo "Opening..."
 xcrun devicectl device process launch --terminate-existing --device "$ID" "$BUILT_ID" >"$LOG" 2>&1 ||
   explain "The app is installed, but opening it"
 
+[ -n "$NO_HEALTH" ] && printf '\nApple Health is not included: Apple refused it for this account. Everything else works.\n'
 printf '\nDone. My Table is on your iPhone.\nRun this again in 7 days.\n'
