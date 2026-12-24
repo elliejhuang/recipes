@@ -350,8 +350,8 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           className="block w-full cursor-pointer rounded-none p-5 pb-3 text-left hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
         >
           {/* Feedback r9: "even more subtle": smaller, and as light as it can go and still read on all three card colours. */}
-          <span data-meal-meta className="block text-[12px] leading-4 text-[#5c5e74]">{meta}</span>
-          <span data-meal-title className="mt-1.5 line-clamp-4 block text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+          <span data-meal-meta className="block text-[12px] leading-5 text-[#5c5e74]">{meta}</span>
+          <span data-meal-title className="mt-2 line-clamp-4 block text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
             {meal.title}
           </span>
           {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>}
