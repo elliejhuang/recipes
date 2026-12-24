@@ -151,7 +151,12 @@ const skippedList = (page: Page) => page.getByRole("region", { name: "Earlier th
 const skippedRows = (page: Page) => skippedList(page).getByRole("listitem").filter({ has: page.getByRole("img", { name: "Skipped", exact: true }) });
 async function moveToToday(page: Page, title: string) {
   const li = skippedRows(page).filter({ hasText: title });
-  await li.getByRole("button", { name: new RegExp(title) }).click();
+  const row = li.getByRole("button", { name: new RegExp(title) });
+  // Right after a load the first tap can land before the page is listening.
+  await expect(async () => {
+    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass();
   await li.getByRole("button", { name: "Move to today" }).click();
 }
 
