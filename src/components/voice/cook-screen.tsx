@@ -37,6 +37,8 @@ const ICON = { size: 20, strokeWidth: 1.75 } as const;
 const STEP_SCROLL = 84;
 /** Type sizes for the steps, [size, line height] in px: the largest that lets the whole recipe fit, else the first. */
 const STEP_TYPE = [[24, 32], [22, 30], [20, 28]] as const;
+/** Largest and smallest type for the ingredients, in px. A line too long for the smallest wraps instead of shrinking the rest. */
+const ING_TYPE = { most: 32, least: 22 } as const;
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function CookScreen({
@@ -98,15 +100,35 @@ export function CookScreen({
   const fromScroll = useRef(false);
   useEffect(() => () => clearTimeout(settle.current), []);
 
-  /* Only a region that actually scrolls joins the tab order. */
-  useEffect(() => {
+  /* The ingredients are as large as they can be with each on one line. Only a list that then scrolls joins the tab order. */
+  useLayoutEffect(() => {
     const el = ingRef.current;
-    if (!el) return;
-    const check = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const ro = new ResizeObserver(check);
+    const list = el?.querySelector<HTMLElement>("ul");
+    if (!el || !list) return;
+    const fit = () => {
+      const lines = [...list.querySelectorAll<HTMLElement>("[data-line]")];
+      if (lines.length && list.clientWidth) {
+        const fits = (line: HTMLElement) => line.offsetWidth <= list.clientWidth;
+        // Set on the list, so wrapping rules must not go on the lines. With both, a line reports its full width.
+        list.style.whiteSpace = "nowrap";
+        list.style.overflowWrap = "normal";
+        let size: number = ING_TYPE.least;
+        list.style.fontSize = `${size}px`;
+        const short = lines.filter(fits);
+        for (size = ING_TYPE.most; size > ING_TYPE.least; size--) {
+          list.style.fontSize = `${size}px`;
+          if (short.every(fits)) break;
+        }
+        list.style.fontSize = `${size}px`;
+        list.style.whiteSpace = "";
+        list.style.overflowWrap = "";
+      }
+      setScrolls(el.scrollHeight > el.clientHeight + 1);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    ro.observe(list);
     return () => ro.disconnect();
   }, [ctx.ingredients]);
 
@@ -595,31 +617,33 @@ export function CookScreen({
           </div>
 
           <div role="group" aria-label="Ingredients" className="h-full w-full shrink-0 snap-start snap-always">
-            <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("h-full overflow-x-hidden overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
-              <h2 className="mb-1 text-[13px] font-medium leading-5 text-grape">Ingredients</h2>
-              {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-grape">Ingredients not listed</p>}
-              <ul>
-                {ctx.ingredients.map((ing) => {
-                  const a = describeAmount(ing);
-                  const was = describeAmount({ ...ing, line: ing.original.line, quantity: ing.original.quantity, unit: ing.original.unit });
-                  const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
-                  return (
-                    <li key={ing.id} className="flex items-baseline gap-4 py-2">
-                      <span key={a.primary + ing.name} className={clsx("max-w-[45%] min-w-[104px] shrink-0 text-[17px] font-medium leading-6 tabular-nums", css.pop)}>
-                        {a.primary}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[17px] leading-6 [overflow-wrap:anywhere]">{ing.name}</span>
+            <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("relative flex h-full flex-col overflow-x-hidden overflow-y-auto px-6 pb-6 pt-5", css.fade)}>
+              {/* No label on screen (feedback r11); VoiceOver still gets a heading to jump to, as on Steps. */}
+              <h2 className="sr-only">Ingredients</h2>
+              {ctx.ingredients.length === 0 ? (
+                <p className="m-auto text-[16px] leading-6 text-grape">Ingredients not listed</p>
+              ) : (
+                <ul role="list" className="my-auto text-balance text-center text-[22px] leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere]">
+                  {ctx.ingredients.map((ing) => {
+                    const a = describeAmount(ing);
+                    const was = describeAmount({ ...ing, line: ing.original.line, quantity: ing.original.quantity, unit: ing.original.unit });
+                    const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
+                    return (
+                      <li key={ing.id} className="py-1.5">
+                        <span data-line key={a.primary + ing.name} className={clsx("inline-block", css.pop)}>
+                          {a.primary !== "–" && <span className="font-medium tabular-nums">{a.primary} </span>}
+                          <span>{ing.name}</span>
+                        </span>
                         {(a.secondary || changed) && (
-                          <span className="block text-[13px] leading-5 text-grape">
+                          <span className="block text-[13px] leading-5 tracking-normal text-grape">
                             {[a.secondary, changed && `was ${was.primary}`].filter(Boolean).join(" · ")}
                           </span>
                         )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </div>
 

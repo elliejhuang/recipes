@@ -5,15 +5,15 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-24
-**Live version:** `main` at 909cd9c (PR #13), deployed on Vercel
+**Live version:** `main` at aad4116 (PR #21), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #14, #15, #16, #17, #18 and #20. Nothing in it is live until Ellie merges it.
+Voice mode's Ingredients page (round 11) is in its own pull request: no label, centered, type as large as fits. Not live until Ellie merges it.
 
 ## Next
 
-1. Merge that pull request, then reinstall the iPhone app once (`ios/install.sh`): voice and Apple Health both need it.
+1. Merge that pull request. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -31,6 +31,7 @@ Feedback rounds 9 and 10 are together in one pull request, which replaces PRs #1
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-24 | Feedback rounds 9 and 10 in one pull request (replaced #14-#18 and #20) | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
 | 2026-12-22 | Round 1: Your week, voice pages, Orbit photo wheel, new tab bar, iPhone app shell | #12 |
 | 2026-12-21 | Overnight bug fixes, pale card redesign, Claude fallback for voice, locked tests | #10 |
@@ -64,6 +65,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
 - No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
+- Ingredients page: one centered line each, 22-32px, the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
 **iPhone app**
 - A thin native shell around the live site, using Apple's speech. Web changes reach it without a reinstall.
