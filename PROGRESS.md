@@ -65,7 +65,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
 - No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
-- Ingredients page: one centered line each, 22-32px, the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
+- Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
 **iPhone app**
 - A thin native shell around the live site, using Apple's speech. Web changes reach it without a reinstall.

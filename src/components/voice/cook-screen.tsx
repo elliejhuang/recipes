@@ -38,7 +38,7 @@ const STEP_SCROLL = 84;
 /** Type sizes for the steps, [size, line height] in px: the largest that lets the whole recipe fit, else the first. */
 const STEP_TYPE = [[24, 32], [22, 30], [20, 28]] as const;
 /** Largest and smallest type for the ingredients, in px. A line too long for the smallest wraps instead of shrinking the rest. */
-const ING_TYPE = { most: 32, least: 22 } as const;
+const ING_TYPE = { most: 26, least: 22 } as const;
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function CookScreen({

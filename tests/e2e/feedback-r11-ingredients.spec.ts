@@ -47,7 +47,7 @@ test("R11-2 the type is one size, as large as fits on one line, and follows the 
   const at320 = await lines(page);
   expect(at320.some((l) => l.wraps)).toBe(false);
   // One size up, something would no longer fit, unless it's already at the largest.
-  if (at320[0].size < 32) {
+  if (at320[0].size < 26) {
     const over = await page.getByRole("region", { name: "Ingredients" }).locator("ul").evaluate((ul, size) => {
       ul.style.whiteSpace = "nowrap";
       ul.style.overflowWrap = "normal";
