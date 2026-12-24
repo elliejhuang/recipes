@@ -35,7 +35,7 @@ test("turning it on fills in weight and activity; an edit survives the next visi
   await page.reload();
   await about(page).click();
   await expect(health(page)).toBeChecked();
-  await expect(page.getByText("Weight and activity are up to date.")).toBeVisible();
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
   await expect(weight(page)).toHaveValue("140");
   await health(page).click();
   await expect(health(page)).not.toBeChecked();

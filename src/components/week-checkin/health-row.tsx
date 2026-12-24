@@ -38,7 +38,7 @@ export function HealthRow({ patch }: { patch(p: Partial<CheckinState>): void }) 
     link.current = next.link;
     save(next.link);
     patch(next.patch);
-    setStatus(next.found ? "Weight and activity are up to date." : PROBLEM.empty);
+    setStatus(next.found ? "Up to date" : PROBLEM.empty);
   }
 
   useEffect(() => {
