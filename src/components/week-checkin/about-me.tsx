@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Activity, Bike, Camera, ChevronDown, Dumbbell, Flame, Footprints, Mountain, Pencil, Scale, User, Zap, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
-import { ACTIVITY, GOALS, PHOTO_KEY, type CheckinState, type Rated } from "@/lib/plan/checkin";
-import { PERIOD_COLOR, PERIOD_LABEL } from "@/lib/plan/types";
+import { ACTIVITY, ACTIVITY_MEANS, GOALS, PHOTO_KEY, PHOTO_SOURCE_KEY, dishes, type CheckinState, type HistoryMeal, type MadeMeal } from "@/lib/plan/checkin";
+import { CENTRED } from "@/lib/photo-crop";
 import { Fold } from "./fold";
-import { Stars } from "./made-card";
+import { History } from "./history";
+import { PhotoSheet, readPhoto, type PhotoSource } from "./photo-sheet";
+import { HealthRow } from "./health-row";
 
-const SIDE = 256; // px of the stored square photo
 const LEMON = "bg-lemon", SKY = "bg-sky-soft", THISTLE = "bg-[#e9d2f4]";
 
 type Look = { Icon: LucideIcon; color: string };
@@ -35,34 +36,65 @@ const name = "block text-[15px] leading-5 text-secondary";
 const tile = "flex min-h-14 w-full items-center gap-3.5 rounded-[18px] px-5 text-left text-[16px] leading-6 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ink";
 const value = "block w-full border-0 bg-transparent p-0 text-[17px] leading-7 text-ink placeholder:text-secondary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink rounded-sm";
 
-/** The picked file, cropped to a centred square and shrunk, as a small JPEG data URL. It never leaves the device. */
-async function squarePhoto(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
+/** What the sheet opens on: the uncropped photo if it was kept, else the round one itself. */
+function savedSource(photo: string): PhotoSource {
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const crop = Math.min(img.naturalWidth, img.naturalHeight);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = Math.min(SIDE, crop);
-    const cx = canvas.getContext("2d");
-    if (!cx || !crop) throw new Error("No image");
-    cx.fillStyle = "#fff"; // JPEG has no transparency: without this it turns black
-    cx.fillRect(0, 0, canvas.width, canvas.height);
-    cx.imageSmoothingQuality = "high";
-    cx.drawImage(img, (img.naturalWidth - crop) / 2, (img.naturalHeight - crop) / 2, crop, crop, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.85);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+    const o = JSON.parse(window.localStorage.getItem(PHOTO_SOURCE_KEY) ?? "") as PhotoSource;
+    if (o.src.startsWith("data:image/") && [o.crop.x, o.crop.y, o.crop.zoom].every(Number.isFinite)) return o;
+  } catch {}
+  return { src: photo, crop: CENTRED };
 }
 
 /** A chosen goal or activity, on its folded field. */
 function Tag({ look: { Icon, color }, children }: { look: Look; children: string }) {
   return (
-    <span data-goal-tag className={clsx("inline-flex min-w-0 items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-[15px] leading-5 font-medium", color)}>
+    <span data-goal-tag className={clsx("inline-flex min-w-0 items-center gap-1.5 rounded-full py-1.5 pr-3 pl-2.5 text-[14px] leading-5 font-medium", color)}>
       <Icon aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
       <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+const GAP = 6; // px between tags
+
+/** As many tags as fit on one line, then "+N more" only if some don't. */
+function TagLine({ tags }: { tags: { text: string; look: Look }[] }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const ruler = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState(tags.length);
+  const words = tags.map((t) => t.text).join("\n");
+
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el) return;
+    const measure = () => {
+      const widths = [...ruler.current!.children].map((c) => c.getBoundingClientRect().width);
+      const more = widths.pop()!;
+      const upTo = (n: number) => widths.slice(0, n).reduce((sum, w) => sum + w + GAP, -GAP);
+      let n = widths.length;
+      if (upTo(n) > el.clientWidth) while (n > 1 && upTo(n) + GAP + more > el.clientWidth) n--;
+      // All of them don't fit, so at least one is counted in "more".
+      setFit(upTo(widths.length) > el.clientWidth ? Math.min(n, Math.max(1, widths.length - 1)) : n);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [words]);
+
+  return (
+    <span ref={line} className="relative flex items-center" style={{ gap: GAP }}>
+      {tags.slice(0, fit).map((t) => <Tag key={t.text} look={t.look}>{t.text}</Tag>)}
+      {tags.length > fit && <span className="shrink-0 text-[14px] leading-5 whitespace-nowrap text-secondary">+{tags.length - fit} more</span>}
+      {/* Every tag at its full width, unseen, to measure. */}
+      <span aria-hidden className="pointer-events-none invisible absolute inset-0 overflow-hidden">
+        <span ref={ruler} className="flex w-max flex-col items-start">
+          {tags.map((t) => (
+            <span key={t.text} className="shrink-0 py-1.5 pr-3 pl-[32px] text-[14px] leading-5 font-medium whitespace-nowrap">{t.text}</span>
+          ))}
+          <span className="shrink-0 text-[14px] leading-5 whitespace-nowrap">+{tags.length} more</span>
+        </span>
+      </span>
     </span>
   );
 }
@@ -77,12 +109,13 @@ function PickRow({ id, label, chosen, children }: { id: string; label: string; c
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={clsx(field, "focus-visible:outline-2 focus-visible:outline-ink")}>
-        <span className="min-w-0 flex-1">
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="block w-full rounded-xl py-3.5 text-left text-ink focus-visible:outline-2 focus-visible:outline-ink">
+        {/* The arrow stays level with the name; what's chosen has the whole row under them. */}
+        <span className="flex items-center justify-between gap-4">
           <span className={name}>{label}</span>{" "}
-          {!open && <span className="mt-2 flex items-center gap-3">{chosen}</span>}
+          <ChevronDown aria-hidden size={20} strokeWidth={1.75} className={clsx("shrink-0 text-secondary transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
         </span>
-        <ChevronDown aria-hidden size={20} strokeWidth={1.75} className={clsx("shrink-0 text-secondary transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
+        {!open && <span className="mt-2 block">{chosen}</span>}
       </button>
       <Fold id={id} open={open}>
         <div className="pt-1 pb-5">{children}</div>
@@ -93,31 +126,16 @@ function PickRow({ id, label, chosen, children }: { id: string; label: string; c
 
 const Dot = ({ on }: { on: boolean }) => <span aria-hidden className={clsx("size-5 shrink-0 rounded-full transition-colors duration-150", on ? "bg-grape" : "bg-ink/10")} />;
 
-function Tile({ look: { Icon, color }, on, label, ...rest }: { look: Look; on: boolean; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+function Tile({ look: { Icon, color }, on, label, about, ...rest }: { look: Look; on: boolean; label: string; about?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} className={clsx(tile, on ? [color, "font-medium"] : "bg-white hover:bg-white/60")}>
       <Icon aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
-      <span className="min-w-0 flex-1">{label}</span>
+      <span className={clsx("min-w-0 flex-1", about && "py-3")}>
+        <span className="block">{label}</span>
+        {about && <span className="block text-[13px] leading-5 font-normal text-grape">{about}</span>}
+      </span>
       <Dot on={on} />
     </button>
-  );
-}
-
-/** Feedback r8: "more like a recipe card of some sort", like last week's meals. */
-function DislikedCard({ r }: { r: Rated }) {
-  const meta = [r.period && PERIOD_LABEL[r.period], r.minutes ? `${r.minutes} min` : null].filter(Boolean).join(" · ");
-  return (
-    <div data-card className="flex min-h-[76px] items-center gap-3 rounded-[20px] px-5 py-4 text-ink" style={{ backgroundColor: PERIOD_COLOR[r.period ?? "dinner"] }}>
-      {r.photoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- her own upload, shown at thumbnail size
-        <img src={r.photoUrl} alt="" className="-ml-1 size-11 shrink-0 rounded-xl object-cover" />
-      )}
-      <span className="min-w-0 flex-1">
-        {meta && <span className="block text-[13px] leading-5 text-grape">{meta}</span>}
-        <span className="block text-[17px] leading-6 font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{r.title}</span>
-      </span>
-      <Stars rating={r.rating} />
-    </div>
   );
 }
 
@@ -125,10 +143,11 @@ function DislikedCard({ r }: { r: Rated }) {
  * Feedback r6: "About me", one grey rounded box that drops open. Tap the photo to change it. Goals, activity, weight and
  * food are the same kind of row; goals and activity open to icon tiles.
  */
-export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch(p: Partial<CheckinState>): void; disliked: Rated[] }) {
+export function AboutMe({ state, patch, history, onEdit }: { state: CheckinState; patch(p: Partial<CheckinState>): void; history: HistoryMeal[]; onEdit(m: MadeMeal): void }) {
   const [open, setOpen] = useState(false);
   const [photo, setPhoto] = useState("");
   const [error, setError] = useState("");
+  const [adjusting, setAdjusting] = useState<PhotoSource | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -141,24 +160,34 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
 
   async function pick(file: File) {
     setError("");
-    let next: string;
     try {
-      next = await squarePhoto(file);
+      setAdjusting(await readPhoto(file));
     } catch {
+      setAdjusting(null);
       setError("That photo couldn't be opened. Try another one.");
-      return;
-    }
-    setPhoto(next);
-    try {
-      window.localStorage.setItem(PHOTO_KEY, next);
-    } catch {
-      setError("There isn't room on this device to keep the photo.");
     }
   }
 
+  function keep(next: string, source: PhotoSource) {
+    setAdjusting(null);
+    setPhoto(next);
+    setError("");
+    try {
+      // The old uncropped copy goes first: it's the big one, and it no longer matches.
+      window.localStorage.removeItem(PHOTO_SOURCE_KEY);
+      window.localStorage.setItem(PHOTO_KEY, next);
+    } catch {
+      setError("There isn't room on this device to keep the photo.");
+      return;
+    }
+    try {
+      window.localStorage.setItem(PHOTO_SOURCE_KEY, JSON.stringify(source));
+    } catch {} // Only means it can't be zoomed back out later.
+  }
+
   const other = state.otherGoal.trim();
-  // Feedback r8: "just show ... the first main goal, and then you say there's more".
-  const goals = [...GOALS.filter((g) => state.goals.includes(g)).map((g) => ({ g: g as string, look: GOAL_LOOK[g] })), ...(other ? [{ g: other, look: OTHER }] : [])];
+  const goals = [...GOALS.filter((g) => state.goals.includes(g)).map((g) => ({ text: g as string, look: GOAL_LOOK[g] })), ...(other ? [{ text: other, look: OTHER }] : [])];
+  const made = dishes(history).length;
 
   return (
     <div data-about className="mt-4 rounded-[24px] bg-card px-6">
@@ -177,7 +206,7 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
         <button
           type="button"
           aria-label="Change photo"
-          onClick={() => input.current?.click()}
+          onClick={() => (photo ? setAdjusting(savedSource(photo)) : input.current?.click())}
           className="relative size-12 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <span data-profile-photo className="flex size-full items-center justify-center overflow-hidden rounded-full bg-white text-secondary">
@@ -211,16 +240,7 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
           <PickRow
             id="goals-panel"
             label="Goals"
-            chosen={
-              goals.length ? (
-                <>
-                  <Tag look={goals[0].look}>{goals[0].g}</Tag>
-                  {goals.length > 1 && <span className="shrink-0 text-[15px] leading-5 text-secondary">+{goals.length - 1} more</span>}
-                </>
-              ) : (
-                <None>Not selected</None>
-              )
-            }
+            chosen={goals.length ? <TagLine tags={goals} /> : <None>Not selected</None>}
           >
             <div role="group" aria-label="Goals" className="flex flex-col gap-3">
               {GOALS.map((g) => {
@@ -259,10 +279,12 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
           >
             <div role="radiogroup" aria-label="Activity" className="flex flex-col gap-3">
               {ACTIVITY.map((a) => (
-                <Tile key={a} look={ACTIVITY_LOOK[a]} on={state.activity === a} label={a} role="radio" aria-checked={state.activity === a} onClick={() => patch({ activity: state.activity === a ? "" : a })} />
+                <Tile key={a} look={ACTIVITY_LOOK[a]} on={state.activity === a} label={a} about={ACTIVITY_MEANS[a]} aria-label={a} role="radio" aria-checked={state.activity === a} onClick={() => patch({ activity: state.activity === a ? "" : a })} />
               ))}
             </div>
           </PickRow>
+
+          <HealthRow patch={patch} />
 
           <label className={clsx(field, "cursor-text")}>
             <span className="min-w-0 flex-1">
@@ -293,24 +315,12 @@ export function AboutMe({ state, patch, disliked }: { state: CheckinState; patch
               </span>
             </label>
           ))}
-          {/* Feedback r7: fills itself from her ratings. Rating a recipe higher later takes it off again. */}
-          <PickRow id="disliked-panel" label="Recipes I don’t like" chosen={<None>{disliked.length ? `${disliked.length} ${disliked.length === 1 ? "recipe" : "recipes"}` : "None yet"}</None>}>
-            <div data-disliked>
-              {disliked.length ? (
-                <ul className="flex flex-col gap-3">
-                  {disliked.map((r) => (
-                    <li key={r.title}>
-                      <DislikedCard r={r} />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-[15px] leading-5 text-secondary">Meals you rate 1 or 2 stars show up here.</p>
-              )}
-            </div>
+          <PickRow id="history-panel" label="Recipes I’ve made" chosen={<None>{made ? `${made} ${made === 1 ? "recipe" : "recipes"}` : "None yet"}</None>}>
+            <History history={history} onEdit={onEdit} />
           </PickRow>
         </div>
       </Fold>
+      {adjusting && <PhotoSheet key={adjusting.src} source={adjusting} onPickAnother={() => input.current?.click()} onSave={keep} onClose={() => setAdjusting(null)} />}
     </div>
   );
 }

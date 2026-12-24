@@ -7,6 +7,8 @@ let ctx: AudioContext | null = null;
 const context = () => (ctx ??= typeof AudioContext === "undefined" ? null : new AudioContext());
 
 export function primeChime() {
+  // The iPhone app lets sound play without a tap, and waking web audio here would compete with its microphone and voice.
+  if ((window as { __myTableNative?: unknown }).__myTableNative) return;
   // Already made, maybe outside a tap (a restored timer): this tap is what lets it be heard.
   if (ctx) return void ctx.resume?.().catch(() => {});
   try {

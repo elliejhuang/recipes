@@ -47,9 +47,10 @@ export function Offline({ cooking = false }: { cooking?: boolean }) {
 
   // Voice mode covers the whole page, so it shows its own; the one in the layout would sit behind it.
   if (path.startsWith("/cook/") && !cooking) return null;
+  // Groceries and the recipe page pull themselves up over the page's top padding, so this has to sit above them.
   if (!offline && slow)
     return (
-      <p role="status" className="mx-auto mb-3 flex w-fit items-center rounded-full bg-pill pl-4 text-[13px] leading-5 text-ink">
+      <p role="status" className="relative z-30 mx-auto mb-3 flex w-fit items-center rounded-full bg-pill pl-4 text-[13px] leading-5 text-ink">
         Slow connection. This is a saved copy.
         <button type="button" onClick={() => location.reload()} className="min-h-11 px-4 font-semibold">
           Refresh
@@ -58,7 +59,7 @@ export function Offline({ cooking = false }: { cooking?: boolean }) {
     );
   if (!offline) return null;
   return (
-    <p role="status" className="mx-auto mb-3 w-fit rounded-full bg-pill px-4 py-1.5 text-[13px] leading-5 text-ink">
+    <p role="status" className="relative z-30 mx-auto mb-3 w-fit rounded-full bg-pill px-4 py-1.5 text-[13px] leading-5 text-ink">
       Offline. Changes won&apos;t save.
     </p>
   );

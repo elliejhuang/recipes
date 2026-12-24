@@ -13,7 +13,7 @@
  *  "Additional media": dashed camera square, button "Add photos"; photos beside it, each with "Remove <name>".
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, pickFromPill } from "./helpers";
 
 test.beforeEach(() => reseed());
 const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
@@ -202,7 +202,7 @@ async function week(page: Page, saved?: unknown) {
     [KEY, saved ? JSON.stringify(saved) : ""] as const,
   );
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 async function copied(page: Page) {
   await page.evaluate(() => void ((window as any).__copied = ""));
@@ -210,7 +210,7 @@ async function copied(page: Page) {
   await expect.poll(() => page.evaluate(() => (window as any).__copied as string)).not.toBe("");
   return page.evaluate(() => (window as any).__copied as string);
 }
-const kept = async (page: Page) => { await page.waitForTimeout(900); await page.reload(); await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible(); };
+const kept = async (page: Page) => { await page.waitForTimeout(900); await page.reload(); await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible(); };
 const about = (page: Page) => page.getByRole("button", { name: "About me", exact: true });
 const goalsRow = (page: Page) => page.getByRole("button", { name: /^Goals/ });
 const goals = (page: Page) => page.getByRole("group", { name: "Goals" });
@@ -250,6 +250,7 @@ test("R6-31 tapping the photo itself changes it, open or closed, and it is kept"
   const chooser = page.waitForEvent("filechooser");
   await photo.click();
   await (await chooser).setFiles({ name: "me.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#c33"/></svg>`) });
+  await page.getByRole("button", { name: "Save photo" }).click();
   await expect(photo.locator("img")).toBeVisible();
   await expect(about(page)).toHaveAttribute("aria-expanded", "false");
   await kept(page);
@@ -284,17 +285,17 @@ test("R6-32 goals: icon tiles you can combine, plus a full-width Other you type 
   expect(await copied(page)).toMatch(/^Goals: Lose fat, Build muscle$/m);
 });
 
-test("R6-33 folded, the first goal shows as a styled tag with its icon, then how many more; it never spills (round 8)", async ({ page }) => {
+test("R6-33 folded, the goals that fit on one line show as styled tags with icons, then how many more; they never spill (round 9)", async ({ page }) => {
   await week(page, { goals: ["Lose fat", "Build muscle", "More energy", "Maintain"], otherGoal: "Train for a half marathon in the spring" });
   await about(page).click();
   await page.waitForTimeout(450);
   const row = goalsRow(page);
   const tags = row.locator("[data-goal-tag]");
-  await expect(tags).toHaveCount(1);
+  await expect(tags).toHaveCount(2);
   expect(await tags.first().evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(CLEAR);
   await expect(tags.first().locator("svg")).toHaveCount(1);
-  await expect(row).toContainText("+4 more");
-  const [b, t] = [await box(page.locator("[data-about]")), await box(tags.first())];
+  await expect(row).toContainText("+3 more");
+  const [b, t] = [await box(page.locator("[data-about]")), await box(tags.last())];
   expect(t.x + t.width).toBeLessThanOrEqual(b.x + b.width);
   await row.click();
   await expect(tags).toHaveCount(0); // open, the tiles say it
@@ -350,7 +351,7 @@ test("R6-36 season and cycle: a small select button on the left and a coloured p
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(sBox).toBeChecked();
   await expect(cBox).not.toBeChecked();
-  await expect(season.locator("option:checked")).toHaveText("Winter");
+  await expect(season).toHaveText("Winter");
   const pill = (l: Locator) => l.evaluate((e) => { let p: HTMLElement = e as HTMLElement; while (getComputedStyle(p).backgroundColor === "rgba(0, 0, 0, 0)") p = p.parentElement!; const s = getComputedStyle(p); const r = p.getBoundingClientRect(); return { bg: s.backgroundColor, round: parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1, svg: p.querySelectorAll("svg").length, x: r.left }; });
   const on = await pill(season);
   expect(on.round).toBe(true);
@@ -359,7 +360,7 @@ test("R6-36 season and cycle: a small select button on the left and a coloured p
   expect(c.x + c.width).toBeLessThanOrEqual(on.x);
   expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(44);
   expect((await pill(cycle)).bg, "off is grey").not.toBe(on.bg);
-  await cycle.selectOption({ label: "Luteal" }); // choosing one turns it on
+  await pickFromPill(cycle, "Luteal"); // choosing one turns it on
   await expect(cBox).toBeChecked();
   await sBox.click();
   await kept(page);

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
 
 test.beforeEach(() => reseed());
@@ -16,17 +16,39 @@ async function slowFirstAction(page: Page) {
   });
 }
 
+/**
+ * The card has no visible buttons any more. B7 uses the full swipes a finger makes; B8 uses the hidden buttons that
+ * keyboards and VoiceOver get, so both ways of acting on a just-swapped card stay covered.
+ */
+async function fullSwipe(page: Page, card: Locator, way: "left" | "right") {
+  await card.scrollIntoViewIfNeeded();
+  const box = (await card.boundingBox())!;
+  const x0 = way === "left" ? box.x + box.width - 20 : box.x + 20;
+  const dx = way === "left" ? -320 : 320;
+  await page.mouse.move(x0, box.y + 50);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (dx * i) / 10, box.y + 50);
+  await page.mouse.up();
+}
+
+/**
+ * An option that replaces the meal, not one that trades days with another card (those say which day and are listed
+ * first). Only a replacement gives the card a new row on the server, which is the race B7 and B8 are about.
+ */
+const replacement = (page: Page) =>
+  page.getByRole("dialog").locator("ul button").filter({ has: page.locator("span", { hasText: /^[\d,]+ kcal/ }) }).first();
+
 test("B7: Made it on a just-swapped card marks the swapped-in meal done, even on a slow connection", async ({ page }) => {
   await pinClock(page);
   await page.goto(`/?${DS}`);
   await slowFirstAction(page);
   const first = page.locator("article").first();
-  await first.getByRole("button", { name: "Swap" }).click();
-  const option = page.getByRole("dialog").locator("ul button").first();
+  await fullSwipe(page, first, "left"); // opens Swap
+  const option = replacement(page);
   const optionText = (await option.textContent())?.trim() ?? "";
   await option.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator("article").first().getByRole("button", { name: "Made it" }).click();
+  await fullSwipe(page, page.locator("article").first(), "right"); // Made it
   await page.getByRole("button", { name: "Save and close" }).click();
   const doneTitle = () => sandboxQuery("select coalesce(string_agg(title, '|'), '') from plan_meals where status = 'done'");
   await expect.poll(doneTitle, { timeout: 10000 }).not.toBe("");
@@ -39,11 +61,14 @@ test("B8 (guard for the B7 fix): Undo after swap-then-Made-it leaves one meal in
   await page.goto(`/?${DS}`);
   await slowFirstAction(page);
   const first = page.locator("article").first();
-  await first.getByRole("button", { name: "Swap" }).click();
-  await page.getByRole("dialog").locator("ul button").first().click();
+  await first.getByRole("button", { name: "Swap" }).press("Enter");
+  await replacement(page).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.locator("article").first().getByRole("button", { name: "Made it" }).click();
+  await page.locator("article").first().getByRole("button", { name: "Made it" }).press("Enter");
   await page.getByRole("button", { name: "Save and close" }).click();
+  // Wait for the swap and the mark to save. Otherwise the checks below pass before either has happened. (The app's
+  // Undo waits for that save too.)
+  await expect.poll(() => sandboxQuery("select count(*) from plan_meals where status = 'done'"), { timeout: 10000 }).toBe("1");
   await page.getByRole("button", { name: "Undo" }).first().click();
   const slot = () =>
     sandboxQuery("select count(*) from plan_meals m join plan_meals o on o.date = m.date and o.period = m.period where o.plan_key = 'mon-breakfast' and m.status = 'queued'");

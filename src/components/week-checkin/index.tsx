@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Your week": the weekly check-in. Her profile, last week's made meals, how it went, leftovers, other factors, photos, notes;
+ * "Plan next week": the weekly check-in. Her profile, last week's made meals, how it went, leftovers, other factors, photos, notes;
  * one Copy for Claude, then paste Claude's reply to import the new week.
  * Everything she types is kept on this device and prefilled next visit.
  */
@@ -11,13 +11,14 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Droplet, Flower2, Leaf, Moon, Snowflake, Sprout, Sun, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
 import { dayTotals, parseWeek } from "@/lib/plan/format";
-import { importWeekAction } from "@/lib/plan/actions";
+import { importWeekAction, rateMeal, saveToWheel } from "@/lib/plan/actions";
 import { lastWeekAction } from "@/lib/plan/checkin-actions";
 import {
-  AUTO, CYCLE, EMPTY_STATE, SEASONS, STORAGE_KEY, buildCopyText, disliked, reviveState, seasonOf,
-  type CheckinState, type LastWeek, type MadeMeal,
+  AUTO, CYCLE, EMPTY_STATE, SEASONS, STORAGE_KEY, buildCopyText, ratingsOf, reviveState, seasonOf,
+  type CheckinState, type HistoryMeal, type LastWeek, type MadeMeal,
 } from "@/lib/plan/checkin";
-import { PERIOD_LABEL } from "@/lib/plan/types";
+import { PERIOD_LABEL, type CookedMeal } from "@/lib/plan/types";
+import { CookedSheet, uploadToRecipe, type CookedActions } from "@/components/deck/cooked-sheet";
 import { MadeCard } from "./made-card";
 import { AboutMe } from "./about-me";
 import { FactorRow } from "./factor-row";
@@ -76,7 +77,9 @@ export function WeekCheckin() {
   const [loaded, setLoaded] = useState(false);
   const [meals, setMeals] = useState<MadeMeal[] | null>(null);
   const [lastFailed, setLastFailed] = useState(false);
-  const [rest, setRest] = useState<Omit<LastWeek, "made">>({ missed: [], targets: "" });
+  const [rest, setRest] = useState<Omit<LastWeek, "made" | "ratings">>({ missed: [], targets: "" });
+  const history = rest.history ?? [];
+  const [editing, setEditing] = useState<CookedMeal | null>(null);
   const [photos, setPhotos] = useState<Attachment[]>([]);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -147,7 +150,7 @@ export function WeekCheckin() {
   }
 
   async function copy() {
-    const text = buildCopyText(latest.current, meals && kept, new Date(), photos.length, rest);
+    const text = buildCopyText(latest.current, meals && kept, new Date(), photos.length, { ...rest, ratings: ratingsOf(history) });
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -158,6 +161,32 @@ export function WeekCheckin() {
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
+
+  const edit = (m: MadeMeal) => {
+    if (m.recipeId === undefined) return;
+    setEditing({ mealId: m.id, recipeId: m.recipeId, title: m.title, rating: m.rating, note: m.note, inRotation: !!m.inRotation, photoUrl: m.photoUrl });
+  };
+  /** A saved change shows everywhere the meal does, without loading the page again. */
+  const changed = (is: (m: MadeMeal) => boolean, change: Partial<MadeMeal>) => {
+    setMeals((all) => all && all.map((m) => (is(m) ? { ...m, ...change } : m)));
+    setRest((all) => ({ ...all, history: all.history?.map((m): HistoryMeal => (is(m) ? { ...m, ...change } as HistoryMeal : m)) }));
+  };
+  const editActions: CookedActions = {
+    async rate(id, rating, note) {
+      await rateMeal(id, rating, note);
+      changed((m) => m.id === id, { rating, note: note.trim() || null });
+    },
+    async saveToWheel(id) {
+      await saveToWheel(id);
+      const recipe = editing?.recipeId;
+      changed((m) => m.recipeId === recipe, { inRotation: true });
+    },
+    async uploadPhoto(recipeId, file, replace) {
+      const photoUrl = await uploadToRecipe(recipeId, file, replace);
+      changed((m) => m.recipeId === recipeId, { photoUrl });
+      return photoUrl;
+    },
+  };
 
   function save() {
     setServerErrors([]);
@@ -177,9 +206,9 @@ export function WeekCheckin() {
       <Link href="/" aria-label="Back to meal plan" className="icon-btn">
         <ChevronLeft size={20} strokeWidth={1.75} />
       </Link>
-      <h1 className="mt-2 text-[34px] leading-10 font-semibold tracking-[-0.02em]">Your week</h1>
+      <h1 className="mt-2 text-[34px] leading-10 font-semibold tracking-[-0.02em]">Plan next week</h1>
 
-      <AboutMe state={state} patch={patch} disliked={disliked(rest.ratings ?? [], state.leftOut)} />
+      <AboutMe state={state} patch={patch} history={history} onEdit={edit} />
 
       <Section id="sec-last" title="Last week">
         {lastFailed ? (
@@ -193,10 +222,10 @@ export function WeekCheckin() {
           <>
             <div className="space-y-2">
               {kept.map((m) => (
-                <MadeCard key={m.id} meal={m} onRemove={() => patch({ leftOut: [...latest.current.leftOut, m.id] })} />
+                <MadeCard key={m.id} meal={m} onOpen={() => edit(m)} onRemove={() => patch({ leftOut: [...latest.current.leftOut, m.id] })} />
               ))}
             </div>
-            <p className="mt-2 text-[13px] leading-5 text-secondary">Swipe left to leave a meal out of the copy.</p>
+            <p className="mt-2 text-[13px] leading-5 text-secondary">Tap a meal to edit it. Swipe left to leave it out of the copy.</p>
           </>
         ) : (
           <p className="text-[15px] leading-6 text-secondary">{meals.length ? "Everything is left out." : "No meals marked made yet."}</p>
@@ -227,8 +256,7 @@ export function WeekCheckin() {
             on={state.seasonOn}
             onToggle={() => patch({ seasonOn: !state.seasonOn })}
             value={shownSeason}
-            {...SEASON_LOOK[shownSeason]}
-            options={SEASONS.map((s) => ({ value: s, label: s }))}
+            options={SEASONS.map((s) => ({ value: s, label: s, ...SEASON_LOOK[s] }))}
             // Picking today's season goes back to following the date, so it never goes stale.
             onChange={(v) => patch({ season: v === season ? AUTO : v })}
           />
@@ -238,8 +266,7 @@ export function WeekCheckin() {
             on={state.cycleOn}
             onToggle={() => patch({ cycleOn: !state.cycleOn })}
             value={state.cycle}
-            {...(CYCLE_LOOK[state.cycle] ?? CYCLE_LOOK.period)}
-            options={CYCLE.map((c) => ({ value: c.toLowerCase(), label: c }))}
+            options={CYCLE.map((c) => ({ value: c.toLowerCase(), label: c, ...CYCLE_LOOK[c.toLowerCase()] }))}
             onChange={(cycle) => patch({ cycle })}
           />
         </div>
@@ -332,12 +359,13 @@ export function WeekCheckin() {
                 </ul>
               )}
               <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-xl bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
-                {saving ? "Importing…" : "Import week"}
+                {saving ? "Adding…" : "Add to plan"}
               </button>
             </div>
           )}
         </div>
       )}
+      {editing && <CookedSheet key={editing.mealId} meal={editing} actions={editActions} onClose={() => setEditing(null)} />}
     </div>
   );
 }

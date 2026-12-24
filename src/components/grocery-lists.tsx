@@ -17,6 +17,7 @@ import {
 import { restoreGroceryItem, type RestoredItem } from "@/lib/grocery-actions";
 import { humanListName } from "@/components/deck/format";
 import type { GroceryListWithItems } from "@/lib/queries";
+import { TOAST_MS } from "@/lib/toast";
 import { formatMeasure } from "@/lib/units";
 
 type Item = GroceryListWithItems["items"][number];
@@ -45,7 +46,6 @@ const REAL: GroceryActions = {
   createList: createGroceryList,
 };
 
-const TOAST_MS = 8000;
 const SWIPE_PX = 88;
 
 export function GroceryLists({
@@ -270,7 +270,7 @@ function SingleList({
   return (
     // Feedback r1: a blue page (bleeding to the screen edges) with the list on a white rounded sheet.
     // Feedback r5: less space on top, more at the sides (16px both, beyond the safe area).
-    <section className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
+    <section data-ground="sky" className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-32 min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-32 before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
       {onBack && (
         <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn mb-2">
           <ChevronLeft size={20} strokeWidth={1.75} />
@@ -445,8 +445,9 @@ function Row({
       }}
     >
       {dx < 0 && (
+        // Feedback r9: a pill with a gap before the row, like every other shape here; it was a square black block.
         // Feedback r1: the Delete reveal fills the gap the row leaves as it slides (the row itself stays transparent, so the sheet reads as one white surface).
-        <div aria-hidden className="absolute inset-y-0 right-0 flex items-center justify-end overflow-hidden bg-ink pr-5 text-[15px] font-medium text-white" style={{ width: -dx }}>
+        <div aria-hidden className="absolute inset-y-0.5 right-2.5 flex items-center justify-center overflow-hidden rounded-full bg-ink text-[15px] font-medium text-white" style={{ width: Math.max(0, -dx - 18) }}>
           Delete
         </div>
       )}

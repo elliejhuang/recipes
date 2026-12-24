@@ -23,13 +23,14 @@ export function Stars({ rating }: { rating: number }) {
 }
 
 /**
- * One made meal as a compact card in the front page's colours. Swipe it left like an iOS list row:
+ * One made meal as a compact card in the front page's colours. Tap it to change its rating, note or photo. Swipe it left like an iOS list row:
  * the card slides and a red Remove tile stays put at the trailing edge. Delete or the left arrow opens it from the keyboard.
  */
-export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void }) {
+export function MadeCard({ meal, onOpen, onRemove }: { meal: MadeMeal; onOpen(): void; onRemove(): void }) {
   const [x, setX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const g = useRef<{ id: number; sx: number; sy: number; base: number; on: boolean } | null>(null);
+  const swiped = useRef(false); // the click that ends a swipe is not a tap
   const color = PERIOD_COLOR[meal.period];
   const meta = [PERIOD_LABEL[meal.period], meal.minutes ? `${meal.minutes} min` : null].filter(Boolean).join(" · ");
   const open = x <= -REVEAL;
@@ -38,7 +39,7 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
   return (
     <article
       aria-label={`${PERIOD_LABEL[meal.period]}: ${meal.title}`}
-      tabIndex={0}
+      tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Delete" || e.key === "Backspace" || e.key === "ArrowLeft") {
           e.preventDefault();
@@ -48,6 +49,7 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
       }}
       onPointerDown={(e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
+        swiped.current = false;
         g.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, base: x, on: false };
       }}
       onPointerMove={(e) => {
@@ -59,6 +61,7 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
           if (Math.abs(dy) > START && Math.abs(dy) > Math.abs(dx)) return void (g.current = null); // a scroll: leave it
           if (Math.abs(dx) < START || Math.abs(dx) < Math.abs(dy) * 1.5) return;
           s.on = true;
+          swiped.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
           setDragging(true);
         }
@@ -91,7 +94,6 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
         Remove
       </button>
       <div
-        onClick={() => open && setX(0)}
         className={clsx(
           "relative flex min-h-[76px] items-center gap-3 rounded-[24px] py-4 pr-5 motion-reduce:!transition-none",
           meal.photoUrl ? "pl-4" : "pl-5",
@@ -100,7 +102,7 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
       >
         {meal.photoUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- her own upload, shown at thumbnail size
-          <img src={meal.photoUrl} alt="" draggable={false} className="pointer-events-none size-11 shrink-0 rounded-xl object-cover" />
+          <img src={meal.photoUrl} alt="" draggable={false} className="pointer-events-none size-11 shrink-0 rounded-full object-cover" />
         )}
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] leading-5 text-grape">{meta}</span>
@@ -108,7 +110,17 @@ export function MadeCard({ meal, onRemove }: { meal: MadeMeal; onRemove(): void 
           {/* Her own note, since it goes to Claude with the rating. */}
           {meal.note && <span className="line-clamp-2 text-[13px] leading-5 text-grape">“{meal.note}”</span>}
         </span>
-        {meal.rating ? <Stars rating={meal.rating} /> : null}
+        {meal.rating ? <Stars rating={meal.rating} /> : <span className="shrink-0 text-[13px] leading-5 font-medium text-grape">Rate</span>}
+        <button
+          type="button"
+          aria-label={`Edit ${meal.title}`}
+          onClick={() => {
+            if (swiped.current) return;
+            if (open) setX(0);
+            else onOpen();
+          }}
+          className="absolute inset-0 rounded-[24px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        />
       </div>
     </article>
   );

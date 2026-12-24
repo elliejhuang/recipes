@@ -4,12 +4,16 @@ import { DS, pinClock, reseed, watchErrors } from "./helpers";
 // Sandbox week: Mon Dec 14 – Sun Dec 20 2026, nothing marked. Clock pinned to Wed Dec 16.
 test.beforeEach(() => reseed());
 
-/** Only the next-up card shows its buttons; open any other card first. */
+/** Opens the card unless it's the next-up one, then uses the hidden Made it button that keyboards and VoiceOver get. */
 async function madeIt(page: Page, day: string) {
   const card = firstCardOn(page, day);
-  const btn = card.getByRole("button", { name: "Made it" });
-  if (!(await btn.isVisible())) await card.locator("[data-meal-toggle]").click();
-  await btn.click();
+  const toggle = card.locator("[data-meal-toggle]");
+  const nextUp = page.locator("article").first().locator("[data-meal-toggle]");
+  if ((await toggle.getAttribute("data-meal-toggle")) !== (await nextUp.getAttribute("data-meal-toggle"))) {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  }
+  await card.getByRole("button", { name: "Made it" }).press("Enter");
   await page.getByRole("button", { name: "Save and close" }).click();
 }
 

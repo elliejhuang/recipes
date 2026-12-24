@@ -132,19 +132,18 @@ export function RecipeView({
       </div>
 
       {heroUrl && (
-        <div className="relative h-[200px] w-full overflow-hidden rounded-3xl bg-placeholder sm:h-[320px]">
-          {/* The wide photo follows the circle's focus point, not its zoom. */}
+        <div className="meal-photo relative isolate mx-auto size-[208px] overflow-hidden sm:size-[260px]">
           <RecipeImage
             src={heroUrl}
-            sizes="(max-width: 640px) 100vw, 640px"
+            sizes="520px"
             eager
-            crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY }}
+            crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
           />
         </div>
       )}
 
       <header className="flex flex-col gap-1 pt-[22px] pb-1">
-        <h1 className="text-[34px] leading-10 font-bold tracking-[-0.022em] text-balance">
+        <h1 className="text-[28px] leading-[34px] font-bold tracking-[-0.022em] text-balance">
           {recipe.title}
         </h1>
         {subtitle && (
@@ -202,7 +201,7 @@ export function RecipeView({
 }
 
 /** Per-serving numbers for the options chosen right now. */
-function useMacros(recipe: FullRecipe, rows: Ingredient[], servings: number, learnedFoods: LearnedFoods) {
+export function useMacros(recipe: FullRecipe, rows: Ingredient[], servings: number, learnedFoods: LearnedFoods) {
   // An imported total is authoritative; an estimated one follows the options
   // chosen right now, so switching salmon for tofu moves the number at once.
   const isEstimated = recipe.calories === null || recipe.nutritionSource === "estimated";
@@ -248,7 +247,7 @@ export function MacroLine({ recipe, rows, servings, learnedFoods }: { recipe: Fu
     proteinG != null && `${Math.round(proteinG)} g protein`,
     fatG != null && `${Math.round(fatG)} g fat`,
   ].filter(Boolean);
-  return <>{line.join(" \u00b7 ")}</>;
+  return <>{line.join(" \u00b7 ") || "Add calories"}</>;
 }
 
 function toDraft(rows: Ingredient[]): DraftSlot[] {
@@ -322,10 +321,12 @@ function Ingredients({
                   !line.selected && "opacity-45",
                 )}
               >
-                <span className="shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
-                  <span className="sm:hidden">{shortenAmount(amount)}</span>
-                  <span className="hidden sm:inline">{amount}</span>
-                </span>
+                {amount && (
+                  <span className="shrink-0 font-medium whitespace-nowrap text-secondary tabular-nums">
+                    <span className="sm:hidden">{shortenAmount(amount)}</span>
+                    <span className="hidden sm:inline">{amount}</span>
+                  </span>
+                )}
                 <span className={clsx("font-semibold", !line.selected && "line-through")}>
                   {amount ? rest : (line.name ?? line.raw)}
                 </span>

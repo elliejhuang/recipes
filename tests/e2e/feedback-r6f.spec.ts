@@ -35,7 +35,7 @@ test("a recipe name with one very long word stays on the page", async ({ page })
 
 test("stars are kept as soon as they're tapped, even if the app closes before Done", async ({ page }) => {
   await plan(page);
-  await page.locator("article").first().getByRole("button", { name: "Made it" }).click();
+  await page.locator("article").first().getByRole("button", { name: "Made it" }).press("Enter");
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radio").nth(3).click();
   await expect.poll(() => sql("select count(*) from plan_meals where rating = 4 and status = 'done'")).toBe("1");
@@ -77,7 +77,7 @@ test("dragging the wheel, holding still, then letting go doesn't throw it", asyn
 
 const openSwap = async (page: Page) => {
   await plan(page);
-  await page.locator("article").first().getByRole("button", { name: "Swap", exact: true }).click();
+  await page.locator("article").first().getByRole("button", { name: "Swap", exact: true }).press("Enter");
   const sheet = page.getByRole("dialog");
   await page.waitForTimeout(600);
   const b = (await sheet.boundingBox())!;

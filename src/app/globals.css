@@ -101,7 +101,37 @@
   }
 }
 
+/* Feedback r9: "blurs at the top plus the blue cuts off". On the blue page everything behind it is blue too, it doesn't
+   rubber-band past its edge, and the iPhone app's strip behind the clock (ios/MyTable/bridge.js) is solid, not frosted. */
+html:has([data-ground="sky"]) {
+  overscroll-behavior-y: none;
+}
+html:has([data-ground="sky"]),
+html:has([data-ground="sky"]) body {
+  background: var(--color-sky-soft);
+}
+html:has([data-ground="sky"])::before {
+  background: var(--color-sky-soft) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Feedback r9: Recipes fits on one screen, so it doesn't scroll. A very short window still can. */
+@media (min-height: 640px) {
+  html:has([data-fits]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
 @layer components {
+  /* Feedback r9: a photo of a meal is round everywhere, like the plate. */
+  .meal-photo {
+    border-radius: 999px;
+    object-fit: cover;
+    background: var(--color-placeholder);
+  }
+
   .field {
     width: 100%;
     background: var(--color-card);
@@ -129,7 +159,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    gap: 8px;
     border-radius: 999px;
     border: 1px solid var(--color-rule);
     background: var(--color-paper);

@@ -52,7 +52,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const openRecipe = recipes.find((r) => r.id === openId);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
+    <div data-fits className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
       {/* Feedback r1: one h1, "Recipes for [dinner]": no question mark, and no separate "Recipes" title in the corner. */}
       <h1 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
         <span>Recipes for</span>
@@ -487,7 +487,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
       {/* Under the pick: its name and calories, and Spin. */}
       <div className="flex min-h-[110px] w-full max-w-md flex-col items-center gap-1 px-6 text-center">
         <span key={current?.id ?? "add"} className="wheel-fade flex max-w-full flex-col items-center gap-1">
-          <span className="max-w-full text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance [overflow-wrap:anywhere]">{current ? current.title : "Add a recipe"}</span>
+          <span className="line-clamp-2 max-w-full text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance [overflow-wrap:anywhere]">{current ? current.title : "Add a recipe"}</span>
           <span className="min-h-4 text-[13px] leading-4 font-medium text-secondary tabular-nums">
             {current?.calories != null ? `${Math.round(current.calories)} kcal` : ""}
           </span>

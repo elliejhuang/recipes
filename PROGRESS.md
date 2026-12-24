@@ -46,7 +46,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Lunch and dinner are separate labels over one shared set of recipes.
 
 **Plan**
-- Swiping follows Apple Reminders: Swap and Skip both stay visible, a full swipe left skips, right is Made it.
+- Swiping left leaves Skip and Swap showing. A full swipe opens Swap, and Skip always takes a tap, because skipping by accident was too easy. Right is Made it.
+- No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
 - Skipped meals stay available, in the swap list and in the "Earlier this week" log.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.
 
@@ -60,7 +61,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
-- No Next or Back buttons: scroll or tap to move through steps. Every reply is also shown in writing.
+- No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
 
 **iPhone app**
 - A thin native shell around the live site, using Apple's speech. Web changes reach it without a reinstall.

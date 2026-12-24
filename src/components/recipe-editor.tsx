@@ -6,13 +6,12 @@ import { clsx } from "clsx";
 import {
   deleteRecipe,
   saveRecipe,
-  type PhotoCrop,
   type RecipeInput,
 } from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
 import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
-import { RecipeImage } from "./recipe-image";
+import { CENTRE, PhotoCropper } from "./photo-crop";
 import { leaveAfterSave, uploadCoverPhoto } from "@/lib/photo-upload";
 
 /** Everything the editor carries, so nothing an import brought in is lost on save. */
@@ -46,8 +45,6 @@ const MEALS = [
   { key: "main", label: "Dinner" },
   { key: "snack", label: "Snack" },
 ] as const;
-
-const CENTRE: PhotoCrop = { x: 50, y: 50, zoom: 1 };
 
 /** The cover photo's hidden file input — a `photoMenu`'s "Add photo" is a `<label htmlFor>` to this. */
 export const COVER_PHOTO_INPUT_ID = "recipe-cover-photo";
@@ -206,21 +203,21 @@ export function RecipeEditor({
       {header}
 
       {(shownPhoto || uploadsEnabled) && (
-        <div className={clsx("relative overflow-hidden rounded-2xl bg-placeholder sm:h-[300px] sm:rounded-3xl", mode === "new" ? "h-24" : "h-[190px]")}>
-          {shownPhoto && (
-            <RecipeImage src={shownPhoto} sizes="(max-width: 640px) 100vw, 640px" eager />
-          )}
+        <div className={shownPhoto ? "flex flex-col items-center gap-2" : clsx("relative overflow-hidden rounded-2xl bg-placeholder sm:h-[300px] sm:rounded-3xl", mode === "new" ? "h-24" : "h-[190px]")}>
+          {/* Feedback r9: one round photo, placed right here, instead of a wide one with a small circle under it. */}
+          {shownPhoto && <PhotoCropper src={shownPhoto} crop={draft.photoCrop ?? CENTRE} onChange={(crop) => set("photoCrop", crop)} />}
           {!shownPhoto && photoMenu}
           {uploadsEnabled && (
             <button
               onClick={() => fileRef.current?.click()}
               className={clsx(
-                "absolute right-3 bottom-3 items-center gap-1.5 rounded-full bg-white/92 px-3 py-[7px] text-[13px] leading-4 font-semibold",
+                "items-center gap-1.5 rounded-full font-semibold",
+                shownPhoto ? "min-h-11 bg-stone px-5 text-[15px] leading-5" : "absolute right-3 bottom-3 bg-white/92 px-3 py-[7px] text-[13px] leading-4",
                 !shownPhoto && photoMenu ? "hidden sm:flex" : "flex",
               )}
             >
               <Camera size={14} strokeWidth={2.2} />
-              {shownPhoto ? "Change" : "Add photo"}
+              {shownPhoto ? "Change photo" : "Add photo"}
             </button>
           )}
           <input
@@ -243,14 +240,6 @@ export function RecipeEditor({
       )}
 
       {belowPhoto}
-
-      {shownPhoto && (
-        <CropCircle
-          src={shownPhoto}
-          crop={draft.photoCrop ?? CENTRE}
-          onChange={(crop) => set("photoCrop", crop)}
-        />
-      )}
 
       <div className="pt-5 pb-4">
         <input
@@ -352,80 +341,6 @@ export function RecipeEditor({
               Delete recipe
             </button>
           ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Where the photo's circle crops — the round version Today's wheel and the
- * Library show. Drag the photo inside the circle to move it; the slider zooms
- * in around wherever it's centred.
- */
-function CropCircle({
-  src,
-  crop,
-  onChange,
-}: {
-  src: string;
-  crop: PhotoCrop;
-  onChange: (crop: PhotoCrop) => void;
-}) {
-  const SIZE = 96;
-  const drag = useRef<{ x: number; y: number; start: PhotoCrop } | null>(null);
-  const clamp = (v: number) => Math.min(100, Math.max(0, v));
-
-  return (
-    <div className="mt-3 flex items-center gap-4 rounded-[18px] bg-card p-3">
-      <div
-        role="img"
-        aria-label="Circle crop preview. Drag to move the photo."
-        onPointerDown={(e) => {
-          drag.current = { x: e.clientX, y: e.clientY, start: crop };
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          const d = drag.current;
-          if (!d) return;
-          // Dragging the photo right brings more of its left side into the
-          // circle, so the focus moves the opposite way to the finger. One
-          // circle's width of drag crosses the whole photo at 1×.
-          const per = 100 / (SIZE * d.start.zoom);
-          onChange({
-            ...d.start,
-            x: clamp(d.start.x - (e.clientX - d.x) * per),
-            y: clamp(d.start.y - (e.clientY - d.y) * per),
-          });
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-        onDragStart={(e) => e.preventDefault()}
-        className="relative shrink-0 cursor-grab touch-none overflow-hidden rounded-full bg-placeholder shadow-[0_0_0_2px_white,0_0_0_3.5px_var(--color-rule)] select-none active:cursor-grabbing"
-        style={{ width: SIZE, height: SIZE }}
-      >
-        <RecipeImage src={src} sizes="192px" draggable={false} crop={crop} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <p className="text-sm leading-[18px] font-semibold">
-          Circle crop
-          <span className="block text-[13px] leading-4 font-medium text-muted">
-            Drag the photo to place it
-          </span>
-        </p>
-        <label className="flex items-center gap-2.5">
-          <span className="sr-only">Zoom</span>
-          <span aria-hidden className="text-[13px] font-semibold text-muted">−</span>
-          <input
-            type="range"
-            min={1}
-            max={3}
-            step={0.01}
-            value={crop.zoom}
-            onChange={(e) => onChange({ ...crop, zoom: Number(e.target.value) })}
-            className="h-1 min-w-0 flex-1 accent-ink"
-          />
-          <span aria-hidden className="text-[13px] font-semibold text-muted">+</span>
-        </label>
       </div>
     </div>
   );
@@ -706,21 +621,12 @@ function IngredientsEditor({
                     onClick={() => setAmountFor(`${s}:0`)}
                     aria-label={amount ? `Amount of ${food}: ${amount}. Change it` : `Add an amount for ${food}`}
                     className={clsx(
-                      "shrink-0 text-[13px] leading-[18px] font-semibold",
-                      amount ? "text-muted" : "text-faint sm:underline sm:decoration-dashed sm:underline-offset-2",
+                      // Feedback r9: a pill either way, so an amount reads as something you can type.
+                      "shrink-0 rounded-full bg-white px-2.5 py-1 text-[13px] leading-[18px] text-secondary",
+                      amount ? "font-semibold" : "font-medium",
                     )}
                   >
-                    {amount ? (
-                      amount
-                    ) : (
-                      <>
-                        <span className="hidden sm:inline">+ amount</span>
-                        <span
-                          aria-hidden="true"
-                          className="inline-block h-[13px] w-7 border-b border-dashed border-strong align-[-3px] sm:hidden"
-                        />
-                      </>
-                    )}
+                    {amount || "+ amount"}
                   </button>
                 )}
                 <button

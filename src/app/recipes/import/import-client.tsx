@@ -209,14 +209,14 @@ export function ImportClient({
       )}
 
       {error && (
-        <div className="mt-3 rounded-xl border border-rule bg-card p-3.5">
+        <div className="mt-4 rounded-2xl border border-rule bg-card p-4">
           <p className="text-sm text-accent">{error}</p>
         </div>
       )}
 
       {mode === "text" ? (
-        <div className="mt-4">
-          <p className="mb-1.5 text-xs leading-relaxed text-secondary">
+        <div className="mt-6">
+          <p className="mb-2 text-[13px] leading-5 text-secondary">
             {fromScan
               ? "Here's what the photo says. Fix anything it misread — an l for a 1, a stray symbol — then read it again."
               : needsCaption
@@ -236,7 +236,7 @@ export function ImportClient({
           <button
             onClick={() => void run({ text })}
             disabled={loading || scanning !== null || !text.trim()}
-            className="btn btn-primary mt-2 w-full"
+            className="btn btn-primary mt-3 w-full"
           >
             {loading && <Loader2 size={14} className="animate-spin" />}
             {error ? "Try again" : "Read it"}
@@ -248,12 +248,12 @@ export function ImportClient({
             e.preventDefault();
             if (url.trim()) void run({ url });
           }}
-          className="mt-5 flex gap-2"
+          className="mt-6 flex gap-2"
         >
           <div className="relative flex-1">
             <Link2
               size={15}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint"
             />
             <input
               type="url"
@@ -261,7 +261,7 @@ export function ImportClient({
               onChange={(e) => setUrl(e.target.value)}
               placeholder="Paste a link…"
               autoFocus
-              className="field !pl-9"
+              className="field !pl-10"
             />
           </div>
           <button

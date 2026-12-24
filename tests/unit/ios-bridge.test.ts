@@ -69,6 +69,36 @@ test("speech: onend fires from the app and speaking clears; cancel posts", () =>
   assert.equal(window.speechSynthesis.getVoices().length, 0);
 });
 
+test("speech: a reply the phone couldn't say reports an error, and the next one isn't blocked", () => {
+  const { sent, window, receive } = load();
+  const u = new window.SpeechSynthesisUtterance("Hi there");
+  let ended = 0;
+  let error: any = null;
+  let muted = false;
+  u.onend = () => ended++;
+  u.onstart = (e: any) => (muted = e.muted);
+  u.onerror = (e: any) => (error = e);
+  window.speechSynthesis.speak(u);
+  const id = sent.at(-1)!.id;
+  receive({ type: "speak.start", id, muted: true });
+  assert.equal(muted, true);
+  receive({ type: "speak.error", id, detail: "never started, Speaker" });
+  assert.equal(error.error, "synthesis-failed");
+  assert.equal(error.detail, "never started, Speaker");
+  assert.equal(ended, 0);
+  assert.equal(window.speechSynthesis.speaking, false);
+});
+
+test("recognition: the app's sign of life reaches the page", () => {
+  const { sent, window, receive } = load();
+  const r = new window.SpeechRecognition();
+  let alive = 0;
+  r.onalive = () => alive++;
+  r.start();
+  receive({ type: "alive", id: sent.at(-1)!.id });
+  assert.equal(alive, 1);
+});
+
 test("wake lock: request keeps the screen on, release turns it off once", async () => {
   const { sent, navigator } = load();
   const lock = await navigator.wakeLock.request("screen");

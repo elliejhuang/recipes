@@ -220,9 +220,9 @@ export function NewRecipe({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full flex-col gap-2 rounded-t-[22px] bg-white px-4 pt-7 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.25)]"
+            className="flex w-full flex-col gap-2 rounded-t-[28px] bg-white px-5 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.25)]"
           >
-            <div className="mb-4 flex items-center gap-2 px-1">
+            <div className="mb-2 flex min-h-11 items-center gap-3">
               {(step === "link" || step === "text") && (
                 <button
                   type="button"
@@ -231,12 +231,12 @@ export function NewRecipe({
                     setError(null);
                   }}
                   aria-label="Back"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone"
+                  className="icon-btn"
                 >
-                  <ChevronLeft size={16} strokeWidth={2.4} />
+                  <ChevronLeft size={20} strokeWidth={1.75} />
                 </button>
               )}
-              <h2 className="font-serif text-[32px] leading-[38px] font-semibold">{SHEET_TITLE[step]}</h2>
+              <h2 className="text-[20px] leading-7 font-medium">{SHEET_TITLE[step]}</h2>
             </div>
 
             {step === "menu" && (
@@ -275,21 +275,21 @@ export function NewRecipe({
             )}
 
             {step === "link" && (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 <div className="relative">
                   <Link2
                     size={15}
-                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint"
+                    className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-faint"
                   />
                   <input
                     type="url"
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     autoFocus
-                    className="field !pl-9"
+                    className="field !pl-10"
                   />
                 </div>
-                {error && <p className="px-1 text-sm text-accent">{error}</p>}
+                {error && <p className="text-sm text-accent">{error}</p>}
                 <button
                   type="button"
                   onClick={() => url.trim() && void runImport({ url })}
@@ -303,7 +303,7 @@ export function NewRecipe({
             )}
 
             {step === "text" && (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 <textarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
@@ -311,7 +311,7 @@ export function NewRecipe({
                   autoFocus
                   className="field resize-y font-mono !text-[13px] leading-relaxed"
                 />
-                {error && <p className="px-1 text-sm text-accent">{error}</p>}
+                {error && <p className="text-sm text-accent">{error}</p>}
                 <button
                   type="button"
                   onClick={() => text.trim() && void runImport({ text })}
