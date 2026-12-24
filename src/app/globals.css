@@ -13,6 +13,12 @@
     "Helvetica Neue", Arial, sans-serif;
   --font-serif: var(--font-sans);
 
+  /* Feedback r10: "leaning towards rounded rectangles over pills". Anything you tap that says a word uses these; a
+     round button holds only an icon, and small labels you only read stay pills. */
+  --radius-btn: 14px; /* 44px and taller */
+  --radius-btn-sm: 10px; /* shorter than that */
+  --radius-toast: 18px; /* --radius-btn plus its 4px of padding, so Undo follows its corner */
+
   --color-paper: #ffffff;
   --color-card: #f5f5f7; /* grouped rows, sheets, the wheel's track */
   --color-stone: #f2f2f7; /* round icon buttons, the segmented control */
@@ -20,8 +26,8 @@
   --color-placeholder: #e5e5ea; /* behind a photo that hasn't loaded */
   --color-ink: #222222; /* Carbon Black */
   --color-secondary: #6e6e73; /* supporting text: kcal, meal names */
-  --color-muted: #86868b; /* section labels, quiet controls */
-  --color-faint: #aeaeb2; /* placeholders, hints */
+  --color-muted: #6e6e73; /* section labels, quiet controls: as light as grey can go and still read (4.5 to 1) */
+  --color-faint: #6e6e73; /* placeholders, hints: the same, since they are words too */
   --color-rule: #e5e5ea; /* hairlines and outlines */
   --color-strong: #d1d1d6; /* dashed outlines that need to read */
   --color-warn: #c4441c;
@@ -101,7 +107,37 @@
   }
 }
 
+/* Feedback r9: "blurs at the top plus the blue cuts off". On the blue page everything behind it is blue too, it doesn't
+   rubber-band past its edge, and the iPhone app's strip behind the clock (ios/MyTable/bridge.js) is solid, not frosted. */
+html:has([data-ground="sky"]) {
+  overscroll-behavior-y: none;
+}
+html:has([data-ground="sky"]),
+html:has([data-ground="sky"]) body {
+  background: var(--color-sky-soft);
+}
+html:has([data-ground="sky"])::before {
+  background: var(--color-sky-soft) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Feedback r9: Recipes fits on one screen, so it doesn't scroll. A very short window still can. */
+@media (min-height: 640px) {
+  html:has([data-fits]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
 @layer components {
+  /* Feedback r9: a photo of a meal is round everywhere, like the plate. */
+  .meal-photo {
+    border-radius: 999px;
+    object-fit: cover;
+    background: var(--color-placeholder);
+  }
+
   .field {
     width: 100%;
     background: var(--color-card);
@@ -129,8 +165,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    border-radius: 999px;
+    gap: 8px;
+    border-radius: var(--radius-btn);
     border: 1px solid var(--color-rule);
     background: var(--color-paper);
     min-height: 2.75rem;
@@ -193,8 +229,8 @@
     flex-shrink: 0;
     align-items: center;
     white-space: nowrap;
-    border-radius: 999px;
-    /* Filled, not outlined: a quiet grey pill, the chosen one in ink. */
+    border-radius: var(--radius-btn);
+    /* Filled, not outlined: quiet grey, the chosen one in ink. */
     border: 1px solid transparent;
     background: var(--color-stone);
     color: var(--color-ink);

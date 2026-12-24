@@ -145,4 +145,6 @@ export type CookedMeal = {
   note: string | null;
   inRotation: boolean;
   photoUrl: string | null;
+  /** The recipe's picture, for when she has no photo of her own. */
+  imageUrl?: string | null;
 };

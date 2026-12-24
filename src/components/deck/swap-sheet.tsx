@@ -135,9 +135,7 @@ export function SwapSheet({
           {offered.length === 0 ? (
             <div className="rounded-[20px] bg-card px-5 py-8 text-center">
               <p className="text-[15px] font-medium text-ink">No swaps for this one</p>
-              <p className="mx-auto mt-1 max-w-[18rem] text-[13px] leading-5 text-secondary">
-                Nothing else fits this slot yet. You can keep it, or skip it from the card.
-              </p>
+              <p className="mt-1 text-[13px] leading-5 text-secondary">Nothing else fits this slot yet.</p>
               <button type="button" onClick={() => close()} className="btn btn-primary mt-4 px-6">
                 Keep it
               </button>
@@ -153,7 +151,7 @@ export function SwapSheet({
                   >
                     {o.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={o.imageUrl} alt="" className="size-11 shrink-0 rounded-2xl object-cover" />
+                      <img src={o.imageUrl} alt="" className="meal-photo size-11 shrink-0" />
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-[15px] leading-5 font-medium text-ink [overflow-wrap:anywhere]">

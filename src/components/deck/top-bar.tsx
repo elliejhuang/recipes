@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
-const base = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] leading-5 font-medium";
+const base = "inline-flex min-h-11 items-center gap-1.5 rounded-btn px-3.5 text-[13px] leading-5 font-medium";
 const pill = `${base} bg-black/[0.05] text-ink hover:bg-black/[0.09]`;
 
 const ACTIONS = {
-  import: { href: "/plan/import", label: "Import week", Icon: null },
+  import: { href: "/plan/import", label: "Plan next week", Icon: null },
   add: { href: "/recipes/new", label: "Add recipe", Icon: Plus },
 } as const;
 

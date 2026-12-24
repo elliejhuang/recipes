@@ -86,7 +86,7 @@ export function Attachments({ photos, onChange }: { photos: Attachment[]; onChan
           </div>
         ))}
       </div>
-      {photos.length > 0 && <p className="mt-2 text-[13px] leading-5 text-secondary">Add these to your Claude chat too. They can&apos;t be copied with the text.</p>}
+      {photos.length > 0 && <p className="mt-2 text-[13px] leading-5 text-secondary">Add these to your Claude chat yourself.</p>}
     </div>
   );
 }

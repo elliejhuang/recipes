@@ -19,7 +19,7 @@
  *  Voice: Steps page is a list; the current step has aria-current="step".
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, pickFromPill, pillChoices } from "./helpers";
 
 test.beforeEach(() => reseed());
 
@@ -49,6 +49,12 @@ async function drag(page: Page, el: Locator, dx: number, release = true) {
 
 const act = (card: Locator, k: "swap" | "skip" | "done") => card.locator(`[data-swipe-action="${k}"]`);
 
+/** Halfway, then tap Skip. */
+async function skip(page: Page, card: Locator) {
+  await drag(page, card, -190);
+  await act(card, "skip").click();
+}
+
 /** Give every queued lunch its own name, so trades and skips can be told apart. */
 const nameLunches = () => sql("update plan_meals set title = 'Lunch of ' || split_part(plan_key, '-', 1) where period = 'lunch' and status = 'queued'");
 const lunch = (page: Page, d: string) => page.locator(`article[aria-label="Lunch: Lunch of ${d}"]`);
@@ -73,7 +79,7 @@ test("R5-1 'You should still be able to see like the swap and the skip': both st
     expect(await act(card, k).evaluate((e) => parseFloat(getComputedStyle(e).opacity))).toBeGreaterThan(0.98);
     at.push(b.x, b.x + b.width);
   }
-  expect(at[2] - at[1], "Swap is left of Skip with a gap").toBeGreaterThanOrEqual(4);
+  expect(at[2] - at[1], "round 10: Swap is left of Skip, with a gap").toBeGreaterThanOrEqual(4);
   // Still open a moment later: nothing fires until one is tapped.
   await page.waitForTimeout(800);
   await expect(act(card, "skip")).toBeVisible();
@@ -99,7 +105,7 @@ test("R5-2 the two actions do what they say when tapped, and tapping the card pu
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of wed'")).toBe("skipped");
 });
 
-test("R5-3 one card open at a time; a full swipe skips; swiping right a little shows Made it and waits", async ({ page }) => {
+test("R5-3 one card open at a time; a full swipe skips (round 10); swiping right a little shows Made it and waits", async ({ page }) => {
   nameLunches();
   await plan(page);
   const cards = page.locator("article");
@@ -110,8 +116,9 @@ test("R5-3 one card open at a time; a full swipe skips; swiping right a little s
   await drag(page, cards.nth(1), 110);
   await expect(act(cards.nth(1), "done")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await drag(page, lunch(page, "thu"), -300);
+  await drag(page, lunch(page, "thu"), -310);
   await expect(lunch(page, "thu")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("R5-4 'swap for any lunch in this week's meal plan': the sheet lists this week's lunches and trades the days, and undo trades back", async ({ page }) => {
@@ -144,7 +151,12 @@ const skippedList = (page: Page) => page.getByRole("region", { name: "Earlier th
 const skippedRows = (page: Page) => skippedList(page).getByRole("listitem").filter({ has: page.getByRole("img", { name: "Skipped", exact: true }) });
 async function moveToToday(page: Page, title: string) {
   const li = skippedRows(page).filter({ hasText: title });
-  await li.getByRole("button", { name: new RegExp(title) }).click();
+  const row = li.getByRole("button", { name: new RegExp(title) });
+  // Right after a load the first tap can land before the page is listening.
+  await expect(async () => {
+    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass();
   await li.getByRole("button", { name: "Move to today" }).click();
 }
 
@@ -152,7 +164,7 @@ test("R5-5 'I want to be able to see my skipped meals somewhere so that I can st
   nameLunches();
   await plan(page);
   await expect(skippedList(page)).toHaveCount(0);
-  await drag(page, lunch(page, "mon"), -300);
+  await skip(page, lunch(page, "mon"));
   await expect(skippedList(page)).toContainText("Lunch of mon");
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of mon'")).toBe("skipped");
   await page.reload();
@@ -204,7 +216,8 @@ test("R5-7 skipped meals still show when nothing else is left to cook", async ({
 test("R5-8 'I want the instructions for how to make something to appear when I click on the tile as well'", async ({ page }) => {
   await plan(page);
   const card = page.locator('article[aria-label^="Lunch: Chicken, farro"]').first();
-  await expect(card.getByRole("tab", { name: "Steps" })).toBeHidden();
+  // Round 10: the switch is on a closed card too.
+  await expect(card.getByRole("tab", { name: "Steps" })).toBeVisible();
   await card.locator("[data-meal-toggle]").click();
   const tabs = card.getByRole("tablist", { name: "Meal details" });
   await expect(tabs.getByRole("tab")).toHaveText(["Ingredients", "Steps"]);
@@ -226,7 +239,7 @@ test("R5-8 'I want the instructions for how to make something to appear when I c
 test("R5-9 'The undo should only appear after you do something', and goes away with its message", async ({ page }) => {
   await plan(page);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
-  await drag(page, page.locator('article[aria-label^="Lunch:"]').first(), -300);
+  await skip(page, page.locator('article[aria-label^="Lunch:"]').first());
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0, { timeout: 11_000 });
 });
@@ -250,7 +263,7 @@ async function week(page: Page, saved?: unknown) {
     [KEY, saved ? JSON.stringify(saved) : ""] as const,
   );
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 async function copied(page: Page) {
   await page.evaluate(() => void ((window as any).__copied = ""));
@@ -315,6 +328,7 @@ test("R5-12 the profile photo is picked on the phone, shown in the header, and k
     return c.toDataURL("image/png").split(",")[1];
   });
   await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: Buffer.from(big, "base64") });
+  await page.getByRole("button", { name: "Save photo" }).click();
   const img = page.locator("[data-profile-photo] img");
   await expect(img).toBeVisible();
   await page.waitForTimeout(1200);
@@ -331,12 +345,12 @@ test("R5-13 'Other factors': season and cycle are dropdowns you can turn on and 
   const sSwitch = page.getByRole("checkbox", { name: "Include season" });
   const cSwitch = page.getByRole("checkbox", { name: "Include cycle phase" });
   await expect(sSwitch).toBeChecked();
-  await expect(season.locator("option:checked")).toHaveText("Winter"); // from the date
+  await expect(season).toHaveText("Winter"); // from the date
   await expect(cSwitch).not.toBeChecked();
   await cSwitch.click();
   await expect(cSwitch).toBeChecked();
-  await expect(cycle.locator("option")).toHaveText(["Period", "Follicular", "Ovulation", "Luteal"]);
-  await cycle.selectOption({ label: "Luteal" });
+  expect(await pillChoices(cycle)).toEqual(["Period", "Follicular", "Ovulation", "Luteal"]);
+  await pickFromPill(cycle, "Luteal");
   let text = await copied(page);
   expect(text).toMatch(/Season: Winter/);
   expect(text).toMatch(/Cycle phase: Luteal/);
@@ -485,7 +499,7 @@ test("R5-21 'the edit and the X look off': quiet, no taller than 44px, and they 
   expect(p.x - s.x, "photo on the left").toBeLessThanOrEqual(28);
 });
 
-test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields to type in, and a link to the full editor", async ({ page }) => {
+test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields to type in, and (round 9) no link to a separate editor", async ({ page }) => {
   await wheel(page);
   await openPick(page);
   const sheet = page.getByRole("dialog");
@@ -494,8 +508,7 @@ test("R5-22 round 8, 'make it so it's always editable': no Edit button; fields t
   await expect(sheet.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
   await expect(sheet.getByRole("textbox", { name: "Recipe name" })).toBeEditable();
   await expect(sheet.getByRole("textbox", { name: "Ingredient" }).first()).toBeEditable();
-  await sheet.getByRole("link", { name: "Photo, meals and more" }).click();
-  await page.waitForURL(/\/recipes\/\d+\?edit=1/);
+  await expect(sheet.getByRole("link")).toHaveCount(0);
 });
 
 test("R5-23 'the animation for opening the bottom sheet up can be a little better': it slides up already filled in", async ({ page }) => {
@@ -572,7 +585,7 @@ async function voice(page: Page, captureFails = 0) {
   await page.goto(`/cook/preview?${DS}`);
   await expect(orb(page)).toBeVisible();
 }
-const orb = (page: Page) => page.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (page: Page) => page.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const starts = (page: Page) => page.evaluate(() => (window as any).__rec.starts as number);
 const steps = (page: Page) => page.getByRole("group", { name: "Steps", exact: true });
 const current = (page: Page) => steps(page).locator('[aria-current="step"]');

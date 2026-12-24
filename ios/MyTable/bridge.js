@@ -10,6 +10,7 @@
   const post = (msg) => window.webkit.messageHandlers.myTable.postMessage(msg);
   const listeners = new Map();
   const utterances = new Map();
+  const healthReads = new Map();
   let nextId = 1;
 
   const call = (fn, arg) => {
@@ -23,12 +24,29 @@
   };
 
   window.__myTableNative = {
+    // Apple Health, read only (src/lib/plan/health.ts). Resolves to { data } or { error }.
+    readHealth() {
+      return new Promise((resolve) => {
+        const id = nextId++;
+        healthReads.set(id, resolve);
+        post({ type: "health.read", id });
+      });
+    },
     receive(e) {
-      if (e.type === "speak.start" || e.type === "speak.end") {
+      if (e.type === "health.result") {
+        const resolve = healthReads.get(e.id);
+        healthReads.delete(e.id);
+        if (resolve) resolve(e.data ? { data: e.data } : { error: String(e.error || "not-allowed") });
+        return;
+      }
+      if (e.type.startsWith("speak.")) {
         const u = utterances.get(e.id);
         if (!u) return;
-        if (e.type === "speak.end") utterances.delete(e.id);
-        call(e.type === "speak.end" ? u.onend : u.onstart, { type: e.type === "speak.end" ? "end" : "start", utterance: u });
+        const type = e.type.slice("speak.".length);
+        if (type !== "start") utterances.delete(e.id);
+        if (type === "start") call(u.onstart, { type, utterance: u, muted: !!e.muted });
+        else if (type === "end") call(u.onend, { type, utterance: u });
+        else call(u.onerror, { type, utterance: u, error: "synthesis-failed", detail: String(e.detail ?? "") });
         return;
       }
       const r = listeners.get(e.id);
@@ -38,6 +56,8 @@
         const result = [alternative];
         result.isFinal = !!e.isFinal;
         call(r.onresult, { results: [result], resultIndex: 0 });
+      } else if (e.type === "alive") {
+        call(r.onalive);
       } else if (e.type === "error") {
         call(r.onerror, { error: e.error });
       } else if (e.type === "end") {
@@ -56,6 +76,7 @@
       this.onresult = null;
       this.onerror = null;
       this.onend = null;
+      this.onalive = null;
       this._id = 0;
     }
     start() {

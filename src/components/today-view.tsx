@@ -52,7 +52,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
   const openRecipe = recipes.find((r) => r.id === openId);
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
+    <div data-fits className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top)-1.25rem-8rem)] max-w-md flex-col items-center sm:min-h-[calc(100dvh-2rem-8rem)]">
       {/* Feedback r1: one h1, "Recipes for [dinner]": no question mark, and no separate "Recipes" title in the corner. */}
       <h1 className="flex min-h-9 flex-wrap items-center justify-center gap-x-[0.3em] text-center text-[28px] leading-9 font-medium tracking-[-0.02em]">
         <span>Recipes for</span>
@@ -241,7 +241,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     return (
       <div className="my-auto flex h-[300px] flex-col items-center justify-center gap-3 rounded-[26px] border-[1.5px] border-dashed border-rule bg-card px-8 text-center">
         <p className="text-[17px] leading-6 font-medium">Nothing for {label.toLowerCase()} yet</p>
-        <p className="text-sm text-muted">Tag a recipe for this meal and it&apos;ll show up here.</p>
+        <p className="text-sm text-muted">Tag a recipe for this meal.</p>
         <Link href="/recipes/new" className="btn mt-1">
           New recipe
         </Link>
@@ -487,7 +487,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
       {/* Under the pick: its name and calories, and Spin. */}
       <div className="flex min-h-[110px] w-full max-w-md flex-col items-center gap-1 px-6 text-center">
         <span key={current?.id ?? "add"} className="wheel-fade flex max-w-full flex-col items-center gap-1">
-          <span className="max-w-full text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance [overflow-wrap:anywhere]">{current ? current.title : "Add a recipe"}</span>
+          <span className="line-clamp-2 max-w-full text-[24px] leading-7 font-medium tracking-[-0.01em] text-balance [overflow-wrap:anywhere]">{current ? current.title : "Add a recipe"}</span>
           <span className="min-h-4 text-[13px] leading-4 font-medium text-secondary tabular-nums">
             {current?.calories != null ? `${Math.round(current.calories)} kcal` : ""}
           </span>

@@ -3,10 +3,11 @@
 A small native app that shows the live site full screen and handles what Safari does badly:
 
 - **Listening:** Apple's on-device speech recognition, which doesn't cut out after a pause.
-- **Speaking:** the app's own voice, so replies don't need a tap first and always come out of the speaker.
+- **Speaking:** the app's own voice, so replies don't need a tap first and are heard with the Silent switch on. If the phone can't say one, voice mode shows why.
+- **Apple Health:** reads your weight and recent activity into About me, if you turn it on. It never writes to Health.
 - **Screen:** stays on while a recipe is open in cook mode.
 
-The site's code doesn't change. `MyTable/bridge.js` stands in for the browser's speech and wake-lock APIs inside the app only, so Safari behaves exactly as before. Changes to the site show up in the app without reinstalling it.
+`MyTable/bridge.js` stands in for the browser's speech and wake-lock APIs inside the app only, so Safari behaves exactly as before. Changes to the site show up in the app without reinstalling it.
 
 ## Put it on your iPhone (free)
 
@@ -30,6 +31,8 @@ The paid Apple Developer Program ($99/year) would make each install last a year.
 | `MyTable/MyTableApp.swift` | App entry point and the site URL |
 | `MyTable/WebShell.swift` | Full-screen web view, links to other sites open in Safari, offline page |
 | `MyTable/NativeBridge.swift` | Speech recognition, speaking and screen-awake on the iPhone side |
-| `MyTable/bridge.js` | Injected into the page; replaces `SpeechRecognition`, `speechSynthesis`, `navigator.wakeLock` and `window.print`, and draws the strip behind the clock |
+| `MyTable/HealthReader.swift` | Reads weight, workouts, exercise minutes and steps from Apple Health |
+| `MyTable/MyTable.entitlements` | Asks Apple for Health access when the app is signed |
+| `MyTable/bridge.js` | Injected into the page; adds `readHealth`, replaces `SpeechRecognition`, `speechSynthesis`, `navigator.wakeLock` and `window.print`, and draws the strip behind the clock |
 
 `tests/unit/ios-bridge.test.ts` checks that `bridge.js` keeps the shapes that `src/lib/voice/use-voice.ts` expects.

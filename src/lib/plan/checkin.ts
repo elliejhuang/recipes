@@ -5,13 +5,15 @@
 import { CLAUDE_PROMPT } from "./prompt";
 import { PERIOD_LABEL, type PlanPeriod } from "./types";
 
-export type MadeMeal = { id: number; date: string; period: PlanPeriod; title: string; minutes: number | null; rating: number | null; note: string | null; photoUrl: string | null };
+export type MadeMeal = { id: number; date: string; period: PlanPeriod; title: string; minutes: number | null; rating: number | null; note: string | null; photoUrl: string | null; recipeId?: number; inRotation?: boolean };
 
 /** What she didn't cook: skipped, or swapped (and for what). */
 export type MissedMeal = { id: number; date: string; period: PlanPeriod; title: string; swappedFor: string | null };
 /** One rating she gave, from any week. */
 export type Rated = { id?: number; title: string; rating: number; date: string; thisWeek: boolean; period?: PlanPeriod; minutes?: number | null; photoUrl?: string | null };
-export type LastWeek = { made: MadeMeal[]; missed: MissedMeal[]; targets: string; ratings?: Rated[] };
+/** One time she made (or rated) something, in any week. */
+export type HistoryMeal = MadeMeal & { recipeId: number; inRotation: boolean; thisWeek: boolean };
+export type LastWeek = { made: MadeMeal[]; missed: MissedMeal[]; targets: string; ratings?: Rated[]; history?: HistoryMeal[] };
 
 const sameDish = (title: string) => title.trim().toLowerCase();
 /** Feedback r7: one rating per recipe, the latest she gave it, newest first. */
@@ -19,6 +21,25 @@ export function latestRatings(all: Rated[]): Rated[] {
   const seen = new Set<string>();
   return [...all].sort((a, b) => b.date.localeCompare(a.date)).filter((r) => !seen.has(sameDish(r.title)) && seen.add(sameDish(r.title)));
 }
+/** The ratings inside the history, in the shape the copy uses. */
+export const ratingsOf = (history: HistoryMeal[]): Rated[] => history.flatMap((h) => (h.rating ? [{ ...h, rating: h.rating }] : []));
+
+/** One dish in "Recipes I've made": the cook that holds her latest rating, when she last made it, and how many times. */
+export type Dish = HistoryMeal & { lastMade: string; times: number };
+export function dishes(history: HistoryMeal[]): Dish[] {
+  const byDish = new Map<string, HistoryMeal[]>();
+  for (const h of [...history].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)) {
+    const key = sameDish(h.title);
+    byDish.set(key, [...(byDish.get(key) ?? []), h]);
+  }
+  return [...byDish.values()].map((cooks) => ({ ...(cooks.find((c) => c.rating) ?? cooks[0]), lastMade: cooks[0].date, times: cooks.length }));
+}
+export const TASTES = ["All", "Liked", "Didn’t like"] as const;
+export type Taste = (typeof TASTES)[number];
+/** Liked is 4 or 5 stars and didn't like is 1 or 2, the same cut-offs Claude is given. */
+export const byTaste = (all: Dish[], taste: Taste) =>
+  taste === "All" ? all : all.filter((d) => d.rating !== null && (taste === "Liked" ? d.rating >= 4 : d.rating <= 2));
+
 /** Ratings of meals she left out of the copy don't count, this week or later. */
 const counted = (all: Rated[], leftOut: number[]) => latestRatings(all.filter((r) => r.id === undefined || !leftOut.includes(r.id)));
 /** "Recipes I don't like" is whatever she rated 1 or 2. */
@@ -48,6 +69,13 @@ export type CheckinState = {
 
 export const GOALS = ["Lose fat", "Build muscle", "More energy", "Maintain"] as const;
 export const ACTIVITY = ["Light", "Moderate", "Active", "Intense"] as const;
+/** What each level means, shown beside it and sent to Claude with it. */
+export const ACTIVITY_MEANS: Record<(typeof ACTIVITY)[number], string> = {
+  Light: "1 to 3 workouts a week",
+  Moderate: "3 to 5 workouts a week",
+  Active: "Hard workouts most days",
+  Intense: "Hard training every day",
+};
 export const SEASONS = ["Winter", "Spring", "Summer", "Autumn"] as const;
 export const CYCLE = ["Period", "Follicular", "Ovulation", "Luteal"] as const;
 export const AUTO = "auto";
@@ -59,6 +87,8 @@ export const EMPTY_STATE: CheckinState = {
 
 export const STORAGE_KEY = "recipe-box:week-checkin@1";
 export const PHOTO_KEY = "recipe-box:profile-photo@1";
+/** The uncropped photo and where its circle sits, so it can be adjusted again later. */
+export const PHOTO_SOURCE_KEY = "recipe-box:profile-photo-source@1";
 
 // Section ids the page used to store; anything else was a section she added herself.
 const BUILT_IN = ["last", "how", "leftovers", "this", "media"];
@@ -146,9 +176,10 @@ export function buildCopyText(s: CheckinState, meals: MadeMeal[] | null, today: 
     field("Recipes I don't like", line(rated.filter((r) => r.rating <= 2))),
     field("Rated in earlier weeks", line(rated.filter((r) => r.rating > 2 && !r.thisWeek).slice(0, 40))),
   );
+  const meaning = ACTIVITY_MEANS[s.activity as (typeof ACTIVITY)[number]];
   const about = [
     field("Goals", [...s.goals, s.otherGoal.trim()].filter(Boolean).join(", ")),
-    field("Activity level", s.activity),
+    field("Activity level", s.activity && `${s.activity}${meaning ? ` (${meaning.toLowerCase()})` : ""}`),
     s.weight.trim() !== "" && `Weight: ${s.weight.trim()} lb`,
     field("Food preferences", s.prefs),
     field("Foods to avoid", s.avoid),

@@ -93,7 +93,7 @@ async function copied(page: Page) {
 }
 const made = (page: Page): Locator => page.locator("article", { hasText: "Badly rated bowl" });
 
-test("R7-c14 a rated meal she leaves out stays out: after a reload, in the panel, and the week after; she can put it back", async ({ page }) => {
+test("R7-c14 a rated meal she leaves out stays out of the copy: after a reload and the week after; she can put it back", async ({ page }) => {
   sql("update plan_meals set status = 'done', rating = 1, title = 'Badly rated bowl' where plan_key = 'mon-lunch'");
   await pinClock(page);
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void ((window as any).__copied = String(t)) } }));
@@ -109,8 +109,9 @@ test("R7-c14 a rated meal she leaves out stays out: after a reload, in the panel
   await expect(made(page)).toHaveCount(0);
   expect(await copied(page)).not.toContain("Badly rated bowl");
   await page.getByRole("button", { name: "About me", exact: true }).click();
-  await page.getByRole("button", { name: /^Recipes I don.t like/ }).click();
-  await expect(page.locator("[data-disliked]")).not.toContainText("Badly rated bowl");
+  await page.getByRole("button", { name: /^Recipes I.ve made/ }).click();
+  // Round 9: the panel is her whole history now, so it keeps what she only left out of the copy.
+  await expect(page.locator("[data-history]")).toContainText("Badly rated bowl");
   await page.getByRole("button", { name: "Put back" }).click();
   await expect(made(page)).toHaveCount(1);
   await made(page).focus();

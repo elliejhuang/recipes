@@ -27,7 +27,7 @@ import {
   EMPTY_MACROS,
 } from "./nutrition";
 import { isMealPeriod } from "./meal-periods";
-import { afterTap, choiceSlots } from "@/lib/slots";
+import { afterTap, choiceSlots, nextPick } from "@/lib/slots";
 import { groceryFromText, parseIngredientLine } from "./parse-ingredient";
 import {
   normalizeSlots,
@@ -412,11 +412,26 @@ export async function setRecipeCalories(recipeId: number, calories: number) {
   revalidatePath(`/recipes/${recipeId}`);
 }
 
-export async function deleteRecipe(id: number) {
+/** Deletes it and stays put, for the sheet over the wheel. */
+export async function removeRecipe(id: number) {
   await db.delete(recipes).where(eq(recipes.id, id));
   await rebuildAutoList();
   revalidatePath("/");
+}
+
+export async function deleteRecipe(id: number) {
+  await removeRecipe(id);
   redirect("/");
+}
+
+/** Where the round photo is centred, and how far in. */
+export async function setPhotoCrop(id: number, crop: PhotoCrop) {
+  await db
+    .update(recipes)
+    .set({ photoFocusX: clamp(crop.x, 0, 100), photoFocusY: clamp(crop.y, 0, 100), photoZoom: clamp(crop.zoom, 1, 4), updatedAt: new Date() })
+    .where(eq(recipes.id, id));
+  revalidatePath("/");
+  revalidatePath(`/recipes/${id}`);
 }
 
 export async function toggleFavorite(id: number, value: boolean) {
@@ -877,8 +892,31 @@ export async function addIngredientLine(recipeId: number, line: string) {
   return row;
 }
 
+/** Feedback r9: something that could go in this ingredient's place. It starts out not chosen. */
+export async function addSwap(ingredientId: number, recipeId: number, line: string) {
+  if (!line.trim()) return;
+  const rows = await db.select().from(ingredients).where(eq(ingredients.recipeId, recipeId));
+  const row = rows.find((r) => r.id === ingredientId);
+  if (!row) return;
+  let slot = row.slot?.trim();
+  if (!slot) {
+    // Without a slot of its own it would share one with any other line of the same food.
+    const base = row.name || row.raw;
+    const taken = new Set(rows.filter((r) => r.id !== row.id).map((r) => (r.slot?.trim() || r.name || r.raw).toLowerCase()));
+    slot = base;
+    for (let n = 2; taken.has(slot.toLowerCase()); n++) slot = `${base} (${n})`;
+    await db.update(ingredients).set({ slot }).where(eq(ingredients.id, row.id));
+  }
+  await db.insert(ingredients).values({ recipeId, position: Math.max(...rows.map((r) => r.position)) + 1, ...parsedLine(line), slot, selected: false });
+  revalidatePath("/");
+  revalidatePath(`/recipes/${recipeId}`);
+}
+
 export async function removeIngredient(ingredientId: number, recipeId: number) {
+  const rows = await db.select().from(ingredients).where(eq(ingredients.recipeId, recipeId)).orderBy(ingredients.position, ingredients.id);
+  const next = nextPick(rows, ingredientId);
   await db.delete(ingredients).where(and(eq(ingredients.id, ingredientId), eq(ingredients.recipeId, recipeId)));
+  if (next) await db.update(ingredients).set({ selected: true }).where(eq(ingredients.id, next.id));
   await ingredientsChanged(recipeId);
 }
 

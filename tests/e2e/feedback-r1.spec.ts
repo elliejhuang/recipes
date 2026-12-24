@@ -128,18 +128,18 @@ test("R1-5a a short swipe left leaves Swap and Skip showing; Swap opens the swap
   await expect(page.getByRole("dialog").locator("ul button").first()).toBeVisible();
 });
 
-test("R1-5b swipe left far shows Skip, skips, and keeps the Undo toast", async ({ page }) => {
+test("R1-5b Skip skips, and keeps the Undo toast (round 9: by a tap, never by a full swipe)", async ({ page }) => {
   await plan(page);
   const card = page.locator('article[aria-label^="Lunch:"]').first();
   const label = await card.getAttribute("aria-label");
   await card.scrollIntoViewIfNeeded();
-  await drag(page, card, -270, false);
+  await drag(page, card, -190);
   await expect(page.locator('[data-swipe-action="skip"]')).toBeVisible();
   // Sampling fix (re-locked): the sandbox queues several lunches with the same
   // title, so count cards with this label rather than expecting none/one.
   const same = page.locator(`article[aria-label="${label}"]`);
   const before = await same.count();
-  await page.mouse.up();
+  await card.locator('[data-swipe-action="skip"]').click();
   await expect(same).toHaveCount(before - 1);
   await expect(page.locator("[data-toast-undo]")).toBeVisible();
   await page.locator("[data-toast-undo]").click();

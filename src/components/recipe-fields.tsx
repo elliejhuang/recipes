@@ -4,8 +4,8 @@
  * Feedback r8: the recipe sheet is always editable, "make it so it's always editable" instead of an Edit button.
  * Everything looks like plain text until it's tapped, and saves when it's left.
  */
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, Minus, Plus } from "lucide-react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, Minus, Plus, X } from "lucide-react";
 import { clsx } from "clsx";
 import type { Ingredient } from "@/db/schema";
 import { shortenAmount, splitAmount } from "@/lib/parse-ingredient";
@@ -13,7 +13,7 @@ import { choiceSlots } from "@/lib/slots";
 import { Fold } from "./week-checkin/fold";
 
 /** Text that turns into a field where it stands. `onSave` runs only when it changed; a refused value (false) puts the old one back. */
-export function InlineText({ label, value, onSave, className, placeholder }: { label: string; value: string; onSave(next: string): void | false; className?: string; placeholder?: string }) {
+export function InlineText({ label, value, onSave, className, placeholder, twoLines, pill }: { label: string; value: string; onSave(next: string): void | false; className?: string; placeholder?: string; /** Longer than two lines, it ends in "…" until it's tapped. */ twoLines?: boolean; /** A filled pill, for a short value that wouldn't otherwise look like a field. */ pill?: boolean }) {
   const [text, setText] = useState(value);
   const [from, setFrom] = useState(value);
   const el = useRef<HTMLTextAreaElement>(null);
@@ -39,7 +39,7 @@ export function InlineText({ label, value, onSave, className, placeholder }: { l
     ro.observe(e);
     return () => ro.disconnect();
   }, [text]);
-  return (
+  const field = (
     <textarea
       ref={el}
       rows={1}
@@ -58,10 +58,21 @@ export function InlineText({ label, value, onSave, className, placeholder }: { l
         else if (onSave(next) === false) setText(value);
       }}
       className={clsx(
-        "block resize-none overflow-hidden rounded-[4px] border-0 bg-transparent p-0 [overflow-wrap:anywhere] placeholder:text-grape focus:bg-white/55 focus:shadow-[0_0_0_6px_rgba(255,255,255,0.55)] focus:outline-none",
+        "peer block resize-none overflow-hidden border-0 [overflow-wrap:anywhere] placeholder:text-grape focus:outline-none",
+        pill ? "rounded-lg bg-white/60 px-2.5 py-1 focus:bg-white" : "rounded-[4px] bg-transparent p-0 focus:bg-white/55 focus:shadow-[0_0_0_6px_rgba(255,255,255,0.55)]",
+        twoLines && "max-h-[2lh] not-focus:!text-transparent focus:max-h-none",
         className,
       )}
     />
+  );
+  if (!twoLines) return field;
+  return (
+    <span className="relative block">
+      {field}
+      <span aria-hidden className={clsx("pointer-events-none absolute inset-0 line-clamp-2 [overflow-wrap:anywhere] peer-focus:hidden", className)}>
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -74,7 +85,7 @@ function AddLine({ label, onAdd }: { label: string; onAdd(line: string): void })
     if (line) onAdd(line);
   };
   return (
-    <span className="flex flex-1 items-center gap-1.5">
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
       <Plus aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-grape" />
       <input
         aria-label={label}
@@ -89,13 +100,14 @@ function AddLine({ label, onAdd }: { label: string; onAdd(line: string): void })
   );
 }
 
-const amountCls = "w-16 shrink-0 text-[15px] leading-5 text-grape tabular-nums";
+const amountCls = "w-20 shrink-0 text-[15px] leading-5 text-grape tabular-nums";
 
 export type IngredientEdits = {
   choose(option: Ingredient): void;
   change(row: Ingredient, line: string): void;
   remove(row: Ingredient): void;
   add(line: string): void;
+  addSwap(row: Ingredient, line: string): void;
 };
 
 export function SheetIngredients({ rows, servings, onServings, edits }: { rows: Ingredient[]; servings: number; onServings(n: number): void; edits: IngredientEdits }) {
@@ -108,7 +120,7 @@ export function SheetIngredients({ rows, servings, onServings, edits }: { rows: 
           options.length > 1 ? <Choice key={options[0].id} options={options} edits={edits} /> : <Line key={options[0].id} row={options[0]} edits={edits} />,
         )}
       </ul>
-      <div className="flex gap-3 pl-[76px]">
+      <div className="flex pl-[90px]">
         <AddLine label="Add an ingredient" onAdd={edits.add} />
       </div>
       <Servings value={servings} onChange={onServings} />
@@ -116,25 +128,49 @@ export function SheetIngredients({ rows, servings, onServings, edits }: { rows: 
   );
 }
 
-/** "Amount" for one row: shown short ("2 tbsp"), kept as written unless it's changed. */
+/** Feedback r9: "make it more obvious that you can type in an amount": a pill to tap, and it says so when it's empty.
+ *  "Amount" for one row: shown short ("2 tbsp"), kept as written unless it's changed. */
 function Amount({ row, onLine }: { row: Ingredient; onLine(line: string): void }) {
   const { amount, rest } = splitAmount(row.raw);
-  return <InlineText label="Amount" value={shortenAmount(amount)} onSave={(a) => onLine(`${a} ${amount ? rest : row.raw}`.trim())} className={amountCls} />;
+  return (
+    // The pill is 28px tall; the label around it takes a tap over the row's whole height.
+    <label className="-my-2 block shrink-0 py-2">
+      <InlineText label="Amount" value={shortenAmount(amount)} onSave={(a) => onLine(`${a} ${amount ? rest : row.raw}`.trim())} placeholder="Amount" pill className={amountCls} />
+    </label>
+  );
 }
 
 function Line({ row, edits }: { row: Ingredient; edits: IngredientEdits }) {
   const { amount, rest } = splitAmount(row.raw);
+  const [active, setActive] = useState(false);
+  const id = useId();
   return (
-    <li className="flex gap-3 py-3">
-      <Amount row={row} onLine={(l) => edits.change(row, l)} />
+    <li onFocus={() => setActive(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setActive(false)}>
+      <Row amount={<Amount row={row} onLine={(l) => edits.change(row, l)} />}>
       <InlineText
         label="Ingredient"
         value={amount ? rest : row.raw}
         // Emptied: it comes off the list, with Undo.
         onSave={(name) => (name ? edits.change(row, `${amount} ${name}`.trim()) : edits.remove(row))}
-        className="min-w-0 flex-1 text-[15px] leading-5 text-ink"
+        className="min-w-0 flex-1 self-center text-[15px] leading-5 text-ink"
       />
+      </Row>
+      {/* Offered only on the line being edited, so the list stays quiet. */}
+      <Fold id={id} open={active}>
+        <div className="flex pl-[90px]">
+          <AddLine label="Add a swap" onAdd={(line) => edits.addSwap(row, line)} />
+        </div>
+      </Fold>
     </li>
+  );
+}
+
+function Row({ amount, children }: { amount: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-start gap-2.5 py-2">
+      {amount}
+      {children}
+    </div>
   );
 }
 
@@ -144,6 +180,7 @@ function Line({ row, edits }: { row: Ingredient; edits: IngredientEdits }) {
  */
 function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEdits }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const id = useId();
   const on = options.filter((o) => o.selected);
   // Several chosen at once: each keeps its own amount in its name, since one column can't speak for all of them.
@@ -156,21 +193,33 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
   const sameAmount = new Set(options.map((o) => splitAmount(o.raw).amount)).size === 1;
   return (
     <li>
-      <div className="flex gap-3">
-        <span className="py-3">{several ? <span className={clsx(amountCls, "block")} /> : <Amount row={chosen} onLine={(l) => edits.change(chosen, l)} />}</span>
+      <Row amount={several ? <span className={amountCls} /> : <Amount row={chosen} onLine={(l) => edits.change(chosen, l)} />}>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-w-0 flex-1 items-start gap-1.5 rounded-sm py-3 text-left text-[15px] leading-5 text-ink focus-visible:outline-ink"
+          className="-my-2 flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-sm py-2 text-left text-[15px] leading-5 text-ink focus-visible:outline-ink"
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">{several ? on.map((o) => o.raw).join(" + ") : nameOf(chosen)}</span>
-          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={clsx("mt-0.5 shrink-0 text-grape transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
+          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={clsx("shrink-0 text-grape transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
         </button>
-      </div>
+      </Row>
       <Fold id={id} open={open}>
-        <div role="group" aria-label={several ? "Choose any" : "Choose one"} className="pb-2 pl-[76px]">
+        <div className="pb-2 pl-[90px]">
+        {editing ? (
+          <ul aria-label="Edit options">
+            {options.map((o) => (
+              <li key={o.id} className="flex min-h-11 items-center gap-2">
+                <InlineText label="Option" value={o.raw} onSave={(line) => (line ? edits.change(o, line) : edits.remove(o))} className="min-w-0 flex-1 text-[15px] leading-5 text-ink" />
+                <button type="button" aria-label={`Remove ${nameOf(o)}`} onClick={() => edits.remove(o)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-grape hover:bg-white/60 focus-visible:outline-ink">
+                  <X aria-hidden size={16} strokeWidth={1.75} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+        <div role="group" aria-label={several ? "Choose any" : "Choose one"}>
           {options.map((o) => (
             <button
               key={o.id}
@@ -187,6 +236,14 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
             </button>
           ))}
         </div>
+        )}
+          <div className="flex items-center">
+            <AddLine label="Add a swap" onAdd={(line) => edits.addSwap(chosen, line)} />
+            <button type="button" onClick={() => setEditing((e) => !e)} className="min-h-11 shrink-0 rounded-sm pl-2 text-[13px] leading-5 text-grape hover:text-ink focus-visible:outline-ink">
+              {editing ? "Done" : "Edit swaps"}
+            </button>
+          </div>
+        </div>
       </Fold>
     </li>
   );
@@ -199,7 +256,7 @@ function Servings({ value, onChange }: { value: number; onChange(n: number): voi
     </button>
   );
   return (
-    <div role="group" aria-label="Servings" className="mt-5 flex w-max items-center rounded-full bg-white/60 text-ink">
+    <div role="group" aria-label="Servings" className="mt-5 flex w-max items-center rounded-btn bg-white/60 text-ink">
       {step(-1, "Fewer servings", Minus, value <= 1)}
       <span aria-live="polite" className="min-w-[5.5rem] text-center text-[15px] leading-5 font-medium tabular-nums">
         {value === 1 ? "1 serving" : `${value} servings`}
@@ -243,7 +300,12 @@ export function SheetSteps({ method, edits }: { method: string | null; edits: St
             <InlineText
               label="Step"
               value={step.text}
-              onSave={(next) => (next ? edits.change(i, next) : edits.remove(i))}
+              onSave={(next) => {
+                if (next) return edits.change(i, next);
+                // Dropped here by its key: when the next step says the same thing, the text alone can't tell which one went.
+                setSteps((all) => all.filter((s) => s.key !== step.key));
+                edits.remove(i);
+              }}
               className="min-w-0 flex-1 text-[15px] leading-[22px] text-ink"
             />
           </li>

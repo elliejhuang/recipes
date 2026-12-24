@@ -132,16 +132,16 @@ async function week(page: Page, saved?: unknown) {
     if (v && !localStorage.getItem("recipe-box:week-checkin@1")) localStorage.setItem("recipe-box:week-checkin@1", v);
   }, saved ? JSON.stringify(saved) : "");
   await page.goto(`/plan/import?${DS}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your week" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Plan next week" })).toBeVisible();
 }
 const about = async (page: Page) => { await page.getByRole("button", { name: "About me", exact: true }).click(); await page.waitForTimeout(450); };
 
-test("R7-6 goals folded: the first one and how many more, on one line, nothing to scroll (round 8)", async ({ page }) => {
+test("R7-6 goals folded: as many as fit and how many more, on one line, nothing to scroll (round 9)", async ({ page }) => {
   await week(page, { goals: ["Lose fat", "Build muscle", "More energy", "Maintain"], otherGoal: "Half marathon" });
   await about(page);
   const tags = page.locator("[data-goal-tag]");
-  await expect(tags).toHaveText(["Lose fat"]);
-  await expect(page.getByRole("button", { name: /^Goals/ })).toContainText("+4 more");
+  await expect(tags).toHaveText(["Lose fat", "Build muscle"]);
+  await expect(page.getByRole("button", { name: /^Goals/ })).toContainText("+3 more");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -163,14 +163,15 @@ test("R7-7 Activity says 'Not selected' until something is, and can go back to i
   await expect(row.locator("[data-none]")).toBeVisible();
 });
 
-test("R7-8 'Recipes I don't like' fills itself from low ratings, and Claude gets the history", async ({ page }) => {
+test("R7-8 'Didn't like' in Recipes I've made fills itself from low ratings, and Claude gets the history", async ({ page }) => {
   sql("update plan_meals set status = 'done', rating = 1 where plan_key = 'mon-lunch'");
   sql("update plan_meals set status = 'done', rating = 5 where plan_key = 'mon-dinner'");
   await week(page);
   await about(page);
-  const row = page.getByRole("button", { name: /^Recipes I don.t like/ });
+  const row = page.getByRole("button", { name: /^Recipes I.ve made/ });
   await row.click();
-  const panel = page.locator("[data-disliked]");
+  await page.getByRole("button", { name: "Didn’t like" }).click();
+  const panel = page.locator("[data-history]");
   await expect(panel).toContainText("Chicken, farro and cucumber salad");
   await expect(panel).not.toContainText("Black bean");
   const copy = page.getByRole("button", { name: "Copy for Claude" });
@@ -207,6 +208,6 @@ test("R7-11 pasting Claude's reply fills the grocery list; a reply without one s
   await expect(page.getByText(/no grocery list/i)).toBeVisible();
   await field.fill(reply([{ aisle: "Pantry", item: "red lentils", amount: "150 g" }]));
   await expect(page.getByText(/no grocery list/i)).toHaveCount(0);
-  await page.getByRole("button", { name: "Import week" }).click();
+  await page.getByRole("button", { name: "Add to plan" }).click();
   await expect.poll(list, { timeout: 15_000 }).toBe("red lentils, 150 g|Pantry|false");
 });

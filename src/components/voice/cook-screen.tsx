@@ -4,8 +4,8 @@
  * Voice mode: one flat, full-screen cook view on a single background. The
  * recipe name and the close button sit at the top; the middle swipes between
  * Talk, Ingredients and Steps (every step listed, the current one highlighted;
- * scroll or tap to move on, and after the last step it starts again); the orb (tap to start or stop, hold to
- * talk) sits bottom right.
+ * scroll or tap to move it on, and after the last step it starts again); the orb sits bottom right: one tap and it
+ * keeps listening, taking a turn to speak, until it is tapped again.
  * Voice only: no keyboard. Groceries are voice-only here too.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -33,20 +33,23 @@ const STATE_LABEL: Record<VoiceState, string> = {
 };
 
 const ICON = { size: 20, strokeWidth: 1.75 } as const;
-const HOLD_MS = 350;
-/** Where the current step rests, and how far down the list a step counts as "being read", in px. */
-const STEP_TOP = 12;
-const READ_LINE = 60;
+/** The least scrolling, in px, that moves the highlight on by one step. */
+const STEP_SCROLL = 84;
+/** Type sizes for the steps, [size, line height] in px: the largest that lets the whole recipe fit, else the first. */
+const STEP_TYPE = [[24, 32], [22, 30], [20, 28]] as const;
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function CookScreen({
   data,
   actions,
   preview = false,
+  closeHref = "/",
 }: {
   data: CookData;
   actions: CookActions;
   preview?: boolean;
+  /** Where the close button goes. */
+  closeHref?: string;
 }) {
   const router = useRouter();
   const [ctx, setCtx] = useState<CookCtx>(() => ({
@@ -75,17 +78,18 @@ export function CookScreen({
   const [note, setNote] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
-  /** The reply last put away by moving on to another step. */
-  const [putAway, setPutAway] = useState(0);
   const [announced, setAnnounced] = useState(0);
   const ingRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   const madeBtn = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
 
-  /* Feedback r6: the steps list drives the highlight. A hand scroll (finger, wheel, page keys) picks the step at the
-     reading line near the top; a tap or a spoken "next" glides that step up to the line instead. */
+  /* Feedback r9: the steps stay put and scrolling moves the highlight. The box scrolls an empty track; the list is
+     pinned over it and only shifts when it is taller than the screen, just enough to keep the current step in view.
+     Scrolling by hand picks the step; a tap or a spoken "next" moves the track to match. */
   const stepsRef = useRef<HTMLDivElement>(null);
+  /** Per step: where the track is scrolled to (`at`) and how far the list is shifted up (`shift`). */
+  const stops = useRef<{ at: number; shift: number }[]>([]);
   /** True from a hand scroll until it settles, momentum included. A glide of ours never counts. */
   const handScroll = useRef(false);
   const lastScroll = useRef(0);
@@ -106,36 +110,69 @@ export function CookScreen({
     return () => ro.disconnect();
   }, [ctx.ingredients]);
 
-  /* The highlighted step glides to the top of the list. Only the list scrolls, never the pager. */
-  useLayoutEffect(() => {
+  /** Shifts the pinned list to suit how far the track is scrolled. */
+  const placeSteps = () => {
     const box = stepsRef.current;
-    const li = box?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!box || !li) return;
-    if (fromScroll.current) {
-      fromScroll.current = false;
-      return;
-    }
-    box.scrollTo({
-      top: box.scrollTop + li.getBoundingClientRect().top - box.getBoundingClientRect().top - STEP_TOP,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-  }, [ctx.step]);
+    const ol = box?.querySelector<HTMLElement>("ol");
+    const all = stops.current;
+    if (!box || !ol || !all.length) return;
+    const y = box.scrollTop;
+    const i = Math.max(0, all.findLastIndex((s) => s.at <= y));
+    const [a, b] = [all[i], all[i + 1] ?? all[i]];
+    const part = b.at > a.at ? Math.min(1, Math.max(0, (y - a.at) / (b.at - a.at))) : 0;
+    ol.style.transform = `translate3d(0,${-(a.shift + (b.shift - a.shift) * part)}px,0)`;
+  };
 
-  /* Room under the last step, so it can reach the reading line too. */
+  /* Measure the steps: how far the list has to shift for each one, and how long the track is. */
   useLayoutEffect(() => {
     const box = stepsRef.current;
     const ol = box?.querySelector<HTMLElement>("ol");
-    const lastLi = ol?.lastElementChild as HTMLElement | null | undefined;
-    if (!box || !ol || !lastLi) return;
+    const pin = ol?.parentElement;
+    const track = pin?.parentElement;
+    if (!box || !ol || !pin || !track) return;
     const fit = () => {
-      ol.style.paddingBottom = `${Math.max(24, box.clientHeight - lastLi.offsetHeight - STEP_TOP)}px`;
+      const view = box.clientHeight;
+      if (!view) return;
+      const type = ([size, line]: readonly [number, number]) => {
+        ol.style.fontSize = `${size}px`;
+        ol.style.lineHeight = `${line}px`;
+        return ol.offsetHeight <= view;
+      };
+      if (!STEP_TYPE.some(type)) type(STEP_TYPE[0]);
+      const most = Math.max(0, ol.offsetHeight - view);
+      let at = 0;
+      let before = 0;
+      stops.current = [...ol.querySelectorAll<HTMLElement>("[data-step]")].map((li, i) => {
+        // In the middle, or from its first line when it is taller than the screen.
+        const shift = Math.min(most, Math.max(0, li.offsetTop - Math.max(12, (view - li.offsetHeight) / 2)));
+        // The list never moves faster than the finger.
+        if (i) at += Math.max(STEP_SCROLL, shift - before);
+        before = shift;
+        return { at, shift };
+      });
+      pin.style.height = `${view}px`;
+      track.style.height = `${view + at}px`;
+      if (!handScroll.current) box.scrollTo({ top: stops.current[ctxRef.current.step]?.at ?? 0, behavior: "instant" });
+      placeSteps();
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(box);
-    ro.observe(lastLi);
+    ro.observe(ol);
     return () => ro.disconnect();
   }, [ctx.steps]);
+
+  /* A tapped or spoken step moves the track to it. Only the steps box scrolls, never the pager. */
+  useLayoutEffect(() => {
+    if (fromScroll.current) {
+      fromScroll.current = false;
+      return;
+    }
+    stepsRef.current?.scrollTo({
+      top: stops.current[ctx.step]?.at ?? 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [ctx.step]);
 
   /* "Mark as made?" takes focus when it appears and hands it back when it goes. */
   const asking = ctx.pendingFinish;
@@ -368,7 +405,26 @@ export function CookScreen({
   const pagerRef = useRef<HTMLDivElement>(null);
   const [pageIx, setPageIx] = useState(0);
   const raf = useRef(0);
+  /* Feedback r9: on the phone a swipe could come to rest past the page, with the text against the screen's edge. Once
+     the pager is still and no finger is on it, put it squarely on a page. */
+  const touching = useRef(false);
+  const squareTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(squareTimer.current), []);
+  const squareUp = () => {
+    clearTimeout(squareTimer.current);
+    squareTimer.current = setTimeout(() => {
+      const el = pagerRef.current;
+      if (!el || !el.clientWidth || touching.current) return;
+      const left = Math.round(el.scrollLeft / el.clientWidth) * el.clientWidth;
+      if (Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: "instant" });
+    }, 160);
+  };
+  const pagerTouch = (e: React.TouchEvent) => {
+    touching.current = e.touches.length > 0;
+    if (!touching.current) squareUp();
+  };
   const onPagerScroll = () => {
+    squareUp();
     cancelAnimationFrame(raf.current);
     raf.current = requestAnimationFrame(() => {
       const el = pagerRef.current;
@@ -388,13 +444,12 @@ export function CookScreen({
     settle.current = setTimeout(() => {
       handScroll.current = false;
     }, 150);
+    placeSteps();
     const box = stepsRef.current;
     if (!box || !handScroll.current) return;
-    const top = box.getBoundingClientRect().top;
-    let at = 0;
-    box.querySelectorAll("[data-step]").forEach((li, i) => {
-      if (li.getBoundingClientRect().top - top <= READ_LINE) at = i;
-    });
+    // Halfway to the next step's place, the highlight moves on to it.
+    const all = stops.current;
+    const at = Math.max(0, all.findLastIndex((s, i) => i === 0 || box.scrollTop >= (all[i - 1].at + s.at) / 2));
     if (at === ctxRef.current.step) return;
     commit({ ...ctxRef.current, step: at }, true);
   };
@@ -440,38 +495,8 @@ export function CookScreen({
 
   const goStep = (index: number) => {
     handScroll.current = false;
-    setPutAway(logId.current);
     const i = Math.min(Math.max(0, index), Math.max(0, ctx.steps.length - 1));
     commit({ ...ctxRef.current, step: i });
-  };
-
-  /* One button, two gestures: a tap starts or stops hands-free, a press-and-hold is hold-to-talk. */
-  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({ timer: null, held: false });
-  const orbProps = {
-    onPointerDown: (e: React.PointerEvent) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      voice.unlock();
-      press.current.held = false;
-      press.current.timer = setTimeout(() => {
-        press.current.held = true;
-        voice.hold.down();
-      }, HOLD_MS);
-    },
-    onPointerUp: () => {
-      if (press.current.timer) clearTimeout(press.current.timer);
-      if (press.current.held) voice.hold.up();
-      else tapOrb();
-    },
-    onPointerCancel: () => {
-      if (press.current.timer) clearTimeout(press.current.timer);
-      if (press.current.held) voice.hold.up();
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-        e.preventDefault();
-        tapOrb();
-      }
-    },
   };
 
   /* While it talks, a tap only hushes it; a mic that went quiet is reopened; otherwise the tap is on or off. */
@@ -483,22 +508,15 @@ export function CookScreen({
     else voice.start();
   }
 
-  /* The reply, on the pages that don't already show it. A step read aloud is already highlighted on Steps. */
-  const reading = last !== undefined && ctx.steps.length > 0 && last.reply === `Step ${ctx.step + 1} of ${ctx.steps.length}. ${ctx.steps[ctx.step]}`;
-  const caption =
-    pageIx === 0 ? null : voice.interim ? null : voice.state === "thinking" ? "One sec…" : last && last.id > putAway && !(reading && pageIx === 2) ? last.reply : null;
-
   const hint = !voice.canHear
     ? "Voice isn't available in this browser. Try Safari or Chrome."
     : voice.error
     ? voice.error
-    : voice.holding
-      ? "Release to send"
-      : voice.state !== "idle"
-        ? STATE_LABEL[voice.state]
-        : voice.active
-          ? `Try: ${sample}`
-          : "Tap the orb to start, or hold to talk";
+    : voice.state !== "idle"
+      ? STATE_LABEL[voice.state]
+      : voice.active
+        ? `Try: ${sample}`
+        : "Tap the orb to start";
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
@@ -521,7 +539,7 @@ export function CookScreen({
                     setTimerEnd(null);
                     setTimerOpen(false);
                   }}
-                  className="h-11 rounded-full px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
+                  className="h-11 rounded-btn px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
                 >
                   Stop
                 </button>
@@ -533,14 +551,14 @@ export function CookScreen({
                   if (timerDone) setTimerDone(false);
                   else setTimerOpen((o) => !o);
                 }}
-                className="h-11 rounded-full bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
+                className="h-11 rounded-btn bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
               >
                 {timerDone ? "Time's up" : fmtClock(left)}
               </button>
             </div>
           ) : null}
           <Link
-            href="/"
+            href={closeHref}
             aria-label="Close voice mode"
             className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
           >
@@ -555,6 +573,9 @@ export function CookScreen({
           aria-roledescription="carousel"
           aria-label="Voice pages"
           onScroll={onPagerScroll}
+          onTouchStart={pagerTouch}
+          onTouchEnd={pagerTouch}
+          onTouchCancel={pagerTouch}
           className="flex min-h-[160px] flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
         >
           <div role="group" aria-label="Talk" className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto px-6 pb-4 pt-5">
@@ -574,7 +595,7 @@ export function CookScreen({
           </div>
 
           <div role="group" aria-label="Ingredients" className="h-full w-full shrink-0 snap-start snap-always">
-            <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("h-full overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
+            <div role="region" aria-label="Ingredients" ref={ingRef} tabIndex={scrolls ? 0 : undefined} className={clsx("h-full overflow-x-hidden overflow-y-auto px-6 pb-4 pt-5", css.fade)}>
               <h2 className="mb-1 text-[13px] font-medium leading-5 text-grape">Ingredients</h2>
               {ctx.ingredients.length === 0 && <p className="py-2.5 text-[16px] leading-6 text-grape">Ingredients not listed</p>}
               <ul>
@@ -584,7 +605,7 @@ export function CookScreen({
                   const changed = ing.line !== ing.original.line || ing.quantity !== ing.original.quantity || ing.unit !== ing.original.unit;
                   return (
                     <li key={ing.id} className="flex items-baseline gap-4 py-2">
-                      <span key={a.primary + ing.name} className={clsx("min-w-[104px] shrink-0 whitespace-nowrap text-[17px] font-medium leading-6 tabular-nums", css.pop)}>
+                      <span key={a.primary + ing.name} className={clsx("max-w-[45%] min-w-[104px] shrink-0 text-[17px] font-medium leading-6 tabular-nums", css.pop)}>
                         {a.primary}
                       </span>
                       <span className="min-w-0 flex-1">
@@ -622,25 +643,29 @@ export function CookScreen({
                   onKeyDown={onStepsKey}
                   className={clsx("mt-2 min-h-0 flex-1 overflow-y-auto px-2 [overflow-anchor:none]", css.edges)}
                 >
-                  <ol role="list" className="pb-6 pt-3">
-                    {ctx.steps.map((text, i) => (
-                      <li
-                        key={i}
-                        data-step={i}
-                        // For screen readers, which activate without a pointer. Not a button (she asked for none here): touch goes
-                        // through stepTap, arrow keys through the list.
-                        onClick={(e) => e.detail === 0 && goStep(i)}
-                        aria-current={i === ctx.step ? "step" : undefined}
-                        className={clsx(
-                          // One size for every step: only colour marks the current one, so nothing shifts while scrolling.
-                          "cursor-pointer rounded-2xl px-4 py-3.5 text-[24px] leading-8 tracking-[-0.01em] transition-colors duration-200 [overflow-wrap:anywhere]",
-                          i === ctx.step ? "bg-[#efebc0] text-ink" : "text-secondary",
-                        )}
-                      >
-                        {text}
-                      </li>
-                    ))}
-                  </ol>
+                  <div>
+                    <div className="sticky top-0 overflow-clip">
+                      <ol role="list" className="relative pb-3 pt-3 text-[24px] leading-8 will-change-transform">
+                        {ctx.steps.map((text, i) => (
+                          <li
+                            key={i}
+                            data-step={i}
+                            // For screen readers, which activate without a pointer. Not a button (she asked for none here): touch goes
+                            // through stepTap, arrow keys through the list.
+                            onClick={(e) => e.detail === 0 && goStep(i)}
+                            aria-current={i === ctx.step ? "step" : undefined}
+                            className={clsx(
+                              // One size for every step: only colour marks the current one, so nothing shifts while scrolling.
+                              "cursor-pointer rounded-2xl px-4 py-3 tracking-[-0.01em] transition-colors duration-200 [overflow-wrap:anywhere]",
+                              i === ctx.step ? "bg-[#efebc0] text-ink" : "text-secondary",
+                            )}
+                          >
+                            {text}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
                 </div>
               </>
             ) : (
@@ -648,12 +673,6 @@ export function CookScreen({
             )}
           </div>
         </div>
-
-        {caption && (
-          <div data-voice-caption className={clsx("mx-4 mt-2 max-h-[30dvh] shrink-0 overflow-y-auto rounded-[20px] bg-card px-4 py-3", css.fresh)}>
-            <p className="text-[18px] leading-6 font-medium [overflow-wrap:anywhere]">{caption}</p>
-          </div>
-        )}
 
         {/* Page dots. */}
         <div role="group" aria-label="Pages" className="flex justify-center">
@@ -686,7 +705,7 @@ export function CookScreen({
                 <button
                   type="button"
                   onClick={() => commit({ ...ctxRef.current, pendingFinish: false })}
-                  className="h-11 rounded-full px-4 text-[16px] leading-6 hover:bg-black/[0.05]"
+                  className="h-11 rounded-btn px-4 text-[16px] leading-6 hover:bg-black/[0.05]"
                 >
                   Not yet
                 </button>
@@ -695,7 +714,7 @@ export function CookScreen({
                   type="button"
                   disabled={finishing}
                   onClick={() => void doFinish()}
-                  className="h-11 rounded-full bg-grape px-4 text-[16px] font-medium leading-6 text-white"
+                  className="h-11 rounded-btn bg-grape px-4 text-[16px] font-medium leading-6 text-white"
                 >
                   Made it
                 </button>
@@ -707,6 +726,7 @@ export function CookScreen({
             <div aria-live="polite" className="min-h-5 text-[13px] leading-5 text-grape">
               {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && hint}
               {voice.unheard && <span className="block text-[15px] leading-5 text-ink">No sound? Turn off Silent mode and check the volume.</span>}
+              {voice.unheard && voice.unheardWhy && <span className="block">{voice.unheardWhy}</span>}
               {note && <span className="block">{note}</span>}
             </div>
             {(lastStep || ctx.steps.length === 0) && (
@@ -714,7 +734,7 @@ export function CookScreen({
                 type="button"
                 disabled={finishing}
                 onClick={() => void doFinish()}
-                className="h-11 shrink-0 rounded-full bg-grape px-5 text-[15px] font-medium leading-5 text-white"
+                className="h-11 shrink-0 rounded-btn bg-grape px-5 text-[15px] font-medium leading-5 text-white"
               >
                 Made it
               </button>
@@ -724,10 +744,11 @@ export function CookScreen({
           <button
             type="button"
             disabled={!voice.canHear}
-            aria-label={voice.active ? "Stop listening (hold to talk)" : "Start listening (hold to talk)"}
-            className="flex size-[88px] shrink-0 touch-none select-none items-center justify-center rounded-full disabled:opacity-40"
+            aria-label={voice.active ? "Stop listening" : "Start listening"}
+            className="flex size-[88px] shrink-0 touch-manipulation select-none items-center justify-center rounded-full disabled:opacity-40"
             onContextMenu={(e) => e.preventDefault()}
-            {...orbProps}
+            onPointerDown={voice.unlock}
+            onClick={tapOrb}
           >
             <Orb state={voice.state} readLevel={voice.readLevel} size={72} />
           </button>

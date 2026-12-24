@@ -105,7 +105,7 @@ async function importReply(page: Page, groceries: unknown[]) {
   await page.goto(`/plan/import?${DS}`);
   await page.getByRole("button", { name: /Paste Claude's reply/ }).click();
   await page.getByRole("textbox", { name: "Claude's reply" }).fill("```json\n" + JSON.stringify(reply(groceries)) + "\n```");
-  await page.getByRole("button", { name: /^Import/ }).last().click();
+  await page.getByRole("button", { name: "Add to plan" }).click();
   await expect.poll(() => sql("select count(*) from plan_weeks")).toBe("2");
 }
 const week = async (page: Page) => {

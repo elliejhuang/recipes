@@ -140,6 +140,9 @@ export async function POST(request: Request) {
       .set({ isCover: false })
       .where(and(eq(photos.recipeId, recipeId), eq(photos.isCover, true)));
   }
+  if (makeCover && form.get("resetCrop") === "1") {
+    await db.update(recipes).set({ photoFocusX: 50, photoFocusY: 50, photoZoom: 1 }).where(eq(recipes.id, recipeId));
+  }
   const saved = await db.insert(photos).values(rows).returning();
   return NextResponse.json({ photos: saved });
 }

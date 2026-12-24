@@ -4,8 +4,8 @@
  * Hearing and speaking for cook mode, built on the browser's own speech
  * recognition and speechSynthesis (no key, no server). The iOS lessons from
  * the old voice test are all here: speech is unlocked inside the first tap,
- * recognition is stopped while the app talks (or it hears itself), and in
- * hands-free mode it starts listening again once the answer is finished.
+ * recognition is stopped while the app talks (or it hears itself), and it
+ * starts listening again by itself once the answer is finished.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -22,6 +22,8 @@ type Recognition = {
   onresult: ((e: { results: ArrayLike<Result> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  /** The iPhone app, every few seconds while sound is still reaching it. */
+  onalive?: (() => void) | null;
 };
 type Ctor = new () => Recognition;
 
@@ -91,7 +93,6 @@ let cached: boolean | null = null;
 const hearingSupported = () => (cached ??= !!getCtor());
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
-export type VoiceMode = "hands-free" | "hold";
 
 /** What was heard goes in; what to say back (or nothing) comes out. */
 export type HeardHandler = (text: string, source: "voice" | "text", signal: AbortSignal) => string | null | Promise<string | null>;
@@ -99,7 +100,6 @@ export type HeardHandler = (text: string, source: "voice" | "text", signal: Abor
 export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   const canHear = useSyncExternalStore(noSubscribe, hearingSupported, () => true);
   const [active, setActive] = useState(false);
-  const [holding, setHolding] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [thinking, setThinking] = useState(false);
@@ -107,18 +107,17 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   const [error, setError] = useState<string | null>(null);
   /** It says it's listening but nothing has come back for a while: show "Tap to talk". */
   const [deaf, setDeaf] = useState(false);
-  /** The last reply never started playing. */
+  /** The last reply never started playing, or played with the volume down. */
   const [unheard, setUnheard] = useState(false);
+  /** What the iPhone app says went wrong with it. */
+  const [unheardWhy, setUnheardWhy] = useState("");
 
   const rec = useRef<Recognition | null>(null);
   const activeRef = useRef(false);
-  const modeRef = useRef<VoiceMode>("hands-free");
   /** A start the page made on its own (no tap): a refusal isn't an error to show. */
   const quietRef = useRef(false);
-  const wasActive = useRef(false);
   const speakingRef = useRef(false);
   const busyRef = useRef(false);
-  const holdingRef = useRef(false);
   const buffer = useRef("");
   const restart = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Consecutive recognition errors that aren't silence; three in a row stop hands-free. */
@@ -224,7 +223,6 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   const giveUp = (message: string) => {
     clearDeaf();
     activeRef.current = false;
-    wasActive.current = false;
     setActive(false);
     setListening(false);
     setError(message);
@@ -262,7 +260,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     busyRef.current = false;
     setThinking(false);
     if (reply && (source === "voice" || activeRef.current)) speak(reply);
-    else if (activeRef.current && modeRef.current === "hands-free") listen();
+    else if (activeRef.current) listen();
     // speak and listen are hoisted function declarations over refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -275,9 +273,8 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     // A failure that keeps happening stays on screen through the retries.
     if (!errorRun.current) setError(null);
     const r = new Ctor();
-    const hold = modeRef.current === "hold";
     r.lang = "en-US";
-    r.continuous = hold;
+    r.continuous = false;
     r.interimResults = true;
     r.hints = hintsRef.current;
     buffer.current = "";
@@ -293,10 +290,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
         if (!e.results[i].isFinal) final = false;
       }
       level.current = Math.max(level.current, 0.6);
-      if (hold) {
-        buffer.current = text;
-        setInterim(text);
-      } else if (final) {
+      if (final) {
         buffer.current = "";
         setInterim(text);
         r.onend = null;
@@ -311,6 +305,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
         setInterim(text);
       }
     };
+    r.onalive = () => rec.current === r && watchForDeaf(r);
     r.onerror = (e) => {
       // A recognizer that was already dropped has nothing left to say.
       if (rec.current !== r) return;
@@ -353,7 +348,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
         return;
       }
       setInterim("");
-      if (activeRef.current && modeRef.current === "hands-free" && !speakingRef.current && !busyRef.current) {
+      if (activeRef.current && !speakingRef.current && !busyRef.current) {
         restart.current = setTimeout(listen, 300);
       }
     };
@@ -363,7 +358,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
       micOpenedAt.current = Date.now();
       r.start();
       setListening(true);
-      if (!hold) watchForDeaf(r);
+      watchForDeaf(r);
     } catch {
       // Refused outright, as iOS can while the audio session switches: same retries.
       r.onend = null;
@@ -387,7 +382,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
       speakingRef.current = false;
       setSpeaking(false);
       setAudioSession("auto");
-      if (activeRef.current && modeRef.current === "hands-free") restart.current = setTimeout(listen, 250);
+      if (activeRef.current) restart.current = setTimeout(listen, 250);
     };
     if (!synth) return resume();
     // Cancelling an idle queue can swallow the next utterance in Chrome and Safari.
@@ -397,6 +392,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     // Don't let the mic hear the answer.
     clearDeaf();
     setUnheard(false);
+    setUnheardWhy("");
     speakingRef.current = true;
     setSpeaking(true);
     const old = rec.current;
@@ -424,12 +420,21 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
       u.volume = 1;
       u.lang = voice?.lang ?? "en-US";
       if (voice) u.voice = voice;
-      u.onstart = () => {
+      u.onstart = (e) => {
         clearTimeout(unheardTimer.current);
-        if (tok === speakTok.current) setUnheard(false);
+        // Only the iPhone app can tell that the volume is all the way down.
+        if (tok === speakTok.current) setUnheard(!!(e as { muted?: boolean } | undefined)?.muted);
       };
       if (i === parts.length - 1) u.onend = finish;
-      u.onerror = finish;
+      u.onerror = (e) => {
+        // The phone tried and couldn't say it (a reply cut short by the next one is not that).
+        if (tok === speakTok.current && e?.error && !["interrupted", "canceled"].includes(e.error)) {
+          clearTimeout(unheardTimer.current);
+          setUnheard(true);
+          setUnheardWhy((e as { detail?: string }).detail ?? "");
+        }
+        finish();
+      };
       return u;
     });
     // Some browsers never fire onend on long utterances.
@@ -464,7 +469,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     activeRef.current = true;
     setActive(true);
     void openMeter();
-    if (modeRef.current === "hands-free") listen();
+    listen();
   };
 
   /** From a tap: drop a recognizer that stopped answering and open a new one. */
@@ -503,54 +508,6 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     setAudioSession("auto");
   };
 
-  /** Press and hold: listens only while held, then answers once. */
-  const hold = {
-    down: () => {
-      unlock();
-      quietRef.current = false;
-      captureRun.current = 0;
-      holdingRef.current = true;
-      setHolding(true);
-      wasActive.current = activeRef.current;
-      modeRef.current = "hold";
-      activeRef.current = true;
-      setActive(true);
-      dropAnswer();
-      clearDeaf();
-      clearRestart();
-      const old = rec.current;
-      rec.current = null;
-      if (old) {
-        old.onend = null;
-        old.abort();
-      }
-      speakTok.current++;
-      clearSpeakTimers();
-      window.speechSynthesis?.cancel();
-      speakingRef.current = false;
-      setSpeaking(false);
-      setAudioSession("auto");
-      void openMeter();
-      listen();
-    },
-    up: () => {
-      if (!holdingRef.current) return;
-      holdingRef.current = false;
-      setHolding(false);
-      // Back to whatever it was before the hold; its recognizer ends on its own.
-      modeRef.current = "hands-free";
-      activeRef.current = wasActive.current;
-      setActive(wasActive.current);
-      if (!wasActive.current) setTimeout(closeMeter, 400);
-      if (retrying.current) {
-        // Nothing is open to stop: drop the retry and carry on as before the hold.
-        clearRestart();
-        setListening(false);
-        if (wasActive.current) listen();
-      } else rec.current?.stop();
-    },
-  };
-
   const stopSpeaking = () => {
     speakTok.current++;
     clearSpeakTimers();
@@ -558,7 +515,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     speakingRef.current = false;
     setSpeaking(false);
     setAudioSession("auto");
-    if (activeRef.current && modeRef.current === "hands-free") listen();
+    if (activeRef.current) listen();
   };
 
   /** Typed text takes the same road as heard text. */
@@ -586,5 +543,5 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   );
 
   const state: VoiceState = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
-  return { canHear, active, holding, state, interim, error, deaf, unheard, start, pause, restartListening, hold, unlock, submit, stopSpeaking, readLevel, speak };
+  return { canHear, active, state, interim, error, deaf, unheard, unheardWhy, start, pause, restartListening, unlock, submit, stopSpeaking, readLevel, speak };
 }
