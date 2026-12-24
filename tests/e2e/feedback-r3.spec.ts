@@ -62,13 +62,13 @@ async function mock(page: Page) {
 async function open(page: Page) {
   await mock(page);
   await page.goto(`/cook/preview?${DS}`);
-  await expect(page.getByRole("button", { name: /listening \(hold to talk\)/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Start|Stop) listening$/ })).toBeVisible();
 }
 
 const pager = (page: Page) => page.locator('[aria-roledescription="carousel"]');
 const pageOf = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 const dot = (page: Page, name: string) => page.getByRole("button", { name: `Show ${name} page`, exact: true });
-const orb = (page: Page) => page.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (page: Page) => page.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const NAMES = ["Talk", "Ingredients", "Steps"];
 
 /** Put the pager on page i (0, 1, 2) instantly, the way a finished swipe leaves it. */

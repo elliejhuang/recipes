@@ -238,6 +238,18 @@ export async function getCurrentWeek() {
   return week ?? null;
 }
 
+/** What she'd cook now, by the same rule as Plan's voice button: the next meal from `today` on, else whatever is left. */
+export async function nextMealId(today: string): Promise<number | null> {
+  const week = await getCurrentWeek();
+  if (!week) return null;
+  const queue = await db
+    .select({ id: planMeals.id, date: planMeals.date })
+    .from(planMeals)
+    .where(and(eq(planMeals.weekId, week.id), eq(planMeals.status, "queued")))
+    .orderBy(asc(planMeals.date), asc(planMeals.position), asc(planMeals.id));
+  return (queue.find((m) => m.date >= today) ?? queue[0])?.id ?? null;
+}
+
 /** The list Claude filled last. A week that came without groceries leaves the one before in use, as the import note says. */
 export async function getWeekListId(): Promise<number | null> {
   if (process.env.OFFLINE_DB === "1") return null;

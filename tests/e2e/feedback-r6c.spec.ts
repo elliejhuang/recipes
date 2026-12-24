@@ -56,32 +56,29 @@ async function open(page: Page, o: Opts = {}) {
   await page.goto(`/cook/preview?${DS}`);
   await expect(orb(page)).toBeVisible();
 }
-const orb = (p: Page) => p.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (p: Page) => p.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const on = (p: Page) => p.getByRole("button", { name: /^Stop listening/ });
 const off = (p: Page) => p.getByRole("button", { name: /^Start listening/ });
 const starts = (p: Page) => p.evaluate(() => (window as any).__rec.starts as number);
 const spoken = (p: Page) => p.evaluate(() => (window as any).__spoken as string[]);
 const say = async (p: Page, t: string, isFinal = true) => p.evaluate(([t, f]) => (window as any).__emit(t, f), [t, isFinal] as const);
 const listenNow = async (p: Page) => { await orb(p).click(); await expect.poll(() => starts(p)).toBe(1); };
-const caption = (p: Page) => p.locator("[data-voice-caption]");
 
-test("V1 the reply can be read on every page, large enough to see while cooking", async ({ page }) => {
+// Ellie, 2026-12-23: "I don't need the text of what the AI said to appear on like the ingredients page or the steps page."
+test("V1 the reply is written on Talk only; Ingredients and Steps just say it aloud", async ({ page }) => {
   await open(page);
   await listenNow(page);
+  await say(page, "are browned onions okay");
+  await expect.poll(async () => (await spoken(page)).length).toBe(1);
+  const reply = page.getByText("Yes, a little brown is fine.");
+  await expect(reply).toHaveCount(1);
+  await expect(reply).toBeInViewport();
   for (const name of ["Ingredients", "Steps"]) {
     await page.getByRole("button", { name: `Show ${name} page` }).click();
     await page.waitForTimeout(600);
-    await page.evaluate(() => (window as any).__cur?.onend?.());
-    await page.waitForTimeout(350);
-    await say(page, "are browned onions okay");
-    await expect(caption(page)).toContainText("Yes, a little brown is fine.");
-    await expect(caption(page)).toBeInViewport();
-    expect(parseFloat(await caption(page).locator("p").first().evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(17);
+    await expect(reply).toHaveCount(1);
+    await expect(reply).not.toBeInViewport();
   }
-  // Talk already shows the reply in big text, so it isn't said twice there.
-  await page.getByRole("button", { name: "Show Talk page" }).click();
-  await page.waitForTimeout(600);
-  await expect(caption(page)).toHaveCount(0);
 });
 
 test("V2 'the response it couldn't say out loud': if the phone makes no sound, the screen says so", async ({ page }) => {
@@ -186,7 +183,7 @@ test("V10 a slow answer shows it is working on it", async ({ page }) => {
   await listenNow(page);
   await page.getByRole("button", { name: "Show Steps page" }).click();
   await say(page, "why is my rice sticking to the pan");
-  await expect(caption(page)).toContainText("One sec", { timeout: 4000 });
+  await expect(page.getByText("Thinking", { exact: true })).toBeInViewport({ timeout: 4000 });
 });
 
 test("V11 words the phone never marked as final are still used", async ({ page }) => {

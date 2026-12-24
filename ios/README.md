@@ -3,7 +3,7 @@
 A small native app that shows the live site full screen and handles what Safari does badly:
 
 - **Listening:** Apple's on-device speech recognition, which doesn't cut out after a pause.
-- **Speaking:** the app's own voice, so replies don't need a tap first and always come out of the speaker.
+- **Speaking:** the app's own voice, so replies don't need a tap first and are heard with the Silent switch on. If the phone can't say one, voice mode shows why.
 - **Screen:** stays on while a recipe is open in cook mode.
 
 The site's code doesn't change. `MyTable/bridge.js` stands in for the browser's speech and wake-lock APIs inside the app only, so Safari behaves exactly as before. Changes to the site show up in the app without reinstalling it.

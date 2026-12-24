@@ -24,11 +24,14 @@
 
   window.__myTableNative = {
     receive(e) {
-      if (e.type === "speak.start" || e.type === "speak.end") {
+      if (e.type.startsWith("speak.")) {
         const u = utterances.get(e.id);
         if (!u) return;
-        if (e.type === "speak.end") utterances.delete(e.id);
-        call(e.type === "speak.end" ? u.onend : u.onstart, { type: e.type === "speak.end" ? "end" : "start", utterance: u });
+        const type = e.type.slice("speak.".length);
+        if (type !== "start") utterances.delete(e.id);
+        if (type === "start") call(u.onstart, { type, utterance: u, muted: !!e.muted });
+        else if (type === "end") call(u.onend, { type, utterance: u });
+        else call(u.onerror, { type, utterance: u, error: "synthesis-failed", detail: String(e.detail ?? "") });
         return;
       }
       const r = listeners.get(e.id);
@@ -38,6 +41,8 @@
         const result = [alternative];
         result.isFinal = !!e.isFinal;
         call(r.onresult, { results: [result], resultIndex: 0 });
+      } else if (e.type === "alive") {
+        call(r.onalive);
       } else if (e.type === "error") {
         call(r.onerror, { error: e.error });
       } else if (e.type === "end") {
@@ -56,6 +61,7 @@
       this.onresult = null;
       this.onerror = null;
       this.onend = null;
+      this.onalive = null;
       this._id = 0;
     }
     start() {

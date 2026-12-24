@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { clsx } from "clsx";
+import { VoiceLink } from "../voice/voice-link";
 import { DetailTabs, type DetailTab } from "../detail-tabs";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 import { macroRow, splitIngredient } from "./format";
@@ -351,6 +351,12 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
           <span className="mt-2 block text-[13px] leading-5 text-grape tabular-nums">{macroLine}</span>
         </button>
 
+        {/* The open card's voice button: in the corner beside the meal label, clear of the title, so nothing moves when it
+            appears. Only the open card has one, since every orb on the page keeps animating. */}
+        {open && (
+          <VoiceLink href={`${cookHref}?listen=1`} label="Cook with voice" size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
+        )}
+
         <Collapse open={open} reduced={reduced}>
           <DetailTabs label="Meal details" className="mx-5" tab={tab} onTab={setTab} panelId={`${uid}-panel`} idFor={(t) => `${uid}-${t}`} />
         </Collapse>
@@ -374,11 +380,6 @@ export function MealCard({ meal, next, open, reduced, cookHref, swiped, onSwiped
                 Skip
               </button>
             </div>
-            <Collapse open={open} reduced={reduced}>
-              <Link href={cookHref} className="mt-1 flex min-h-11 items-center justify-center text-center text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
-                Cook with voice
-              </Link>
-            </Collapse>
           </div>
         </Collapse>
       </div>

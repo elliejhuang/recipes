@@ -10,16 +10,18 @@ private struct NoMicrophoneInput: Error {}
 ///
 /// Listening uses Apple's on-device speech recognition, which doesn't time out
 /// after a pause the way Safari's does. A pause of about a second ends a
-/// hands-free phrase (the page then starts the next listen); hold-to-talk runs
-/// until the page calls stop. Speaking uses AVSpeechSynthesizer, so replies
-/// don't need a tap to unlock and always come out of the speaker. Keeping the
-/// screen awake is the idle timer.
+/// phrase, and the page starts the next listen once it has answered. Speaking
+/// uses AVSpeechSynthesizer, so replies don't need a tap to unlock. Only one of
+/// the two happens at a time, each with its own audio session: a playback session
+/// for replies (full volume, heard with the Silent switch on), a recording one
+/// for the microphone. Keeping the screen awake is the idle timer.
 final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
     weak var webView: WKWebView?
 
     // MARK: Listening state
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-    private let engine = AVAudioEngine()
+    /// A new one for every listen: an old one can hold on to the format of the session before.
+    private var engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var tapInstalled = false
@@ -30,23 +32,39 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     private var lastText = ""
     private var silenceTimer: Timer?
     private var noSpeechTimer: Timer?
+    private var aliveTimer: Timer?
+    /// When the microphone last delivered sound, silence included.
+    private var lastBuffer = Date.distantPast
     /// Bumped by every start and finish, so a pending retry knows it was cancelled.
     private var listenGeneration = 0
     /// A listen waiting for the app to be active again.
     private var pendingStart: (() -> Void)?
 
-    /// Silence that ends a hands-free phrase.
+    /// Silence that ends a phrase.
     private let phraseGap: TimeInterval = 1.1
-    /// How long a hands-free listen waits for any words before handing back.
-    private let noSpeechAfter: TimeInterval = 8
+    /// How long a listen waits for any words before handing back for a fresh one.
+    private let noSpeechAfter: TimeInterval = 45
+    /// How often the page hears that the microphone is still working.
+    private let aliveEvery: TimeInterval = 4
 
     // MARK: Speaking state
-    private let synth = AVSpeechSynthesizer()
-    private var speechIds: [ObjectIdentifier: Int] = [:]
-    private lazy var voice: AVSpeechSynthesisVoice? = {
-        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-US" }
-        return english.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-US")
-    }()
+    private struct Speech {
+        let id: Int
+        let text: String
+        let rate: Float
+        let volume: Float
+    }
+    private var synth = AVSpeechSynthesizer()
+    private var voice: AVSpeechSynthesisVoice?
+    /// Replies come in sentence groups, said one after another.
+    private var waiting: [Speech] = []
+    private var speaking: Speech?
+    private var utterance: AVSpeechUtterance?
+    private var startTimer: Timer?
+    /// Why the playback session couldn't be set up, if it couldn't.
+    private var sessionProblem: String?
+    /// An utterance that hasn't started by now isn't going to.
+    private let startWithin: TimeInterval = 1.5
 
     override init() {
         super.init()
@@ -57,10 +75,11 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
             self?.stopAll()
+            self?.speechFailed("interrupted")
         }
         // AirPods in or out: the engine stops itself. Hand over what was heard; the page listens again.
-        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            guard let self, self.currentId != nil, self.tapInstalled, !self.engine.isRunning else { return }
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
+            guard let self, note.object as AnyObject? === self.engine, self.currentId != nil, self.tapInstalled, !self.engine.isRunning else { return }
             self.finish(sendFinal: true)
         }
         // Permission prompts and Control Center only make the app inactive; a listen
@@ -74,13 +93,17 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
             self?.stopAll()
             self?.releaseSession()
         }
+        // Listing the voices is slow the first time, so not on the main queue and not when a reply is waiting.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let best = Self.bestVoice()
+            DispatchQueue.main.async { self?.voice = best }
+        }
     }
 
     /// The page was replaced (reload or crash): nothing from the old one carries over.
     func reset() {
         stopAll()
-        speechIds.removeAll()
-        synth.stopSpeaking(at: .immediate)
+        cancelSpeech()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -96,10 +119,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         case "listen.abort":
             if id == currentId { finish(sendFinal: false) }
         case "speak":
-            speak(id: id, text: body["text"] as? String ?? "", rate: (body["rate"] as? NSNumber)?.floatValue ?? 1, volume: (body["volume"] as? NSNumber)?.floatValue ?? 1)
+            enqueue(id: id, text: body["text"] as? String ?? "", rate: (body["rate"] as? NSNumber)?.floatValue ?? 1, volume: (body["volume"] as? NSNumber)?.floatValue ?? 1)
         case "speak.cancel":
-            speechIds.removeAll()
-            synth.stopSpeaking(at: .immediate)
+            cancelSpeech()
         case "awake":
             let on = (body["on"] as? Bool) ?? false
             UIApplication.shared.isIdleTimerDisabled = on
@@ -180,7 +202,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         guard let recognizer else { return fail(id: id, error: "language-not-supported") }
         guard recognizer.isAvailable else { return fail(id: id, error: "network") }
 
-        try prepareSession()
+        try prepareRecording()
+        engine = AVAudioEngine()
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
@@ -189,8 +212,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneInput() }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
             request?.append(buffer)
+            DispatchQueue.main.async { self?.lastBuffer = Date() }
         }
         tapInstalled = true
         engine.prepare()
@@ -199,6 +223,14 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
 
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async { self?.handle(id: id, result: result, error: error) }
+        }
+
+        lastBuffer = Date()
+        aliveTimer = Timer.scheduledTimer(withTimeInterval: aliveEvery, repeats: true) { [weak self] _ in
+            guard let self, self.currentId == id else { return }
+            // No sound at all isn't a quiet kitchen, it's a dead microphone: end, and the page opens a new one.
+            if Date().timeIntervalSince(self.lastBuffer) > 2 { return self.finish(sendFinal: true) }
+            self.emit(["type": "alive", "id": id])
         }
 
         if !continuous {
@@ -255,6 +287,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         listenGeneration += 1
         silenceTimer?.invalidate()
         noSpeechTimer?.invalidate()
+        aliveTimer?.invalidate()
         stopAudio()
         task?.cancel()
         task = nil
@@ -274,8 +307,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         request = nil
     }
 
-    /// One session for both directions; replies go to the speaker, not the earpiece.
-    private func prepareSession() throws {
+    /// The microphone needs a session that can record.
+    private func prepareRecording() throws {
         let session = AVAudioSession.sharedInstance()
         if session.category != .playAndRecord || !session.categoryOptions.contains(.defaultToSpeaker) {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
@@ -285,42 +318,123 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
 
     /// Done with voice: let music or a podcast from another app carry on.
     private func releaseSession() {
-        guard currentId == nil, !synth.isSpeaking else { return }
+        guard currentId == nil, speaking == nil else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     // MARK: - Speaking
 
-    private func speak(id: Int, text: String, rate: Float, volume: Float) {
+    private func enqueue(id: Int, text: String, rate: Float, volume: Float) {
         // The page's silent "unlock" utterance: nothing to say, but it still ends.
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, volume > 0 else {
             emit(["type": "speak.end", "id": id])
             return
         }
-        try? prepareSession()
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * min(max(rate, 0.5), 2)
-        utterance.volume = volume
-        speechIds[ObjectIdentifier(utterance)] = id
+        waiting.append(Speech(id: id, text: text, rate: rate, volume: volume))
+        if speaking == nil { speakNext() }
+    }
+
+    private func speakNext() {
+        guard !waiting.isEmpty else { return }
+        say(waiting.removeFirst(), retry: false)
+    }
+
+    /// Says one piece. If the phone hasn't started within a moment, tries once more
+    /// from scratch with the plain system voice before telling the page.
+    private func say(_ speech: Speech, retry: Bool) {
+        stopAll()
+        speaking = speech
+        do {
+            sessionProblem = nil
+            try preparePlayback()
+        } catch {
+            sessionProblem = "session \((error as NSError).code)"
+        }
+        let utterance = AVSpeechUtterance(string: speech.text)
+        utterance.voice = (retry ? nil : voice) ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * min(max(speech.rate, 0.5), 2)
+        utterance.volume = speech.volume
+        self.utterance = utterance
+        startTimer?.invalidate()
+        startTimer = Timer.scheduledTimer(withTimeInterval: startWithin, repeats: false) { [weak self] _ in
+            guard let self, self.utterance === utterance else { return }
+            if retry { return self.speechFailed("never started") }
+            self.utterance = nil
+            self.replaceSynth()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            self.say(speech, retry: true)
+        }
         synth.speak(utterance)
+    }
+
+    private func preparePlayback() throws {
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback { try session.setCategory(.playback, mode: .default) }
+        try session.setActive(true)
+    }
+
+    private func replaceSynth() {
+        synth.delegate = nil
+        synth.stopSpeaking(at: .immediate)
+        synth = AVSpeechSynthesizer()
+        synth.delegate = self
+    }
+
+    /// The page asked for quiet; it has already forgotten these replies.
+    private func cancelSpeech() {
+        let wasSpeaking = speaking != nil
+        clearSpeech()
+        if wasSpeaking { synth.stopSpeaking(at: .immediate) }
+    }
+
+    private func clearSpeech() {
+        startTimer?.invalidate()
+        waiting = []
+        speaking = nil
+        utterance = nil
+    }
+
+    /// Tells the page that a reply wasn't heard, and what the phone's sound was set to.
+    private func speechFailed(_ reason: String) {
+        guard let speech = speaking else { return }
+        let ids = [speech.id] + waiting.map(\.id)
+        let session = AVAudioSession.sharedInstance()
+        let output = session.currentRoute.outputs.first?.portName ?? "no output"
+        let detail = [reason, sessionProblem, output, "volume \(Int(session.outputVolume * 100))%"].compactMap { $0 }.joined(separator: ", ")
+        cancelSpeech()
+        for id in ids { emit(["type": "speak.error", "id": id, "detail": detail]) }
+    }
+
+    /// The best English voice on the phone, never one of the joke voices.
+    private static func bestVoice() -> AVSpeechSynthesisVoice? {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == "en-US" && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice) && !$0.identifier.contains("eloquence") }
+            .max { ($0.quality.rawValue, $0.name == "Samantha" ? 1 : 0) < ($1.quality.rawValue, $1.name == "Samantha" ? 1 : 0) }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         DispatchQueue.main.async { [self] in
-            if let id = speechIds[ObjectIdentifier(utterance)] { emit(["type": "speak.start", "id": id]) }
+            guard utterance === self.utterance, let speech = speaking else { return }
+            startTimer?.invalidate()
+            emit(["type": "speak.start", "id": speech.id, "muted": AVAudioSession.sharedInstance().outputVolume < 0.05])
         }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         DispatchQueue.main.async { [self] in
-            if let id = speechIds.removeValue(forKey: ObjectIdentifier(utterance)) { emit(["type": "speak.end", "id": id]) }
+            guard utterance === self.utterance, let speech = speaking else { return }
+            startTimer?.invalidate()
+            speaking = nil
+            self.utterance = nil
+            emit(["type": "speak.end", "id": speech.id])
+            speakNext()
         }
     }
 
+    /// Stopped by the phone: anything the page cancelled is already forgotten here.
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         DispatchQueue.main.async { [self] in
-            speechIds.removeValue(forKey: ObjectIdentifier(utterance))
+            if utterance === self.utterance { speechFailed("cut off") }
         }
     }
 

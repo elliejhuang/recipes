@@ -24,9 +24,9 @@ test("R5d-1 drops separated by working, silent listening never end hands-free", 
     Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: () => Promise.reject(new Error("no")) } });
   });
   await page.goto(`/cook/preview?${DS}`);
-  await page.getByRole("button", { name: /listening \(hold to talk\)/ }).click();
+  await page.getByRole("button", { name: /^(Start|Stop) listening$/ }).click();
   // Past the sixth start: three separate drops.
   await expect.poll(() => page.evaluate(() => (window as any).__starts), { timeout: 15_000 }).toBeGreaterThanOrEqual(8);
   await expect(page.getByText(/Lost the microphone/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Stop listening (hold to talk)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
 });

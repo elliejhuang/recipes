@@ -4,8 +4,8 @@
  * Voice mode: one flat, full-screen cook view on a single background. The
  * recipe name and the close button sit at the top; the middle swipes between
  * Talk, Ingredients and Steps (every step listed, the current one highlighted;
- * scroll or tap to move on, and after the last step it starts again); the orb (tap to start or stop, hold to
- * talk) sits bottom right.
+ * scroll or tap to move on, and after the last step it starts again); the orb sits bottom right: one tap and it
+ * keeps listening, taking a turn to speak, until it is tapped again.
  * Voice only: no keyboard. Groceries are voice-only here too.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -33,7 +33,6 @@ const STATE_LABEL: Record<VoiceState, string> = {
 };
 
 const ICON = { size: 20, strokeWidth: 1.75 } as const;
-const HOLD_MS = 350;
 /** Where the current step rests, and how far down the list a step counts as "being read", in px. */
 const STEP_TOP = 12;
 const READ_LINE = 60;
@@ -43,10 +42,13 @@ export function CookScreen({
   data,
   actions,
   preview = false,
+  closeHref = "/",
 }: {
   data: CookData;
   actions: CookActions;
   preview?: boolean;
+  /** Where the close button goes. */
+  closeHref?: string;
 }) {
   const router = useRouter();
   const [ctx, setCtx] = useState<CookCtx>(() => ({
@@ -75,8 +77,6 @@ export function CookScreen({
   const [note, setNote] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
   const voiceRef = useRef<ReturnType<typeof useVoice> | null>(null);
-  /** The reply last put away by moving on to another step. */
-  const [putAway, setPutAway] = useState(0);
   const [announced, setAnnounced] = useState(0);
   const ingRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
@@ -440,38 +440,8 @@ export function CookScreen({
 
   const goStep = (index: number) => {
     handScroll.current = false;
-    setPutAway(logId.current);
     const i = Math.min(Math.max(0, index), Math.max(0, ctx.steps.length - 1));
     commit({ ...ctxRef.current, step: i });
-  };
-
-  /* One button, two gestures: a tap starts or stops hands-free, a press-and-hold is hold-to-talk. */
-  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({ timer: null, held: false });
-  const orbProps = {
-    onPointerDown: (e: React.PointerEvent) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      voice.unlock();
-      press.current.held = false;
-      press.current.timer = setTimeout(() => {
-        press.current.held = true;
-        voice.hold.down();
-      }, HOLD_MS);
-    },
-    onPointerUp: () => {
-      if (press.current.timer) clearTimeout(press.current.timer);
-      if (press.current.held) voice.hold.up();
-      else tapOrb();
-    },
-    onPointerCancel: () => {
-      if (press.current.timer) clearTimeout(press.current.timer);
-      if (press.current.held) voice.hold.up();
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-        e.preventDefault();
-        tapOrb();
-      }
-    },
   };
 
   /* While it talks, a tap only hushes it; a mic that went quiet is reopened; otherwise the tap is on or off. */
@@ -483,22 +453,15 @@ export function CookScreen({
     else voice.start();
   }
 
-  /* The reply, on the pages that don't already show it. A step read aloud is already highlighted on Steps. */
-  const reading = last !== undefined && ctx.steps.length > 0 && last.reply === `Step ${ctx.step + 1} of ${ctx.steps.length}. ${ctx.steps[ctx.step]}`;
-  const caption =
-    pageIx === 0 ? null : voice.interim ? null : voice.state === "thinking" ? "One sec…" : last && last.id > putAway && !(reading && pageIx === 2) ? last.reply : null;
-
   const hint = !voice.canHear
     ? "Voice isn't available in this browser. Try Safari or Chrome."
     : voice.error
     ? voice.error
-    : voice.holding
-      ? "Release to send"
-      : voice.state !== "idle"
-        ? STATE_LABEL[voice.state]
-        : voice.active
-          ? `Try: ${sample}`
-          : "Tap the orb to start, or hold to talk";
+    : voice.state !== "idle"
+      ? STATE_LABEL[voice.state]
+      : voice.active
+        ? `Try: ${sample}`
+        : "Tap the orb to start";
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
@@ -540,7 +503,7 @@ export function CookScreen({
             </div>
           ) : null}
           <Link
-            href="/"
+            href={closeHref}
             aria-label="Close voice mode"
             className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
           >
@@ -649,12 +612,6 @@ export function CookScreen({
           </div>
         </div>
 
-        {caption && (
-          <div data-voice-caption className={clsx("mx-4 mt-2 max-h-[30dvh] shrink-0 overflow-y-auto rounded-[20px] bg-card px-4 py-3", css.fresh)}>
-            <p className="text-[18px] leading-6 font-medium [overflow-wrap:anywhere]">{caption}</p>
-          </div>
-        )}
-
         {/* Page dots. */}
         <div role="group" aria-label="Pages" className="flex justify-center">
           {PAGES.map((n, i) => (
@@ -707,6 +664,7 @@ export function CookScreen({
             <div aria-live="polite" className="min-h-5 text-[13px] leading-5 text-grape">
               {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && hint}
               {voice.unheard && <span className="block text-[15px] leading-5 text-ink">No sound? Turn off Silent mode and check the volume.</span>}
+              {voice.unheard && voice.unheardWhy && <span className="block">{voice.unheardWhy}</span>}
               {note && <span className="block">{note}</span>}
             </div>
             {(lastStep || ctx.steps.length === 0) && (
@@ -724,10 +682,11 @@ export function CookScreen({
           <button
             type="button"
             disabled={!voice.canHear}
-            aria-label={voice.active ? "Stop listening (hold to talk)" : "Start listening (hold to talk)"}
-            className="flex size-[88px] shrink-0 touch-none select-none items-center justify-center rounded-full disabled:opacity-40"
+            aria-label={voice.active ? "Stop listening" : "Start listening"}
+            className="flex size-[88px] shrink-0 touch-manipulation select-none items-center justify-center rounded-full disabled:opacity-40"
             onContextMenu={(e) => e.preventDefault()}
-            {...orbProps}
+            onPointerDown={voice.unlock}
+            onClick={tapOrb}
           >
             <Orb state={voice.state} readLevel={voice.readLevel} size={72} />
           </button>

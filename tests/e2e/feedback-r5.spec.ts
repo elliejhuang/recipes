@@ -572,7 +572,7 @@ async function voice(page: Page, captureFails = 0) {
   await page.goto(`/cook/preview?${DS}`);
   await expect(orb(page)).toBeVisible();
 }
-const orb = (page: Page) => page.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (page: Page) => page.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const starts = (page: Page) => page.evaluate(() => (window as any).__rec.starts as number);
 const steps = (page: Page) => page.getByRole("group", { name: "Steps", exact: true });
 const current = (page: Page) => steps(page).locator('[aria-current="step"]');

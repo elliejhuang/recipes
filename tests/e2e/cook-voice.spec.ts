@@ -62,7 +62,7 @@ async function mock(page: Page, opts: Opts = {}) {
   }, opts);
 }
 
-const orb = (page: Page) => page.getByRole("button", { name: /listening \(hold to talk\)/ });
+const orb = (page: Page) => page.getByRole("button", { name: /^(Start|Stop) listening$/ });
 const starts = (page: Page) => page.evaluate(() => (window as any).__rec.starts as number);
 
 async function open(page: Page, opts?: Opts) {
@@ -110,18 +110,15 @@ test("C12: an interrupted reply does not restart listening over the next one", a
     w.__first = w.__synth.current;
     w.__synth.current = null;
   });
-  // A second reply, asked for by holding the orb, interrupts the first mid-sentence.
-  const box = (await orb(page).boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await expect.poll(() => starts(page)).toBe(2); // the hold-to-talk recognizer
+  // A tap hushes the first reply and listens again; the next question gets a second reply.
+  await orb(page).click();
+  await expect.poll(() => starts(page)).toBe(2);
   await page.evaluate(() => (window as any).__emit("next step"));
-  await page.mouse.up();
   await expect.poll(() => page.evaluate(() => (window as any).__synth.spoken.length)).toBe(2);
   await page.evaluate(() => (window as any).__first.onerror({ error: "interrupted" }));
   await page.waitForTimeout(900);
   // The second reply is still playing (never ended): the mic must stay off.
-  // Two starts so far: the hands-free one and the hold-to-talk one.
+  // Two starts so far: the first listen and the one after the tap.
   expect(await starts(page)).toBe(2);
 });
 
