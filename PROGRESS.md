@@ -15,6 +15,7 @@ Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25
 - Voice (PR #26, merged): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening.
 - Voice: grams, conversions and replacements, on `claude/project-thread-18yghg`. Not live until Ellie merges it.
 - Steps that scroll like the alarm picker: another branch.
+- New name and icon: Figg, with the side-eyeing fig. Built on `claude/project-thread-b0xzt7`; Ellie confirmed the name on Dec 25. Not live until it is merged. Needs one iPhone reinstall.
 
 ## Next
 
@@ -87,6 +88,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Never commit the signing team id in `ios/MyTable.xcodeproj/project.pbxproj`.
 
 **Design**
+- The app is called Figg (was My Table), a made-up food word. The icon is flat: one shape, no shadows. It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.

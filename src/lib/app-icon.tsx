@@ -1,76 +1,29 @@
 /**
- * The app's mark: a black round table seen from above, set with one empty
- * plate. Warm throughout — a soft cream ground, a table that's more espresso
- * than pure black, a plate like real porcelain — so it feels like a kitchen,
- * not a gadget. The plate is small and sits a little off centre, like a
- * single place set at a big table. Drawn once here so the home-screen icon
- * and the browser-tab icon can't drift apart. Everything is a fraction of `size`, so it holds
- * together from a 32px tab icon up to 512px.
+ * The app's mark: Figg, a fig glancing sideways. Three flat shapes and no
+ * shadows, so it sits comfortably beside other apps' icons. Drawn once here
+ * so the home-screen icon and the browser-tab icon can't drift apart. The
+ * iPhone app's own copy is ios/MyTable/Assets.xcassets (1024px, same shapes).
  *
- * Written for next/og (Satori): only flexbox, absolute positioning, and
- * plain gradients and shadows.
+ * The fig is scaled to 92% so all of it stays inside the circle Android may
+ * crop a maskable icon to.
+ *
+ * Written for next/og (Satori): one inline SVG on a flat ground.
  */
 export function AppIconArt({ size }: { size: number }) {
-  const s = (fraction: number) => Math.round(size * fraction * 100) / 100;
-  const table = s(0.8);
-  const plate = s(0.26);
-  const well = s(0.175); // the plate's flat centre, inside the rim
-  // Nudged down and to the right of the table's centre.
-  const plateX = (table - plate) / 2 + s(0.085);
-  const plateY = (table - plate) / 2 + s(0.075);
-
   return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "linear-gradient(180deg, #f8f2e9 0%, #ecdfcd 100%)",
-      }}
-    >
-      {/* The table. */}
-      <div
-        style={{
-          width: table,
-          height: table,
-          borderRadius: "50%",
-          display: "flex",
-          position: "relative",
-          background: "radial-gradient(circle at 50% 30%, #3a2f28 0%, #1a1411 75%)",
-          boxShadow: `0 ${s(0.02)}px ${s(0.05)}px rgba(60,35,15,0.28)`,
-        }}
-      >
-        {/* The plate: white, with its rim catching the light. */}
-        <div
-          style={{
-            position: "absolute",
-            left: plateX,
-            top: plateY,
-            width: plate,
-            height: plate,
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "#fffbf5",
-            boxShadow: `0 ${s(0.012)}px ${s(0.03)}px rgba(20,10,0,0.5)`,
-          }}
-        >
-          {/* The well: a faint ring where the rim drops to the flat centre. */}
-          <div
-            style={{
-              width: well,
-              height: well,
-              borderRadius: "50%",
-              display: "flex",
-              background: "#fffbf5",
-              boxShadow: `0 0 0 ${s(0.008)}px #efe4d4, inset 0 ${s(0.006)}px ${s(0.014)}px rgba(80,50,20,0.07)`,
-            }}
+    <div style={{ width: size, height: size, display: "flex", background: "#6daedb" }}>
+      <svg width={size} height={size} viewBox="0 0 100 100">
+        <g transform="translate(4 4) scale(0.92)">
+          <path
+            d="M52 8C58 8 57 20 62 29C70 41 84 48 84 65C84 82 69 92 50 92C31 92 16 82 16 65C16 48 32 42 40 30C46 21 44 8 52 8Z"
+            fill="#4b4e6d"
           />
-        </div>
-      </div>
+          <circle cx="39" cy="60" r="9" fill="#ffffff" />
+          <circle cx="35.5" cy="60" r="5" fill="#33354d" />
+          <circle cx="61" cy="60" r="9" fill="#ffffff" />
+          <circle cx="57.5" cy="60" r="5" fill="#33354d" />
+        </g>
+      </svg>
     </div>
   );
 }

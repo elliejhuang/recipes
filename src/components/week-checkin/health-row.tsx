@@ -6,7 +6,7 @@ import type { CheckinState } from "@/lib/plan/checkin";
 import { HEALTH_KEY, NO_LINK, applyHealth, healthReader, reviveLink, type HealthLink } from "@/lib/plan/health";
 
 const PROBLEM: Record<string, string> = {
-  empty: "Nothing found. In the Health app, tap your picture, then Apps, and allow My Table.",
+  empty: "Nothing found. In the Health app, tap your picture, then Apps, and allow Figg.",
   locked: "Unlock your iPhone and try again.",
 };
 const FAILED = "Apple Health isn’t available in this install.";

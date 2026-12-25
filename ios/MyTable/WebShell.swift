@@ -45,7 +45,7 @@ struct WebShell: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let bridge = NativeBridge()
 
-        /// Other sites open in Safari; the app stays on My Table.
+        /// Other sites open in Safari; the app stays on Figg.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             // Mail, phone and message links belong to their own apps.
             if let url = action.request.url, ["mailto", "tel", "sms"].contains(url.scheme ?? "") {
@@ -122,7 +122,7 @@ struct WebShell: UIViewRepresentable {
         static let offlinePage = """
         <!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
         <body style="font:17px -apple-system;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;gap:16px;text-align:center;padding:24px;box-sizing:border-box">
-        <div>Can't reach My Table.<br>Check your connection.</div>
+        <div>Can't reach Figg.<br>Check your connection.</div>
         <button onclick="location.href='\(siteURL.absoluteString)'" style="font:inherit;padding:12px 24px;border-radius:999px;border:0;background:#4b4e6d;color:#fff">Try again</button>
         </body>
         """

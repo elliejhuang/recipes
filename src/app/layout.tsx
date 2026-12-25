@@ -15,10 +15,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "My Table",
+  title: "Figg",
   description: "What's on your table: recipes, formulas, and a wheel to pick the next meal.",
   // The name under the icon when it's added to an iPhone's home screen.
-  appleWebApp: { title: "My Table", capable: true, statusBarStyle: "default" },
+  appleWebApp: { title: "Figg", capable: true, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
