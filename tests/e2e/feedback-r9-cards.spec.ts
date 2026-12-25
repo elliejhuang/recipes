@@ -2,8 +2,8 @@
  * Feedback round 9 (2026-12-23), plan cards and the cooking view.
  *  Plan: no buttons on a card. Swipe left: Swap and Skip stay until one is tapped; a full swipe skips (round 10).
  *   The swipes work on an open card too. [data-card-action] are the same actions for keyboards and VoiceOver.
- *  Voice, Steps page: scrolling moves the highlight while the list stays put; a list taller than the screen shifts only
- *   as far as it has to. Ingredients page: always lands square, with its side margin.
+ *  Voice, Steps page: R9-5 (the steps stay put) is gone; round 12 made it a wheel, see feedback-r12-wheel.spec.ts.
+ *   Ingredients page: always lands square, with its side margin.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DS, pinClock, reseed } from "./helpers";
@@ -90,25 +90,7 @@ async function cook(page: Page, tab: number) {
   await page.waitForTimeout(300);
   return pager;
 }
-const tops = (page: Page) => list(page).getByRole("listitem").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
-
-test("R9-5 scrolling moves the highlight one step at a time while the steps stay where they are", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 }); // tall enough for all five
-  await cook(page, 2);
-  const before = await tops(page);
-  const box = (await list(page).boundingBox())!;
-  await page.mouse.move(box.x + 100, box.y + 100);
-  const seen = [0];
-  for (let i = 0; i < 12; i++) {
-    await page.mouse.wheel(0, 30);
-    await page.waitForTimeout(250);
-    seen.push(Number(await list(page).locator('[aria-current="step"]').getAttribute("data-step")));
-    expect(Math.max(...(await tops(page)).map((t, k) => Math.abs(t - before[k]))), "the text doesn't move").toBeLessThanOrEqual(1);
-  }
-  expect([...new Set(seen)]).toEqual([0, 1, 2, 3, 4]);
-});
-
-test("R9-6 a list taller than the screen shifts just enough: the current step is always in full view", async ({ page }) => {
+test("R9-6 on a short screen the current step is always in full view", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await cook(page, 2);
   const box = (await list(page).boundingBox())!;
