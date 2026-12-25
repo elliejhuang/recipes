@@ -5,20 +5,20 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-25
-**Live version:** `main` at c16b86a (PR #26), deployed on Vercel
+**Live version:** `main` after PR #27, deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25) is under way, one pull request per area:
+Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 
-- Plan's "To make / Skipped / Made" switch, with undo and "Make today". Built on `claude/project-thread-h3eqzx`; not live until Ellie merges it.
-- Voice (PR #26, merged): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening.
-- Steps that scroll like the alarm picker: another branch.
-- New name and icon: Figg, with the side-eyeing fig. Built on `claude/project-thread-b0xzt7`; Ellie confirmed the name on Dec 25. Not live until it is merged. Needs one iPhone reinstall.
+- Plan's "To make / Skipped / Made" switch, with undo and "Make today" (PR #28).
+- Voice: answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening (PR #26).
+- Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
+- New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
 ## Next
 
-1. Merge round 12. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #26, which changed files under `ios/`.
+1. Reinstall the iPhone app once (`ios/install.sh`), for the new name and icon (PR #30) and the voice changes under `ios/` (PR #26).
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9, 10 and 12 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -36,6 +36,7 @@ Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-25 | Round 12: Plan's To make / Skipped / Made switch, faster voice replies, steps as a wheel, the name Figg and its icon | #26, #27, #28, #30 |
 | 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, bigger centered ingredients in voice mode | #25 |
 | 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
 | 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
@@ -76,7 +77,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - An answer uses the unit that was asked for, from the weight in the line's brackets ("1 Oikos cup (150 g)") before the food table. If it can't be worked out, Claude gets the question; it never falls back to the recipe's unit.
 - In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
 - The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.
-- No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
+- No Next or Back buttons. Steps are a wheel like the iPhone's alarm picker (Ellie, round 12; before that the list stayed put): scroll or tap, and it always settles with one step on the yellow band in the middle. Every reply is also shown in writing.
 - Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
 **iPhone app**

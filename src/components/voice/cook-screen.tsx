@@ -3,8 +3,8 @@
 /**
  * Voice mode: one flat, full-screen cook view on a single background. The
  * recipe name and the close button sit at the top; the middle swipes between
- * Talk, Ingredients and Steps (every step listed, the current one highlighted;
- * scroll or tap to move it on, and after the last step it starts again); the orb sits bottom right: one tap and it
+ * Talk, Ingredients and Steps (a wheel of every step, the current one in the
+ * middle; scroll or tap to move it on, and after the last step it starts again); the orb sits bottom right: one tap and it
  * keeps listening, taking a turn to speak, until it is tapped again.
  * Voice only: no keyboard. Groceries are voice-only here too.
  */
@@ -22,6 +22,7 @@ import { isNativeApp, useVoice, type VoiceState } from "@/lib/voice/use-voice";
 import css from "./cook.module.css";
 import { Offline } from "@/components/offline";
 import { Orb } from "./orb";
+import { StepsWheel } from "./steps-wheel";
 
 type Line = { id: number; heard: string; reply: string; ok: boolean };
 
@@ -33,10 +34,6 @@ const STATE_LABEL: Record<VoiceState, string> = {
 };
 
 const ICON = { size: 20, strokeWidth: 1.75 } as const;
-/** The least scrolling, in px, that moves the highlight on by one step. */
-const STEP_SCROLL = 84;
-/** Type sizes for the steps, [size, line height] in px: the largest that lets the whole recipe fit, else the first. */
-const STEP_TYPE = [[24, 32], [22, 30], [20, 28]] as const;
 /** Largest and smallest type for the ingredients, in px. A line too long for the smallest wraps instead of shrinking the rest. */
 const ING_TYPE = { most: 26, least: 22 } as const;
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -86,20 +83,6 @@ export function CookScreen({
   const madeBtn = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
 
-  /* Feedback r9: the steps stay put and scrolling moves the highlight. The box scrolls an empty track; the list is
-     pinned over it and only shifts when it is taller than the screen, just enough to keep the current step in view.
-     Scrolling by hand picks the step; a tap or a spoken "next" moves the track to match. */
-  const stepsRef = useRef<HTMLDivElement>(null);
-  /** Per step: where the track is scrolled to (`at`) and how far the list is shifted up (`shift`). */
-  const stops = useRef<{ at: number; shift: number }[]>([]);
-  /** True from a hand scroll until it settles, momentum included. A glide of ours never counts. */
-  const handScroll = useRef(false);
-  const lastScroll = useRef(0);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** The step came from the scroll itself, so the list is already in the right place. */
-  const fromScroll = useRef(false);
-  useEffect(() => () => clearTimeout(settle.current), []);
-
   /* The ingredients are as large as they can be with each on one line. Only a list that then scrolls joins the tab order. */
   useLayoutEffect(() => {
     const el = ingRef.current;
@@ -132,70 +115,6 @@ export function CookScreen({
     return () => ro.disconnect();
   }, [ctx.ingredients]);
 
-  /** Shifts the pinned list to suit how far the track is scrolled. */
-  const placeSteps = () => {
-    const box = stepsRef.current;
-    const ol = box?.querySelector<HTMLElement>("ol");
-    const all = stops.current;
-    if (!box || !ol || !all.length) return;
-    const y = box.scrollTop;
-    const i = Math.max(0, all.findLastIndex((s) => s.at <= y));
-    const [a, b] = [all[i], all[i + 1] ?? all[i]];
-    const part = b.at > a.at ? Math.min(1, Math.max(0, (y - a.at) / (b.at - a.at))) : 0;
-    ol.style.transform = `translate3d(0,${-(a.shift + (b.shift - a.shift) * part)}px,0)`;
-  };
-
-  /* Measure the steps: how far the list has to shift for each one, and how long the track is. */
-  useLayoutEffect(() => {
-    const box = stepsRef.current;
-    const ol = box?.querySelector<HTMLElement>("ol");
-    const pin = ol?.parentElement;
-    const track = pin?.parentElement;
-    if (!box || !ol || !pin || !track) return;
-    const fit = () => {
-      const view = box.clientHeight;
-      if (!view) return;
-      const type = ([size, line]: readonly [number, number]) => {
-        ol.style.fontSize = `${size}px`;
-        ol.style.lineHeight = `${line}px`;
-        return ol.offsetHeight <= view;
-      };
-      if (!STEP_TYPE.some(type)) type(STEP_TYPE[0]);
-      const most = Math.max(0, ol.offsetHeight - view);
-      let at = 0;
-      let before = 0;
-      stops.current = [...ol.querySelectorAll<HTMLElement>("[data-step]")].map((li, i) => {
-        // In the middle, or from its first line when it is taller than the screen.
-        const shift = Math.min(most, Math.max(0, li.offsetTop - Math.max(12, (view - li.offsetHeight) / 2)));
-        // The list never moves faster than the finger.
-        if (i) at += Math.max(STEP_SCROLL, shift - before);
-        before = shift;
-        return { at, shift };
-      });
-      pin.style.height = `${view}px`;
-      track.style.height = `${view + at}px`;
-      if (!handScroll.current) box.scrollTo({ top: stops.current[ctxRef.current.step]?.at ?? 0, behavior: "instant" });
-      placeSteps();
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(box);
-    ro.observe(ol);
-    return () => ro.disconnect();
-  }, [ctx.steps]);
-
-  /* A tapped or spoken step moves the track to it. Only the steps box scrolls, never the pager. */
-  useLayoutEffect(() => {
-    if (fromScroll.current) {
-      fromScroll.current = false;
-      return;
-    }
-    stepsRef.current?.scrollTo({
-      top: stops.current[ctx.step]?.at ?? 0,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-  }, [ctx.step]);
-
   /* "Mark as made?" takes focus when it appears and hands it back when it goes. */
   const asking = ctx.pendingFinish;
   useEffect(() => {
@@ -211,11 +130,8 @@ export function CookScreen({
 
   const commit = (next: CookCtx, byScroll = false) => {
     if (next.step !== ctxRef.current.step) {
-      fromScroll.current = byScroll;
       // Scrolling past steps isn't read out one by one; a tap or a spoken "next" is.
       if (!byScroll) setAnnounced(next.step);
-      // A spoken or tapped step glides into place; what's left of a hand scroll mustn't pick another.
-      if (!byScroll) handScroll.current = false;
     }
     ctxRef.current = next;
     setCtx(next);
@@ -491,54 +407,6 @@ export function CookScreen({
     const el = pagerRef.current;
     if (el) el.scrollTo({ left: i * el.clientWidth });
   };
-  const byHand = () => {
-    handScroll.current = true;
-  };
-  const onStepsScroll = () => {
-    lastScroll.current = performance.now();
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      handScroll.current = false;
-    }, 150);
-    placeSteps();
-    const box = stepsRef.current;
-    if (!box || !handScroll.current) return;
-    // Halfway to the next step's place, the highlight moves on to it.
-    const all = stops.current;
-    const at = Math.max(0, all.findLastIndex((s, i) => i === 0 || box.scrollTop >= (all[i - 1].at + s.at) / 2));
-    if (at === ctxRef.current.step) return;
-    commit({ ...ctxRef.current, step: at }, true);
-  };
-  const onStepsKey = (e: React.KeyboardEvent) => {
-    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    if (by) {
-      e.preventDefault();
-      goStep(ctxRef.current.step + by);
-    } else if ([" ", "PageDown", "PageUp", "Home", "End"].includes(e.key)) byHand();
-  };
-  /* A tap on the Steps page (under 10px and 300ms): on another step, that step;
-     on the current one or empty space, the next, and after the last the first
-     again. A tap that only stops a moving scroll does nothing else. */
-  const tap = useRef<{ x: number; y: number; t: number; step: number | null } | null>(null);
-  const stepTap = {
-    onPointerDown: (e: React.PointerEvent) => {
-      const target = e.target as HTMLElement;
-      const li = target.closest<HTMLElement>("[data-step]");
-      const stopping = handScroll.current && e.timeStamp - lastScroll.current < 120;
-      tap.current = target.closest("button") || stopping ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp, step: li ? Number(li.dataset.step) : null };
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      const s = tap.current;
-      tap.current = null;
-      if (!s || e.timeStamp - s.t >= 300 || Math.hypot(e.clientX - s.x, e.clientY - s.y) >= 10) return;
-      const current = ctxRef.current.step;
-      const count = ctxRef.current.steps.length;
-      if (count) goStep(s.step !== null && s.step !== current ? s.step : (current + 1) % count);
-    },
-    onPointerCancel: () => {
-      tap.current = null;
-    },
-  };
   const PAGES = ["Talk", "Ingredients", "Steps"] as const;
 
   const left = timerEnd === null ? 0 : Math.max(0, Math.ceil((timerEnd - now) / 1000));
@@ -548,12 +416,6 @@ export function CookScreen({
   const byLength = [...ctx.ingredients].sort((a, b) => a.name.length - b.name.length);
   const countable = byLength.find((i) => !i.unit && i.quantity !== null);
   const sample = countable ? `how many ${countable.name.toLowerCase()}?` : `how much ${(byLength[0]?.name ?? "feta").toLowerCase()}?`;
-
-  const goStep = (index: number) => {
-    handScroll.current = false;
-    const i = Math.min(Math.max(0, index), Math.max(0, ctx.steps.length - 1));
-    commit({ ...ctxRef.current, step: i });
-  };
 
   /* While it talks, a tap only hushes it; a mic that went quiet is reopened; otherwise the tap is on or off. */
   function tapOrb() {
@@ -681,55 +543,7 @@ export function CookScreen({
             </div>
           </div>
 
-          <div role="group" aria-label="Steps" {...stepTap} className="relative flex h-full w-full shrink-0 snap-start snap-always select-none flex-col overflow-hidden pt-5">
-            {ctx.steps.length > 0 ? (
-              <>
-                <h2 className="px-6 text-[15px] font-medium leading-5 tabular-nums">
-                  Step {ctx.step + 1} <span className="font-normal text-grape">of {ctx.steps.length}</span>
-                </h2>
-                <p aria-live="polite" aria-atomic="true" className="sr-only">
-                  Step {announced + 1}: {ctx.steps[announced]}
-                </p>
-                <div
-                  ref={stepsRef}
-                  role="region"
-                  aria-label="All steps"
-                  tabIndex={0}
-                  onScroll={onStepsScroll}
-                  onTouchMove={byHand}
-                  onWheel={byHand}
-                  onKeyDown={onStepsKey}
-                  className={clsx("mt-2 min-h-0 flex-1 overflow-y-auto px-2 [overflow-anchor:none]", css.edges)}
-                >
-                  <div>
-                    <div className="sticky top-0 overflow-clip">
-                      <ol role="list" className="relative pb-3 pt-3 text-[24px] leading-8 will-change-transform">
-                        {ctx.steps.map((text, i) => (
-                          <li
-                            key={i}
-                            data-step={i}
-                            // For screen readers, which activate without a pointer. Not a button (she asked for none here): touch goes
-                            // through stepTap, arrow keys through the list.
-                            onClick={(e) => e.detail === 0 && goStep(i)}
-                            aria-current={i === ctx.step ? "step" : undefined}
-                            className={clsx(
-                              // One size for every step: only colour marks the current one, so nothing shifts while scrolling.
-                              "cursor-pointer rounded-2xl px-4 py-3 tracking-[-0.01em] transition-colors duration-200 [overflow-wrap:anywhere]",
-                              i === ctx.step ? "bg-[#efebc0] text-ink" : "text-secondary",
-                            )}
-                          >
-                            {text}
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <p className="px-6 text-[16px] leading-6 text-grape">No steps listed</p>
-            )}
-          </div>
+          <StepsWheel steps={ctx.steps} step={ctx.step} announced={announced} onStep={(step, byScroll) => commit({ ...ctxRef.current, step }, byScroll)} />
         </div>
 
         {/* Page dots. */}
