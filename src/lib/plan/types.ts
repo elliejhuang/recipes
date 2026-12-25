@@ -76,6 +76,9 @@ export type DeckMeal = {
   /** What she thought of it, once made. */
   rating?: number | null;
   note?: string | null;
+  /** For a meal swapped out: the plan meal that took its place, and that one's name. */
+  swappedTo?: number | null;
+  swappedFor?: string | null;
   swapOptions: SwapOption[];
   /** The recipe's ingredients with amounts as written. Empty when unknown (e.g. after a swap). */
   ingredients: DeckIngredient[];
@@ -97,10 +100,12 @@ export type DayProgress = {
 export type DeckData = {
   weekOf: string;
   meals: DeckMeal[];
-  /** Feedback r5: meals skipped this week that aren't back in the plan, so they can still be made. */
+  /** Meals skipped or swapped out this week that aren't back in the plan, so they can still be made. */
   skipped?: DeckMeal[];
   /** Feedback r8: meals made this week, for the log. */
   made?: DeckMeal[];
+  /** Meals made in the weeks before this one, newest first. */
+  madeEarlier?: DeckMeal[];
   today: DayProgress;
 };
 
@@ -128,9 +133,9 @@ export type DeckActions = {
   skip(mealId: number): Promise<void>;
   /** "trade:<meal id>" exchanges two queued meals' days; doing it again puts them back. */
   swap(mealId: number, optionKey: string): Promise<void>;
-  /** Feedback r5: puts a skipped meal back in the plan on `date`. */
+  /** Feedback r5: puts a skipped or swapped-out meal back in the plan on `date`. */
   restore(mealId: number, date: string): Promise<void>;
-  /** Undoes a restore: skipped again, in its old place. */
+  /** Undoes a restore: skipped or swapped out again, in its old place. */
   putBack(mealId: number, place: { date: string; position: number }): Promise<void>;
   /** Reverts the most recent done/skip/swap. */
   undo(mealId: number): Promise<void>;

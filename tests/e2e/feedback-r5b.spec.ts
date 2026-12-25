@@ -6,7 +6,7 @@
  *  R5b-4 undoing a trade that never saved must not send the trade.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, weekTab } from "./helpers";
 
 test.beforeEach(() => reseed());
 const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
@@ -33,7 +33,6 @@ async function openSwap(page: Page, card: Locator) {
 }
 const nameLunches = () => sql("update plan_meals set title = 'Lunch of ' || split_part(plan_key, '-', 1) where period = 'lunch' and status = 'queued'");
 const lunch = (page: Page, d: string) => page.locator(`article[aria-label="Lunch: Lunch of ${d}"]`);
-const skippedList = (page: Page) => page.getByRole("region", { name: "Earlier this week" });
 
 test("R5b-1 lunches that share a title are offered once, with the soonest day", async ({ page }) => {
   // Round 6: "Well, you shouldn't repeat ... none of those should repeat." (Round 5 listed one row per day.)
@@ -53,13 +52,13 @@ test("R5b-2 a skipped lunch swapped in and then swapped out again is back under 
   await openSwap(page, lunch(page, "fri"));
   await page.getByRole("dialog").getByRole("button", { name: /Lunch of tue/ }).click();
   await expect(lunch(page, "tue")).toBeVisible();
-  await expect(skippedList(page)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Skipped 0" })).toBeVisible();
   await page.waitForTimeout(1500);
   await openSwap(page, lunch(page, "tue"));
   // Friday's own lunch, which was swapped out a moment ago.
   await page.getByRole("dialog").getByRole("button", { name: /Lunch of fri.*Swapped out/ }).click();
   await expect(lunch(page, "tue")).toHaveCount(0);
-  await expect(skippedList(page).getByRole("listitem").filter({ hasText: "Lunch of tue" }).getByRole("img", { name: "Skipped", exact: true })).toBeVisible();
+  await expect((await weekTab(page, "Skipped")).getByRole("listitem").filter({ hasText: "Lunch of tue" })).toContainText("Skipped");
 });
 
 test("R5b-3 a second lunch on the same day isn't offered as a trade", async ({ page }) => {

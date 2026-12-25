@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** The day the sandbox week is seeded around (a Wednesday). Matches tests/sandbox/seed.mts. */
 export const SANDBOX_TODAY = "2026-12-16";
@@ -45,4 +45,14 @@ export async function pillChoices(pill: Locator) {
   const all = await pill.page().getByRole("option").allInnerTexts();
   await pill.press("Escape");
   return all.map((t) => t.trim());
+}
+
+/** Plan's switch: To make, Skipped, Made. Opens one and hands back its list. The first tap can land before the page is listening. */
+export async function weekTab(page: Page, name: "To make" | "Skipped" | "Made") {
+  const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
+  await expect(async () => {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass();
+  return page.getByRole("tabpanel", { name: new RegExp(`^${name}`) });
 }

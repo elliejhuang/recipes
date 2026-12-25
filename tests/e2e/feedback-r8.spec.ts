@@ -1,7 +1,7 @@
 /**
  * Feedback round 8 (2026-12-23). Contract:
- *  Plan log: region "Earlier this week", one listitem per made or skipped meal: a button with the title, then stars (rated),
- *   img "Made" or img "Skipped". Tapped, it opens: "Open recipe", and "Move to today" (skipped) or "Rate" (made).
+ *  Plan log: since round 12 it's the tabs "Skipped" and "Made", one listitem per meal: a button with the title opens the recipe,
+ *   then "Make today" (skipped) or its stars, else "Rate" (made). More in feedback-r12-meals.spec.ts.
  *  Groceries: a swap never touches the list. Claude's items, then heading "My items" with hers and the blank line last.
  *   Clear takes Claude's only. A new import keeps hers.
  *  Recipe sheet: no Edit button; textbox "Recipe name", "Amount", "Ingredient", "Step"; stepper in group "Servings"; a slot
@@ -10,7 +10,7 @@
  *  "Recipes I don't like" are cards. Additional notes is as tall as the two boxes above it.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, weekTab } from "./helpers";
 
 test.beforeEach(() => reseed());
 const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
@@ -19,8 +19,7 @@ const CLEAR = "rgba(0, 0, 0, 0)";
 const bg = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
 
 /* ------------------------------------------------------------------- log --- */
-const log = (page: Page) => page.getByRole("region", { name: "Earlier this week" });
-const row = (page: Page, title: string) => log(page).getByRole("listitem").filter({ hasText: title });
+const row = (page: Page, title: string) => page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: title });
 async function plan(page: Page) {
   await pinClock(page);
   await page.goto(`/?${DS}`);
@@ -32,41 +31,41 @@ function history() {
   sql("update plan_meals set status = 'skipped', acted_at = now(), title = 'Skipped lunch' where plan_key = 'tue-lunch'");
 }
 
-test("R8-1 'a log of the things you made and the things you skipped': item, then a check, its rating, or a skipped sign; plain", async ({ page }) => {
+test("R8-1 'a log of the things you made and the things you skipped': item, then its rating or Rate; plain", async ({ page }) => {
   history();
   await plan(page);
-  await expect(log(page).getByRole("listitem")).toHaveCount(3);
+  const made = await weekTab(page, "Made");
+  await expect(made.getByRole("listitem")).toHaveCount(2);
   await expect(row(page, "Rated lunch").getByRole("img", { name: "4 out of 5 stars" })).toBeVisible();
-  await expect(row(page, "Unrated dinner").getByRole("img", { name: "Made", exact: true })).toBeVisible();
-  await expect(row(page, "Skipped lunch").getByRole("img", { name: "Skipped", exact: true })).toBeVisible();
-  // "much subtler": no card behind a row, no buttons until one is tapped, text smaller than a meal card's.
-  for (const t of ["Rated lunch", "Skipped lunch"]) expect(await bg(row(page, t))).toBe(CLEAR);
-  await expect(log(page).getByRole("button")).toHaveCount(3);
+  await expect(row(page, "Unrated dinner").getByRole("button", { name: /^Rate/ })).toBeVisible();
+  // "much subtler": no card behind a row.
+  expect(await bg(row(page, "Rated lunch"))).toBe(CLEAR);
   const [title, mark] = [await box(row(page, "Rated lunch").getByText("Rated lunch")), await box(row(page, "Rated lunch").getByRole("img"))];
   expect(mark.x, "the sign comes after the item").toBeGreaterThan(title.x);
-  await expect(page.getByRole("region", { name: "Skipped meals" })).toHaveCount(0);
-  expect((await box(log(page))).y, "under the plan").toBeGreaterThan((await box(page.locator("article").last())).y);
+  const skipped = await weekTab(page, "Skipped");
+  await expect(skipped.getByRole("listitem")).toHaveCount(1);
+  await expect(row(page, "Skipped lunch")).toContainText("Tuesday lunch · Skipped");
 });
 
-test("R8-2 a skipped one opens to 'Open recipe' and 'Move to today'; moved, it leaves the log, and Undo brings it back", async ({ page }) => {
+test("R8-2 'Make today' puts a skipped one back in the plan and shows it there; Undo sends it back", async ({ page }) => {
   history();
   await plan(page);
-  await row(page, "Skipped lunch").getByRole("button", { name: /Skipped lunch/ }).click();
-  await expect(row(page, "Skipped lunch").getByRole("button", { name: "Open recipe" })).toBeVisible();
-  await row(page, "Skipped lunch").getByRole("button", { name: "Move to today" }).click();
-  await expect(row(page, "Skipped lunch")).toHaveCount(0);
-  await expect(page.locator("article", { hasText: "Skipped lunch" })).toBeVisible();
+  await weekTab(page, "Skipped");
+  await row(page, "Skipped lunch").getByRole("button", { name: "Make today" }).click();
+  await expect(page.getByRole("tab", { name: "Skipped 0" })).toBeVisible();
+  await expect(page.locator("article", { hasText: "Skipped lunch" })).toBeInViewport();
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Skipped lunch'")).toBe("queued 2026-12-16");
   await page.locator("[data-toast-undo]").click();
+  await weekTab(page, "Skipped");
   await expect(row(page, "Skipped lunch")).toBeVisible();
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Skipped lunch'")).toBe("skipped 2026-12-15");
 });
 
-test("R8-3 'Open recipe' opens it in the bottom sheet, with ingredients and steps; closing comes back to Plan", async ({ page }) => {
+test("R8-3 tapping one opens its recipe in the bottom sheet, with ingredients and steps; closing comes back to the list", async ({ page }) => {
   history();
   await plan(page);
+  await weekTab(page, "Skipped");
   await row(page, "Skipped lunch").getByRole("button", { name: /Skipped lunch/ }).click();
-  await row(page, "Skipped lunch").getByRole("button", { name: "Open recipe" }).click();
   const d = page.getByRole("dialog");
   await expect(d.getByRole("tab", { name: "Ingredients" })).toBeVisible();
   await expect(d.getByRole("textbox", { name: "Ingredient" }).first()).toBeVisible();
@@ -74,12 +73,12 @@ test("R8-3 'Open recipe' opens it in the bottom sheet, with ingredients and step
   await expect(d.getByRole("textbox", { name: "Step" }).first()).toHaveValue(/Cook farro/);
   await d.getByRole("button", { name: "Close" }).click();
   await expect(d).toHaveCount(0);
-  await expect(log(page)).toBeVisible();
+  await expect(page.getByRole("tabpanel")).toBeVisible();
 });
 
 test("R8-4 marking a meal made or skipped adds it to the log at once, without a reload, and a rating shows there", async ({ page }) => {
   await plan(page);
-  await expect(log(page)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Made 0" })).toBeVisible();
   const first = page.locator("article").first();
   const name = (await first.locator("[data-meal-title]").innerText()).trim();
   await first.getByRole("button", { name: "Made it" }).press("Enter");
@@ -87,10 +86,10 @@ test("R8-4 marking a meal made or skipped adds it to the log at once, without a 
   await d.getByRole("radio").nth(2).click();
   await d.getByRole("button", { name: "Done" }).click();
   await expect(d).toHaveCount(0);
+  await weekTab(page, "Made");
   await expect(row(page, name).getByRole("img", { name: "3 out of 5 stars" })).toBeVisible();
   // It can be changed from the log.
-  await row(page, name).getByRole("button", { name: new RegExp(name) }).click();
-  await row(page, name).getByRole("button", { name: "Rate" }).click();
+  await row(page, name).getByRole("button", { name: /^Change rating/ }).click();
   await expect(page.getByRole("dialog").getByRole("radio").nth(2)).toHaveAttribute("aria-checked", "true");
 });
 

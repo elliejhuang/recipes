@@ -1,4 +1,4 @@
-# Recipe Box
+# Figg
 
 Your recipes, your week, your list. A personal recipe app that imports from any
 recipe site, plans a week of meals, builds the shopping list, and tracks macros.

@@ -5,18 +5,21 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-25
-**Live version:** `main`, up to round 12's voice replies (PR #26) and steps wheel (PR #27), deployed on Vercel
+**Live version:** `main` after PR #27, deployed on Vercel
 
 ## Now
 
-Rounds 9 to 11 are live. From round 12, voice replies that start sooner and use the unit asked for, a listening ring around the orb (PR #26), and steps that scroll as a wheel (PR #27) are live too.
+Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 
-Two locked tests describe the old steps list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
+- Plan's "To make / Skipped / Made" switch, with undo and "Make today" (PR #28).
+- Voice: answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening (PR #26).
+- Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
+- New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
 ## Next
 
-1. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
-2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
+1. Reinstall the iPhone app once (`ios/install.sh`), for the new name and icon (PR #30) and the voice changes under `ios/` (PR #26).
+2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9, 10 and 12 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
 5. Decide on PR #11 (Claude connector: save and read the week plan). Open, not reviewed.
@@ -33,8 +36,8 @@ Two locked tests describe the old steps list and fail: `r6a` R6-2 (wants the yel
 
 | Date | What shipped | PR |
 |---|---|---|
-| 2026-12-25 | Round 12: faster voice replies in the unit asked for, a listening ring on the orb, steps as a wheel | #26, #27 |
-| 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, centered ingredients in voice mode | #25 |
+| 2026-12-25 | Round 12: Plan's To make / Skipped / Made switch, faster voice replies, steps as a wheel, the name Figg and its icon | #26, #27, #28, #30 |
+| 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, bigger centered ingredients in voice mode | #25 |
 | 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
 | 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
@@ -56,7 +59,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Swiping left halfway leaves Swap and Skip showing, to tap. All the way skips. Past the two buttons the card drags at half speed, because skipping by accident was too easy. Right is Made it.
 - The Ingredients and Steps switch shows on closed cards too; tapping a half opens the card to it.
 - No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
-- Skipped meals stay available, in the swap list and in the "Earlier this week" log.
+- Plan has three lists behind one switch: To make, Skipped and Made. It replaced the "Earlier this week" log, which was hard to notice below the cards. Skipped also holds meals that were swapped out. Made goes back through every week.
+- "Make today" adds a skipped or swapped-out meal to today and leaves the rest of the plan alone. "Undo skip" shows only while its day is still ahead, and "Undo swap" only while the meal that replaced it hasn't been made or skipped.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.
 
 **Groceries**
@@ -82,6 +86,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Never commit the signing team id in `ios/MyTable.xcodeproj/project.pbxproj`.
 
 **Design**
+- The app is called Figg (was My Table), a made-up food word. The icon is flat: one shape, no shadows. It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.
