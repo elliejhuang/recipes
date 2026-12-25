@@ -20,12 +20,11 @@ const ML_PER_CUP = 236.588;
 
 /**
  * Cup weights for spoken answers where the food table has none, or files the food under something heavier or lighter
- * (cottage cheese is there only as "cheese"). Kept apart from the table, which the recipes' calories are worked out from.
+ * (pumpkin puree under pumpkin). Kept apart from the table, which the recipes' calories are worked out from.
  */
 const CUP_G: [RegExp, number | null][] = [
   // Sold by the scoop, and too different from one another to guess.
   [/\bprotein powder\b/, null],
-  [/\bcottage cheese\b/, 225],
   [/\b(reddi.?whi?p|whipped cream|cool whip)\b/, 40],
   [/\begg whites?\b/, 243],
   [/\bpumpkin (puree|purée)\b/, 245],

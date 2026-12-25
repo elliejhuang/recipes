@@ -13,6 +13,7 @@ Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 
 - Plan's "To make / Skipped / Made" switch, with undo and "Make today" (PR #28).
 - Voice: answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening (PR #26). Grams, conversions and replacements get a proper answer (PR #29).
+- Cottage cheese has its own calories instead of counting as regular cheese. Six recipes with estimated calories keep the old number in the Swap list until they are next edited; the recipe itself shows the new one.
 - Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
 - New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
@@ -75,7 +76,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
 - An answer uses the unit that was asked for, from the weight in the line's brackets ("1 Oikos cup (150 g)") before the food table. If it can't be worked out, Claude gets the question; it never falls back to the recipe's unit.
-- Spoken conversions have a few cup weights of their own (`CUP_G` in `intents.ts`), such as cottage cheese at 225 g. The food table counts it as plain cheese, so estimated calories for it are far too high (429 for 113 g of nonfat). Not fixed yet, since it changes numbers Ellie sees.
+- Spoken conversions have a few cup weights of their own (`CUP_G` in `intents.ts`), such as pumpkin puree and egg whites, kept apart from the food table so calories stay as they are.
 - A replacement is read out only when the recipe has saved swaps. Otherwise, or when the question names another food, Claude answers with an amount in grams.
 - In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
 - The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.

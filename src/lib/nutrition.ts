@@ -162,13 +162,20 @@ function estimateFromLearned(input: EstimateInput, learned: LearnedFoods): Macro
   };
 }
 
+/** The table's entry for a line. The parser drops "nonfat" and "low-fat" from names, so they're read from the line itself. */
+function foodOf(input: EstimateInput) {
+  if (!input.name) return null;
+  const fat = input.raw?.match(/\b(?:non[- ]?fat|fat[- ]free|low[- ]?fat|2%)/i)?.[0] ?? "";
+  return lookupFood(`${fat} ${foodName(input.name)}`);
+}
+
 /**
  * Converts one ingredient line to grams, which is the only unit the nutrition
  * table speaks. Returns null when the line can't be weighed — "salt to taste"
  * has no amount, and an unknown food has no density to convert a cup with.
  */
 export function toGrams(input: EstimateInput): number | null {
-  const food = input.name ? lookupFood(foodName(input.name)) : null;
+  const food = foodOf(input);
   if (!food || input.quantity === null) return null;
 
   const family = unitFamily(input.unit);
@@ -223,7 +230,7 @@ export function estimateIngredient(
   const taught = learned ? estimateFromLearned(input, learned) : null;
   if (taught) return { macros: taught, perServing, status: "learned" };
 
-  const food = input.name ? lookupFood(foodName(input.name)) : null;
+  const food = foodOf(input);
   const grams = perServing ? (food ? portionGrams(food) : null) : toGrams(input);
   if (grams === null || !food) return { macros: null, perServing, status: "unknown" };
 
