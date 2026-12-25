@@ -126,6 +126,18 @@ function writtenMeasure(ing: CookIngredient, want: (unit: string | null) => bool
   return null;
 }
 
+/** Grams the recipe itself gives: said as they are, never rounded to the nearest 5. */
+const saidGrams = (g: number) => {
+  const n = Math.round(g * 10) / 10;
+  return `${n} ${n === 1 ? "gram" : "grams"}`;
+};
+
+/** The weight the recipe gives in brackets, spoken: "150 grams" for "1 yogurt cup (150 g)". Null when it gives none. */
+export function weightInLine(ing: CookIngredient): string | null {
+  const written = ing.quantity === null ? null : writtenMeasure(ing, (u) => unitFamily(u) === "weight");
+  return written ? saidGrams(toBase(written.quantity, written.unit)!) : null;
+}
+
 /** What some amount of a food weighs, or null when that isn't known. */
 export function gramsOfFood(name: string, quantity: number, unit: string | null): number | null {
   const family = unitFamily(unit);
@@ -153,11 +165,11 @@ function sayMeasure(base: number, unit: string): string {
   const spoon = unit === "cup" && base < 45 ? "tbsp" : unit;
   const use = spoon === "tbsp" && base < 11 ? "tsp" : spoon;
   const said = speakable(base / toBase(1, use)!, spokenUnit(use));
-  return use === unit ? `about ${said}` : `only about ${said}`;
+  return use === unit ? said : `only about ${said}`;
 }
 
 /**
- * The amount in the unit that was asked for ("about 150 grams"), or null when it can't be worked out. `part` asks about
+ * The amount in the unit that was asked for ("150 grams"), or null when it can't be worked out. `part` asks about
  * some of it: 0.5 for "half the yogurt".
  */
 export function amountIn(whole: CookIngredient, asked: string, part = 1): string | null {
@@ -165,7 +177,7 @@ export function amountIn(whole: CookIngredient, asked: string, part = 1): string
   if (!to || whole.quantity === null) return null;
   const ing = { ...whole, quantity: whole.quantity * part };
   // The recipe's own number, not rounded.
-  if (to === "g" && ing.unit === "g") return `${Math.round(ing.quantity * 10) / 10} ${ing.quantity === 1 ? "gram" : "grams"}`;
+  if (to === "g" && ing.unit === "g") return saidGrams(ing.quantity);
   if (to === ing.unit) return unitFamily(to) === "count" ? countOf(ing.quantity, to) : speakable(ing.quantity, spokenUnit(to));
 
   if (unitFamily(to) === "count") {
@@ -173,11 +185,14 @@ export function amountIn(whole: CookIngredient, asked: string, part = 1): string
     if (written) return countOf(written.quantity, to);
     const one = lookupFood(ing.name)?.gramsPerUnit?.[to];
     const grams = one ? gramsOf(ing) : null;
-    return one && grams !== null ? `about ${countOf(Math.max(0.5, Math.round((grams / one) * 2) / 2), to)}` : null;
+    return one && grams !== null ? `${countOf(Math.max(0.5, Math.round((grams / one) * 2) / 2), to)}` : null;
   }
   if (unitFamily(ing.unit) === unitFamily(to)) return sayMeasure(toBase(ing.quantity, ing.unit)!, to);
   const written = writtenMeasure(ing, (u) => unitFamily(u) === unitFamily(to));
-  if (written) return sayMeasure(toBase(written.quantity, written.unit)!, to);
+  if (written) {
+    const base = toBase(written.quantity, written.unit)!;
+    return to === "g" ? saidGrams(base) : sayMeasure(base, to);
+  }
   const grams = gramsOf(ing);
   if (grams === null) return null;
   if (unitFamily(to) === "weight") return sayMeasure(grams, to);
@@ -204,15 +219,17 @@ export function describeAmount(ing: CookIngredient): Amount {
   // Nobody weighs a teaspoon of salt: small spoonfuls stay as spoonfuls.
   if (ml !== null && ml < 30) return { primary: measure, secondary: "", spoken: spokenMeasure, brief: spokenMeasure };
 
-  const grams = toGrams(asInput(ing));
+  const grams = gramsOf(ing);
   if (grams === null) return { primary: measure, secondary: "", spoken: spokenMeasure, brief: spokenMeasure };
-  const g = roundGrams(grams);
+  // The recipe's own weight as written; only a weight worked out here is rounded.
+  const given = unit === "g" || (family !== "weight" && writtenMeasure(ing, (u) => unitFamily(u) === "weight") !== null);
+  const g = given ? Math.round(grams) : roundGrams(grams);
   const gSpoken = `${g} ${g === 1 ? "gram" : "grams"}`;
   if (unit === "g") return { primary: `${g} g`, secondary: "", spoken: gSpoken, brief: gSpoken };
   return {
     primary: `${g} g`,
     secondary: measure,
-    spoken: `about ${gSpoken}, or ${spokenMeasure}`,
+    spoken: `${gSpoken}, or ${spokenMeasure}`,
     brief: gSpoken,
   };
 }

@@ -15,7 +15,7 @@ import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount, swapsOf } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
-import { applyEffect, restoreIngredients, interpret, isSettled, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { applyEffect, restoreIngredients, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
 import { forgetCook, loadCook, saveCook } from "@/lib/voice/cook-memory";
 import { isNativeApp, useVoice, type VoiceState } from "@/lib/voice/use-voice";
@@ -217,15 +217,21 @@ export function CookScreen({
     return e.answer;
   }
 
+  const answeredBy = useRef<"app" | "claude">("app");
   /** One heard sentence in, one spoken reply out. */
   async function handle(text: string, stop: AbortSignal): Promise<string | null> {
     const base = { ...ctxRef.current, timerLeft: timerLeft() };
     const out = interpret(text, base);
+    answeredBy.current = "app";
     if (out.ignore) return null;
     if (out.reply === UNKNOWN_REPLY && !out.effects.length) {
-      // The rules had nothing; ask Claude. Taps made while it thinks stay put.
-      const { reply, ok } = await askedClaude(text, base, stop);
+      // The rules had nothing, or weren't sure; ask Claude. Taps made while it thinks stay put.
+      const claude = await askedClaude(text, base, stop);
       if (stop.aborted) return null;
+      const { ok } = claude;
+      // Claude out of reach: an amount the rules weren't sure was wanted still beats an apology.
+      const reply = !ok && out.guess ? out.guess : claude.reply;
+      if (ok) answeredBy.current = "claude";
       // "In grams" after this is about Claude's answer, not the ingredient asked for before it.
       commit({ ...ctxRef.current, timerLeft: null, lastReply: reply, focus: ok ? null : ctxRef.current.focus });
       setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok }]);
@@ -261,6 +267,8 @@ export function CookScreen({
   const voice = useVoice((text, _source, stop) => handle(text, stop), {
     hints: ctx.ingredients.map((i) => i.name),
     settled: (text) => isSettled(text, ctxRef.current),
+    unfinished: isUnfinished,
+    answeredBy: () => answeredBy.current,
     onPause: askEarly,
   });
   useEffect(() => {
@@ -509,6 +517,11 @@ export function CookScreen({
                   <p key={last.id} className={clsx("text-[28px] font-medium leading-[1.25] tracking-[-0.015em] [overflow-wrap:anywhere]", last.ok ? "text-ink" : "text-grape", css.fresh)}>
                     {last.reply}
                   </p>
+                )}
+                {!voice.interim && last && (
+                  <Link href="/cook/log" className="-ml-2 mt-4 inline-flex h-11 items-center px-2 text-[13px] leading-5 text-grape underline underline-offset-2">
+                    What it heard
+                  </Link>
                 )}
               </>
             ) : (
