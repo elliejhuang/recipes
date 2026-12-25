@@ -4,7 +4,7 @@
  * the grocery list) and returns what to say and what to change. Pure: the
  * screen applies the effects, so every phrasing is testable without a phone.
  */
-import { amountIn, computeMacros, describeAmount, gramsOfFood, lineFor, nameOfLine, swapsOf } from "@/lib/cook/ingredients";
+import { amountIn, computeMacros, describeAmount, gramsOfFood, lineFor, nameOfLine, swapsOf, weightInLine } from "@/lib/cook/ingredients";
 import type { CookIngredient, DayTotals, GroceryRow } from "@/lib/cook/types";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { MODIFIERS, normalizeUnit } from "@/lib/units";
@@ -52,7 +52,14 @@ export type Effect =
   | { type: "finish" }
   | { type: "stop-speaking" };
 
-export type Outcome = { reply: string; ok: boolean; ignore?: boolean; effects: Effect[] };
+export type Outcome = {
+  reply: string;
+  ok: boolean;
+  ignore?: boolean;
+  effects: Effect[];
+  /** With UNKNOWN_REPLY: the amount the rules would have given, for when Claude can't be reached. */
+  guess?: string;
+};
 
 const done = (reply: string, effects: Effect[] = [], ok = true): Outcome => ({ reply, ok, effects });
 
@@ -185,7 +192,8 @@ function matchScore(sentence: Set<string>, nameTokens: string[]) {
 
 /** The ingredient a sentence is talking about: most name words heard wins. */
 function findIngredient(s: string, ings: CookIngredient[], needFull = false): CookIngredient | null {
-  const sentence = new Set(tokens(s));
+  // The unit asked for isn't part of a name: "yogurt in cups" is no likelier to mean the "yogurt cup".
+  const sentence = new Set(tokens(s.replace(new RegExp(`\\b(?:how many|in|into|to) ${unitsRe}\\b`, "g"), " ")));
   let best: { ing: CookIngredient; hits: number; total: number } | null = null;
   for (const ing of ings) {
     const t = tokens(ing.name);
@@ -222,7 +230,7 @@ function pieceWeight(s: string): string | null {
   const to = m[1] && normalizeUnit(m[1]) === "oz" ? "ounces" : "grams";
   const n = Number(m[2]);
   const what = [formatCount(n), m[3], m[4] && `${m[4]} of`, m[5]].filter(Boolean).join(" ");
-  return `${what} ${n > 1 ? "are" : "is"} about ${speakable(to === "ounces" ? grams / 28.3495 : grams, to)}.`;
+  return `${speakable(to === "ounces" ? grams / 28.3495 : grams, to)} in ${what.charAt(0).toLowerCase()}${what.slice(1)}.`;
 }
 const formatCount = (n: number) => (n === 0.5 ? "Half a" : String(n));
 
@@ -288,7 +296,53 @@ const CONFIRM_WORDS = new Set(
 
 /* ----------------------------------------------------------- the intents --- */
 
+/**
+ * What was heard, answered by the rules only when they are sure what was asked. A rule fires on a few words ("how much",
+ * "next step"); if the rest of the sentence holds words that no such question needs ("how much oil is too much", "is the
+ * last step necessary"), it was probably about something else, so Claude gets it instead.
+ */
 export function interpret(input: string, ctx: CookCtx): Outcome {
+  const out = match(input, ctx);
+  if (out.ignore || !out.ok || out.reply === UNKNOWN_REPLY || !out.reply || isSure(input, ctx, out)) return out;
+  const guess = out.effects.every((e) => e.type === "focus") && /\bhow (?:much|many)\b/.test(normalize(input)) ? out.reply : undefined;
+  return { reply: UNKNOWN_REPLY, ok: false, effects: [], ...(guess ? { guess } : {}) };
+}
+
+const words = (text: string) => text.split(/\s+/).filter(Boolean);
+/** Words that say nothing about what is being asked. */
+const PLAIN = words(
+  "um uh uhm er hmm like so ok okay hey hi well oh and but please thanks thank you sure alright right cool great perfect now then again actually just also wait sorry no not yes yeah claude figg the a an this that it its these those my our i im we me us is are was were be do does did can could would will you tell say said give know remind to of for in on at with there here recipe need",
+);
+const SURE = {
+  amount: new Set([...PLAIN, ...words("how much many what whats amount quantity weight weigh weighs weighed half quarter third double twice use using used add adding put get want have take takes should go goes going call calls into as from convert converted conversion change turn make equal equals mean total altogether all big one per about roughly exactly instead measure measured measurement unit units supposed left right whole read list show ingredients ingredient each everything meant asked")]),
+  step: new Set([...PLAIN, ...words("step steps next last previous prior first final one back go going forward ahead skip move continue keep on repeat read out loud aloud what whats was after before comes come where am number which instruction instructions direction directions start over from top beginning begin restart recipe method current currently up take show jump return once more time hear let lets get another had missed walk talk through guide how make making cook cooking overview started done finished ready meal whole entire end skipping sure")]),
+  macros: new Set([...PLAIN, ...words("how much many what whats calories calorie kcal protein fat fiber fibre carbs carb carbohydrates carbohydrate macros macro nutrition nutritional gram grams per serving servings portion bowl plate meal dish get have has contain contains total altogether all in left info information facts about eating one each am count breakdown read list show")]),
+};
+/** Asking what to do or why, whatever words it uses: "what are the eggs for", "what's a good protein to add". */
+const ADVICE = /\b(?:what|whats) (?:is |are |s )?.*\bfor$|\btell me about\b|\bwhat (?:can|could|should) (?:i|we) (?:add|put|use|make|do)\b|^(?!.*\bhow (?:much|many)\b).*\b(?:can|could|should) (?:i|we) (?:add|use|put)\b|\b(?:can|could|should|may) (?:i|we) skip\b|\b(?:next|last) time\b/;
+
+function isSure(input: string, ctx: CookCtx, out: Outcome): boolean {
+  const s = normalize(input);
+  const types = out.effects.map((e) => e.type);
+  if (types.includes("set-amount")) return !/\b(?:next|last) time\b|\b(?:usually|normally|always)\b/.test(s);
+  const kind =
+    types.includes("step") || /^That was the last step/.test(out.reply)
+      ? "step"
+      : /per serving\./.test(out.reply) && !types.length
+        ? "macros"
+        : types.length === 1 && types[0] === "focus"
+          ? "amount"
+          : null;
+  // "How much longer should the chicken cook" with no timer running is about the chicken.
+  if (!kind) return !(out.reply === "There's no timer running." && !/\b(?:timer|time)\b/.test(s) && findIngredient(s, ctx.ingredients));
+  if (ADVICE.test(s)) return false;
+  // "How much salt should I add" when the recipe doesn't say: Claude can suggest an amount.
+  if (/has no set amount/.test(out.reply) && /\bshould\b/.test(s)) return false;
+  const named = new Set(kind === "step" ? [] : ctx.ingredients.flatMap((i) => tokens(i.name)));
+  return s.split(" ").every((w) => SURE[kind].has(w) || /^\d/.test(w) || normalizeUnit(w) !== null || MODIFIERS.has(w) || w in ORDINAL || named.has(singular(w.replace("yoghurt", "yogurt"))));
+}
+
+function match(input: string, ctx: CookCtx): Outcome {
   const s = normalize(input);
   const wordCount = s ? s.split(" ").length : 0;
   if (!s) return { reply: "", ok: true, ignore: true, effects: [] };
@@ -308,7 +362,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
       return done("Okay, still cooking.", [{ type: "finish-cancel" }]);
     }
     ctx = { ...ctx, pendingFinish: false };
-    const rest = interpret(input, ctx);
+    const rest = match(input, ctx);
     return { ...rest, effects: [{ type: "finish-cancel" }, ...rest.effects] };
   }
 
@@ -318,7 +372,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     const seconds = parseDuration(input) ?? (bare ? Number(bare[1]) * 60 : null);
     const off: Effect = { type: "ask-timer", on: false };
     if (seconds) return done(answerCore(`set a timer for ${seconds} seconds`)!.text, [{ type: "timer", seconds }, off]);
-    const rest = interpret(input, { ...ctx, pendingTimer: false });
+    const rest = match(input, { ...ctx, pendingTimer: false });
     return { ...rest, effects: [off, ...rest.effects] };
   }
 
@@ -440,7 +494,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   const without = s.match(/^(?:oh |so |wait |but |and |ok |okay |what if )*(?:i dont have|(?:im|were) (?:all )?out of|(?:i|we) ran out of|i have no|theres no) (?:any |enough |more )*(.+)$/);
   if (without) {
     const ing = findIngredient(without[1], ctx.ingredients);
-    if (ing && swapsOf(ing).length) return interpret(`swap ${ing.name}`, ctx);
+    if (ing && swapsOf(ing).length) return match(`swap ${ing.name}`, ctx);
     const hit = matchGroceries(without[1].replace(/\b(the|my|some)\b/g, " ").trim(), ctx.groceries);
     if (hit.length) {
       const name = groceryBase(hit[0].name).toLowerCase();
@@ -684,7 +738,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
 
   /* Ingredients. */
   const listIn = askedUnit(s);
-  if (/\b(read|list|tell me|say|what are|whats|show)\b.*\bingredients?\b|^ingredients?$|\bwhat do i need\b|\bwhat goes in\b|\bwhat am i using\b/.test(s) && !target) {
+  if (/\b(read|list|tell me|say|what are|whats|show)\b.*\bingredients?\b|^ingredients?$|\bwhat ingredients\b|\bwhat do i need\b|\bwhat goes in\b|\bwhat am i using\b/.test(s) && !target) {
     if (!ctx.ingredients.length) return done("This recipe has no ingredients saved.");
     const parts = ctx.ingredients.map((i) => {
       const a = describeAmount(i);
@@ -710,8 +764,13 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     const a = describeAmount(target);
     const eff: Effect[] = [{ type: "focus", id: target.id }];
     if (a.primary === "–") return done(`The ${target.name.toLowerCase()} has no set amount. Use as much as you like.`, eff);
-    if (target.unit === null) return done(`${a.spoken} ${target.name.toLowerCase()}.`, eff);
-    return done(`${target.name}: ${a.spoken}.`, eff);
+    const name = target.name.toLowerCase();
+    if (target.unit === null) {
+      const grams = weightInLine(target);
+      return done(`${a.spoken} ${name}${grams ? `, ${grams}` : ""}.`, eff);
+    }
+    const [first, ...rest] = a.spoken.split(", or ");
+    return done(`${first.charAt(0).toUpperCase()}${first.slice(1)} of ${name}${rest.length ? `, or ${rest.join("")}` : ""}.`, eff);
   }
 
   if (/\b(what can (i|you)|what do you do|help|what can i say|commands)\b/.test(s) && wordCount <= 6) {
@@ -728,13 +787,24 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
 /** Words that mean the sentence isn't over. */
 const DANGLING = /\b(?:a|an|the|my|of|in|to|for|with|and|or|is|are|was|how|many|much|what|about|from|into|by)$/i;
 
+/** Plainly half a sentence ("how much yogurt in"), so it's worth listening for the rest before answering. */
+export function isUnfinished(text: string): boolean {
+  const s = text.trim().replace(/[.?!,]+$/, "");
+  // "What can I serve this with" and "what are the eggs for" end that way on purpose.
+  if (/^(?:so |ok |okay )*(?:what|whats|what's|who|where|which)\b.*\b(?:for|with|in|to|from|about|into|of)$/i.test(s) && !/\d/.test(s)) return false;
+  return DANGLING.test(s) || /^(?:convert|how|what|set a timer for)$/i.test(s);
+}
+
 /**
  * Whether what's been heard so far is already a whole question or command, so a short pause is enough to answer it.
  * Only for things that change nothing (amounts, steps, macros): a changed amount or a timer waits for the full pause,
  * and so does anything that leans on the ingredient before ("how many grams" may still become "of chicken").
  */
 export function isSettled(text: string, ctx: CookCtx): boolean {
-  if (ctx.pendingTimer || ctx.pendingFinish || DANGLING.test(text.trim())) return false;
+  if (ctx.pendingTimer || ctx.pendingFinish || isUnfinished(text)) return false;
+  // "How much yogurt" is often followed by "in grams", so without a unit it waits for the full pause.
+  const s = normalize(text);
+  if (/\bhow much\b/.test(s) && !askedUnit(s)) return false;
   const out = interpret(text, { ...ctx, focus: null });
   return out.ok && !out.ignore && out.reply !== UNKNOWN_REPLY && out.effects.every((e) => ["step", "focus", "stop-speaking", "pending-swap"].includes(e.type));
 }

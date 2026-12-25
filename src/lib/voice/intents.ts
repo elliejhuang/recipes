@@ -139,12 +139,13 @@ export function convert(
   const fromFamily = unitFamily(from);
   const toFamily = unitFamily(to);
   const what = food ? ` of ${food}` : "";
-  const lead = `${speakable(quantity, spokenUnit(fromHeard))}${what} is`;
+  // The number she asked for comes first: "245 grams in 1 cup of Greek yogurt."
+  const answer = (result: string): Answer => ({ kind: "say", text: `${result.charAt(0).toUpperCase()}${result.slice(1)} in ${speakable(quantity, spokenUnit(fromHeard))}${what}.` });
 
   if (fromFamily === toFamily) {
     // Nothing is guessed here, so it's the whole number: 8 ounces is 227 grams, not 225.
-    if (to === "g") return { kind: "say", text: `${lead} ${Math.round(base)} ${Math.round(base) === 1 ? "gram" : "grams"}.` };
-    return { kind: "say", text: `${lead} ${speakable(base / perTarget, spokenUnit(toHeard))}.` };
+    if (to === "g") return answer(`${Math.round(base)} ${Math.round(base) === 1 ? "gram" : "grams"}`);
+    return answer(speakable(base / perTarget, spokenUnit(toHeard)));
   }
 
   const perCup = food ? cupGrams(food) : null;
@@ -159,7 +160,7 @@ export function convert(
   const grams = fromFamily === "volume" ? (base / ML_PER_CUP) * perCup : base;
   const ml = fromFamily === "weight" ? (base / perCup) * ML_PER_CUP : base;
   const result = toFamily === "weight" ? grams / perTarget : ml / perTarget;
-  return { kind: "say", text: `${lead} about ${speakable(result, spokenUnit(toHeard))}.` };
+  return answer(speakable(result, spokenUnit(toHeard)));
 }
 
 const NUMBER_WORDS: Record<string, number> = {

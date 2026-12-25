@@ -8,6 +8,7 @@
  * starts listening again by itself once the answer is finished.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { logSound, logTurn, type Turn } from "./voice-log";
 
 type Result = ArrayLike<{ transcript: string }> & { isFinal: boolean };
 type Recognition = {
@@ -42,10 +43,13 @@ export const isNativeApp = () => !!(window as unknown as { __myTableNative?: unk
 
 /**
  * Tells iOS what the audio is for (web only, where WebKit offers
- * navigator.audioSession): "playback" lets a reply be heard with the Silent
- * switch on, "auto" hands the session back before the mic opens. Never
- * "play-and-record", which leaves iOS recognition deaf. The app shell runs its
- * own session, so it's skipped there. Best effort: unverified on a real phone.
+ * navigator.audioSession): "playback" lets the page's own audio be heard with
+ * the Silent switch on, "auto" hands the session back before the mic opens.
+ * It doesn't reach speechSynthesis on an iPhone: WebKit speaks on a separate
+ * session (setUsesApplicationAudioSession:NO), so in Safari only a reply played
+ * as an audio file would follow it. Never "play-and-record", which leaves iOS
+ * recognition deaf. The app shell runs its own session, so it's skipped there.
+ * Unverified on a real phone.
  */
 function setAudioSession(type: "playback" | "auto") {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
@@ -63,6 +67,8 @@ const CAPTURE_RETRY_MS = [400, 900];
 const DEAF_MS = 12_000;
 /** In the iPhone app, a pause this long ends a sentence that is already a whole question. The app alone waits about twice as long. */
 const SETTLED_MS = 500;
+/** Half a sentence ("how much yogurt in") waits this long for the rest before it's answered as it is. */
+const REST_MS = 1_800;
 /** A reply that hasn't started by now probably won't be heard. */
 const UNHEARD_MS = 2_500;
 const PLAIN_ERROR: Record<string, string> = {
@@ -108,6 +114,10 @@ export type VoiceOptions = {
   hints?: string[];
   /** Is this already a whole question, so a short pause is enough to answer it? */
   settled?: (text: string) => boolean;
+  /** Is this plainly half a sentence, so it should listen for the rest before answering? */
+  unfinished?: (text: string) => boolean;
+  /** Who answered the last question, for the log. */
+  answeredBy?: () => Turn["by"];
   /** She paused, but may go on: a chance to start on a slow answer. */
   onPause?: (text: string) => void;
 };
@@ -149,6 +159,14 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
   const unheardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The question being answered; stopping aborts it, so a late answer is dropped. */
   const asking = useRef<AbortController | null>(null);
+  /** The start of a sentence whose rest it's still listening for. */
+  const held = useRef<string[]>([]);
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** For the log: when the last words came, and what ended the listening. */
+  const lastWordAt = useRef(0);
+  const endedBy = useRef<Turn["ended"]>("phone");
+  /** The logged turn whose reply is being spoken. */
+  const loggedAt = useRef(0);
   const speakTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handler = useRef(onHeard);
   const optionsRef = useRef(options);
@@ -258,8 +276,46 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     restart.current = setTimeout(listen, delay);
   }
 
-  const process = useCallback(async (text: string, source: "voice" | "text") => {
+  const dropHeld = () => {
+    clearTimeout(restTimer.current);
+    const parts = held.current;
+    held.current = [];
+    return parts;
+  };
+
+  /**
+   * The phone says the sentence is over. Phones end one at any pause, so half a question is kept while it listens for the
+   * rest, and the two are answered as one.
+   */
+  function heardAll(text: string) {
+    const parts = [...dropHeld(), text.trim()];
+    if (activeRef.current && parts.length < 4 && optionsRef.current.unfinished?.(parts.join(" "))) {
+      held.current = parts;
+      setInterim(parts.join(" "));
+      restTimer.current = setTimeout(() => {
+        // Already hearing more: that will end by itself.
+        if (buffer.current) return;
+        const old = rec.current;
+        rec.current = null;
+        if (old) {
+          old.onend = null;
+          old.abort();
+          micClosedAt.current = Date.now();
+        }
+        setListening(false);
+        void process(dropHeld().join(" "), "voice", parts);
+      }, REST_MS);
+      listen();
+      return;
+    }
+    void process(parts.join(" "), "voice", parts);
+  }
+
+  const process = useCallback(async (text: string, source: "voice" | "text", parts: string[] = [text]) => {
     clearDeaf();
+    clearRestart();
+    dropHeld();
+    const asked = Date.now();
     asking.current?.abort();
     const mine = (asking.current = new AbortController());
     busyRef.current = true;
@@ -274,6 +330,15 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     }
     // Stopped, or replaced by a newer question, while it was being answered.
     if (mine.signal.aborted) return;
+    loggedAt.current = reply ? asked : 0;
+    logTurn({
+      at: asked,
+      heard: parts,
+      ended: source === "text" ? "typed" : endedBy.current,
+      said: reply,
+      by: reply ? (optionsRef.current.answeredBy?.() ?? "app") : "ignored",
+      ms: Date.now() - (source === "voice" && lastWordAt.current ? lastWordAt.current : asked),
+    });
     busyRef.current = false;
     setThinking(false);
     if (reply && (source === "voice" || activeRef.current)) speak(reply);
@@ -295,6 +360,8 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     r.interimResults = true;
     r.hints = optionsRef.current.hints ?? [];
     buffer.current = "";
+    endedBy.current = "phone";
+    const soFar = held.current.length ? `${held.current.join(" ")} ` : "";
     r.onresult = (e) => {
       clearDeaf();
       clearTimeout(quietTimer.current);
@@ -315,18 +382,21 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
         rec.current = null;
         micClosedAt.current = Date.now();
         setListening(false);
-        void process(text, "voice");
+        heardAll(text);
       } else {
         watchForDeaf(r);
+        lastWordAt.current = Date.now();
         // Kept in case the phone ends the session without ever calling it final.
         buffer.current = text;
-        setInterim(text);
+        setInterim(soFar + text);
         // Browsers decide for themselves when a sentence is over; the app's own wait is long, so cut it short when it can be.
         if (isNativeApp()) {
           quietTimer.current = setTimeout(() => {
             if (rec.current !== r) return;
-            if (optionsRef.current.settled?.(text)) r.stop();
-            else optionsRef.current.onPause?.(text);
+            if (optionsRef.current.settled?.(soFar + text)) {
+              endedBy.current = "short pause";
+              r.stop();
+            } else optionsRef.current.onPause?.(soFar + text);
           }, SETTLED_MS);
         }
       }
@@ -373,10 +443,10 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       const text = buffer.current.trim();
       buffer.current = "";
       if (text) {
-        void process(text, "voice");
+        heardAll(text);
         return;
       }
-      setInterim("");
+      if (!held.current.length) setInterim("");
       if (activeRef.current && !speakingRef.current && !busyRef.current) {
         restart.current = setTimeout(listen, 300);
       }
@@ -407,6 +477,9 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     clearRestart();
     clearSpeakTimers();
     const tok = ++speakTok.current;
+    // Something said without being asked ("Timer's done") belongs to no logged turn.
+    const turn = loggedAt.current;
+    loggedAt.current = 0;
     const resume = () => {
       speakingRef.current = false;
       setSpeaking(false);
@@ -452,7 +525,9 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       u.onstart = (e) => {
         clearTimeout(unheardTimer.current);
         // Only the iPhone app can tell that the volume is all the way down.
-        if (tok === speakTok.current) setUnheard(!!(e as { muted?: boolean } | undefined)?.muted);
+        const muted = !!(e as { muted?: boolean } | undefined)?.muted;
+        if (tok === speakTok.current) setUnheard(muted);
+        if (i === 0) logSound(turn, muted ? "volume down" : "started");
       };
       if (i === parts.length - 1) u.onend = finish;
       u.onerror = (e) => {
@@ -460,7 +535,9 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
         if (tok === speakTok.current && e?.error && !["interrupted", "canceled"].includes(e.error)) {
           clearTimeout(unheardTimer.current);
           setUnheard(true);
-          setUnheardWhy((e as { detail?: string }).detail ?? "");
+          const why = (e as { detail?: string }).detail ?? "";
+          setUnheardWhy(why);
+          logSound(turn, `failed: ${why || e.error}`);
         }
         finish();
       };
@@ -478,7 +555,11 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
         if (tok !== speakTok.current) return;
         setAudioSession("playback");
         utterances.forEach((u) => synth.speak(u));
-        unheardTimer.current = setTimeout(() => tok === speakTok.current && setUnheard(true), UNHEARD_MS);
+        unheardTimer.current = setTimeout(() => {
+          if (tok !== speakTok.current) return;
+          setUnheard(true);
+          logSound(turn, "never started");
+        }, UNHEARD_MS);
       }, wait),
     );
   }
@@ -517,6 +598,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
 
   const pause = () => {
     dropAnswer();
+    dropHeld();
     clearDeaf();
     setUnheard(false);
     activeRef.current = false;
@@ -561,6 +643,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       asking.current?.abort();
       clearTimeout(deafTimer.current);
       clearTimeout(quietTimer.current);
+      clearTimeout(restTimer.current);
       clearTimeout(unheardTimer.current);
       clearRestart();
       speakTok.current++;

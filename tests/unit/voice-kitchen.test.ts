@@ -36,18 +36,18 @@ const table = (c: CookCtx, rows: [string, RegExp][]) => {
 test("grams: the recipe's number exactly, or a fair weight", () => {
   table(ctx, [
     ["how many grams of cottage cheese", /^113 grams of/],
-    ["how many grams of egg whites", /^About 6[0-3] grams/],
-    ["how many grams is the clementine", /1 clementine is about 75 grams|About 150 grams/],
+    ["how many grams of egg whites", /^6[0-3] grams/],
+    ["how many grams is the clementine", /^75 grams in 1 clementine|^150 grams/],
     ["how much is half the yogurt in grams", /^60 grams/],
-    ["read me the ingredients in grams", /113 grams non-fat cottage cheese.*about 150 grams clementines/],
+    ["read me the ingredients in grams", /113 grams non-fat cottage cheese.*150 grams clementines/],
   ]);
-  table(cook("1/2 cup cottage cheese"), [["how many grams of cottage cheese", /^About 115 grams/]]);
+  table(cook("1/2 cup cottage cheese"), [["how many grams of cottage cheese", /^115 grams/]]);
 });
 
 test("conversions of an ingredient use the measure in its line", () => {
   table(ctx, [
-    ["how many cups of cottage cheese", /^About half a cup/],
-    ["how many cups of oats", /^About a third of a cup/],
+    ["how many cups of cottage cheese", /^Half a cup/],
+    ["how many cups of oats", /^A third of a cup/],
     ["how many cloves of garlic", /^2 cloves/],
     ["how many cups of cornstarch", /^Only about 1 teaspoon/],
   ]);
@@ -66,7 +66,7 @@ test("conversions of anything else", () => {
     ["how many grams in a cup of dragon dust", new RegExp(UNKNOWN_REPLY)],
   ]);
   const asked = interpret("how much yogurt", ctx).effects.reduce(applyEffect, ctx);
-  table(asked, [["what's 120 grams in cups", /yogurt is about half a cup/]]);
+  table(asked, [["what's 120 grams in cups", /^Half a cup in 120 grams of .*yogurt/]]);
 });
 
 test("replacements: saved swaps are read out, everything else is a question for Claude", () => {

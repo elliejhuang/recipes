@@ -30,10 +30,10 @@ test("a cup of yogurt with its weight in brackets answers in grams", () => {
 });
 
 test("the unit asked for is the only one in the answer", () => {
-  assert.equal(ask(cook("1 cup Greek yogurt"), "how many grams is the yogurt"), "About 245 grams of greek yogurt.");
-  assert.match(ask(cook("1/4 cup oikos"), "how many grams of oikos"), /^About 61 grams/);
+  assert.equal(ask(cook("1 cup Greek yogurt"), "how many grams is the yogurt"), "245 grams of greek yogurt.");
+  assert.match(ask(cook("1/4 cup oikos"), "how many grams of oikos"), /^61 grams/);
   assert.match(ask(cook("170 g Greek yogurt"), "how many cups of yogurt"), /cup/);
-  assert.match(ask(cook("170 g Greek yogurt"), "how many ounces of yogurt"), /^About 6 ounces/);
+  assert.match(ask(cook("170 g Greek yogurt"), "how many ounces of yogurt"), /^6 ounces/);
   assert.match(ask(cook("2 pitas (150 g)"), "how many grams are the pitas"), /\b150 grams\b/);
   assert.match(ask(cook("2 cans black beans (15 oz each)"), "how many ounces of black beans"), /\b30 ounces\b/);
 });
@@ -58,6 +58,6 @@ test("a weight nobody knows goes to Claude, never back as the recipe's own unit"
 
 test("a short pause is enough after a whole question, not after a half one or a change", () => {
   const ctx = { ...cook("1 cup Greek yogurt", "200 g chicken"), focus: "1 cup Greek yogurt#0" };
-  for (const q of ["next", "how many grams is the yogurt", "how much chicken", "repeat that"]) assert.equal(isSettled(q, ctx), true, q);
-  for (const q of ["how many grams", "how much", "how much chicken in", "make the chicken 300", "set a timer", "set a timer for 5 minutes", "is it okay if it browns", "um"]) assert.equal(isSettled(q, ctx), false, q);
+  for (const q of ["next", "how many grams is the yogurt", "how much chicken in grams", "repeat that"]) assert.equal(isSettled(q, ctx), true, q);
+  for (const q of ["how many grams", "how much", "how much chicken", "how much chicken in", "make the chicken 300", "set a timer", "set a timer for 5 minutes", "is it okay if it browns", "um"]) assert.equal(isSettled(q, ctx), false, q);
 });

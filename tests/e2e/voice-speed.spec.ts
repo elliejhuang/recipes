@@ -120,3 +120,69 @@ test("the ring is there only while it listens, with the word beside it", async (
   await expect(page.getByText("Speaking", { exact: true })).toBeVisible();
   await expect(ring).toHaveCount(0);
 });
+
+/** Dec 25: "It may be acting on half a sentence or getting cut off." */
+const listenEnded = (page: Page, n: number) => expect.poll(() => listens(page)).toBe(n);
+
+test("half a question the phone ended is joined to the rest and answered once", async ({ page }) => {
+  await open(page);
+  await hear(page, "how much chicken in");
+  // The phone gave up waiting; the app opens the microphone again without a word.
+  await listenEnded(page, 2);
+  expect(await spoken(page)).toHaveLength(0);
+  await hear(page, "grams");
+  await expect.poll(async () => (await spoken(page)).length).toBe(1);
+  expect((await spoken(page))[0].text).toMatch(/^\d+ grams of .*chicken/i);
+  const log = await page.evaluate(() => JSON.parse(localStorage.getItem("recipe-box:voice-log@1")!));
+  expect(log).toHaveLength(1);
+  expect(log[0]).toMatchObject({ heard: ["how much chicken in", "grams"], by: "app", ended: "short pause", sound: "started" });
+  expect(log[0].said).toMatch(/^\d+ grams/);
+});
+
+test("half a question with nothing after it is still answered", async ({ page }) => {
+  await open(page);
+  await hear(page, "how much chicken in");
+  await expect.poll(async () => (await spoken(page)).length, { timeout: 8_000 }).toBe(1);
+  await listenEnded(page, 3);
+});
+
+test("a pause before 'in grams' doesn't get the short-pause answer", async ({ page }) => {
+  await open(page);
+  await hear(page, "how much chicken");
+  await page.waitForTimeout(700);
+  expect(await spoken(page)).toHaveLength(0);
+  await hear(page, "how much chicken in grams");
+  await expect.poll(async () => (await spoken(page)).length).toBe(1);
+  expect((await spoken(page))[0].text).toMatch(/^\d+ grams/);
+});
+
+test("Ellie's three: two go to Claude and are spoken once, the conversion is built in", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("**/api/cook/ask", async (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ status: 204 });
+    asked.push(r.request().postDataJSON().question);
+    await r.fulfill({ json: { reply: `Claude on: ${asked.at(-1)}` } });
+  });
+  await open(page);
+  const questions = ["What seasonings should I add to this?", "Do I really need oil?", "Convert the chicken to grams."];
+  for (const [i, q] of questions.entries()) {
+    await hear(page, q);
+    await expect.poll(async () => (await spoken(page)).length).toBe(i + 1);
+    await listenEnded(page, i + 2);
+  }
+  expect(asked).toEqual(questions.slice(0, 2));
+  const said = (await spoken(page)).map((s) => s.text);
+  expect(said.slice(0, 2)).toEqual(asked.map((q) => `Claude on: ${q}`));
+  expect(said[2]).toMatch(/^\d+ grams/);
+  await page.getByRole("link", { name: "What it heard" }).click();
+  await expect(page.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByText("Answered by Claude", { exact: false })).toHaveCount(2);
+});
+
+test("with Claude out of reach, a likely amount is said instead of an apology", async ({ page }) => {
+  await page.route("**/api/cook/ask", (r) => r.fulfill({ status: r.request().method() === "GET" ? 204 : 502, body: "" }));
+  await open(page);
+  await hear(page, "how much chicken goes inside the wrap");
+  await expect.poll(async () => (await spoken(page)).length).toBe(1);
+  expect((await spoken(page))[0].text).toMatch(/chicken/i);
+});
