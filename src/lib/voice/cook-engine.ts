@@ -4,12 +4,12 @@
  * the grocery list) and returns what to say and what to change. Pure: the
  * screen applies the effects, so every phrasing is testable without a phone.
  */
-import { amountIn, computeMacros, describeAmount, lineFor, nameOfLine, swapsOf } from "@/lib/cook/ingredients";
+import { amountIn, computeMacros, describeAmount, gramsOfFood, lineFor, nameOfLine, swapsOf } from "@/lib/cook/ingredients";
 import type { CookIngredient, DayTotals, GroceryRow } from "@/lib/cook/types";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { MODIFIERS, normalizeUnit } from "@/lib/units";
 import type { PlanMacros } from "@/lib/plan/types";
-import { answerCore, normalize, parseDuration } from "./intents";
+import { answerCore, convert, normalize, parseDuration, speakable } from "./intents";
 
 export type CookCtx = {
   title: string;
@@ -204,12 +204,45 @@ const unitsRe = "(?:cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|ounces?|
  */
 function askedUnit(s: string): string | null {
   const m = s.match(new RegExp(`\\b(?:how (?:many|much)|in|into|to|as) (${unitsRe})\\b`)) ?? s.match(/(?<!\d )\b(grams?|ounces?|oz|pounds?|kilograms?|milliliters?)\b/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  // "How many cloves of garlic?": things you count, so only right after "how many".
+  const counted = s.match(/\bhow many (cloves|slices|sticks|sheets|pieces|links|cans)\b/);
+  return counted ? counted[1] : null;
+}
+
+/** "How many grams is one egg", "how many grams are in a stick of butter": a food by the piece, whatever this recipe uses. */
+function pieceWeight(s: string): string | null {
+  const m = s.match(/\bhow many (grams?|ounces?|oz) (?:(?:is|are|in|does|do|there|would|be) )*(\d+(?:\.\d+)?) (?:(large|medium|small) )?(?:(\w+) of )?([a-z ]+?)(?: weigh)?$/) ??
+    s.match(/\bhow much (?:does|do) ()(\d+(?:\.\d+)?) (?:(large|medium|small) )?(?:(\w+) of )?([a-z ]+?) weigh$/);
+  if (!m) return null;
+  const unit = m[4] ? normalizeUnit(m[4]) : null;
+  if (m[4] && !unit) return null;
+  const grams = gramsOfFood(m[5], Number(m[2]), unit);
+  if (grams === null) return null;
+  const to = m[1] && normalizeUnit(m[1]) === "oz" ? "ounces" : "grams";
+  const n = Number(m[2]);
+  const what = [formatCount(n), m[3], m[4] && `${m[4]} of`, m[5]].filter(Boolean).join(" ");
+  return `${what} ${n > 1 ? "are" : "is"} about ${speakable(to === "ounces" ? grams / 28.3495 : grams, to)}.`;
+}
+const formatCount = (n: number) => (n === 0.5 ? "Half a" : String(n));
+
+/** "Half the yogurt", "a third of the rice": how much of it she's asking about. */
+function partOf(s: string): number {
+  if (/\bhalf (?:of )?(?:the|my|that|this|it)\b/.test(s)) return 0.5;
+  const m = s.match(/\b(0\.\d+) (?:the|my|that|it)\b/);
+  if (m) return m[1] === "0.333" ? 1 / 3 : m[1] === "0.667" ? 2 / 3 : Number(m[1]);
+  if (/\b(?:double|twice) (?:the|my|that|it)\b/.test(s)) return 2;
+  return 1;
 }
 
 /** Nothing in it but the unit ("no, in grams", "how many grams"), so it's about the ingredient before. */
 const UNIT_ONLY = new Set("no not i said meant mean want need asked for the it its is was that this in to as into how many much of what whats about and ok okay sorry please actually just give me tell can you do does weigh be would".split(" "));
 const isUnitOnly = (s: string) => s.split(" ").every((w) => UNIT_ONLY.has(w) || normalizeUnit(w) !== null);
+
+/** What a plain request for a swap is made of, besides the ingredient. */
+const SWAP_TALK = tokens(
+  "swap swaps swapped substitute substitutes substitution replace replacement alternative alternatives instead switch use using good best another other else can could would should there have got give show suggest list out options option change something anything there that this",
+);
 
 const say = (n: number | null, word: string) => `${Math.round(n ?? 0)} ${word}`;
 
@@ -304,6 +337,15 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
       const parts = [m ? `${m} minute${m === 1 ? "" : "s"}` : "", sec ? `${sec} second${sec === 1 ? "" : "s"}` : ""].filter(Boolean);
       return done(`${parts.join(" and ")} left.`);
     }
+    if (core.kind === "unknown") {
+      // "What's 120 grams in cups?" right after the yogurt means yogurt.
+      const about = /depends on the food/.test(core.text) ? ctx.ingredients.find((i) => i.id === ctx.focus) : null;
+      const m = about && s.match(new RegExp(`(\\d+(?:\\.\\d+)?) (${unitsRe}) (?:to|in|into) (${unitsRe})$`));
+      const again = m ? convert(Number(m[1]), m[2], m[3], about.name.toLowerCase()) : null;
+      if (again?.kind === "say") return done(again.text);
+      // A food the tables don't know: Claude has a fair idea of what it weighs.
+      if (/how much a cup of/.test(core.text)) return done(UNKNOWN_REPLY, [], false);
+    }
     return done(core.text, [], core.kind !== "unknown");
   }
 
@@ -395,7 +437,7 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   }
 
   /* "I don't have quinoa" is a cook asking for help, not a list to edit: offer the swap, or how to put it back. */
-  const without = s.match(/^(?:oh |so |wait )?i dont have (?:any |enough )?(.+)$/);
+  const without = s.match(/^(?:oh |so |wait |but |and |ok |okay |what if )*(?:i dont have|(?:im|were) (?:all )?out of|(?:i|we) ran out of|i have no|theres no) (?:any |enough |more )*(.+)$/);
   if (without) {
     const ing = findIngredient(without[1], ctx.ingredients);
     if (ing && swapsOf(ing).length) return interpret(`swap ${ing.name}`, ctx);
@@ -515,6 +557,8 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   const swapVerb = /\b(swap|swaps|substitute|substitutes|substitution|substitutions|replace|replacement|alternative|alternatives|instead|switch|swapped)\b/.test(s);
   const useVerb = /\b(use|using|go with|pick|choose|take|ill have|lets do)\b|\bswitch to\b|\bswap (it )?(to|for|with)\b/.test(s);
   const hasNumber = /\d/.test(sa);
+  // "A good swap" has no amount in it, but "a cup" does.
+  const hasAmount = hasNumber && (/\d/.test(normalize(input.replace(/\b(?:an?|one)\b/gi, " "))) || new RegExp(`\\b1 ${unitsRe}\\b`).test(sa));
 
   const optionMatch = (candidates: CookIngredient[]): { ing: CookIngredient; line: string } | null => {
     const sentence = new Set(tokens(s));
@@ -552,18 +596,21 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   }
 
   if (swapVerb || useVerb) {
-    const whole = optionMatch(ctx.ingredients);
+    // "Can I use sour cream instead of yogurt?" is a question, even when sour cream is one of the saved swaps.
+    const whole = /^(?:(?:so|ok|okay|and|wait|hey|um) )*(?:can|could|should|what if) (?:i|we)\b/.test(s) && !/\bswap\b/.test(s) ? null : optionMatch(ctx.ingredients);
     if (whole && !(hasNumber && findIngredient(s, ctx.ingredients, true))) {
       return done(`${macroAfter(ctx, { type: "swap", id: whole.ing.id, line: whole.line })} Using ${nameOfLine(whole.line).toLowerCase()} instead of ${whole.ing.name.toLowerCase()}.`, [
         { type: "swap", id: whole.ing.id, line: whole.line },
         { type: "pending-swap", id: null },
       ]);
     }
-    if (swapVerb && !hasNumber) {
+    if (swapVerb && !hasAmount) {
       const target = findIngredient(s, ctx.ingredients) ?? (/\b(it|that|this)\b/.test(s) ? ctx.ingredients.find((i) => i.id === ctx.focus) ?? null : null);
       if (target) {
         const options = swapsOf(target);
-        if (!options.length) return done(`There are no swaps saved for the ${target.name.toLowerCase()}.`, [{ type: "focus", id: target.id }]);
+        // Nothing saved, or she named something of her own ("sour cream instead of the yogurt"): Claude knows food.
+        const own = new Set([...tokens(target.name), ...SWAP_TALK]);
+        if (!options.length || tokens(s).some((w) => !own.has(w))) return done(UNKNOWN_REPLY, [], false);
         const spoken = options.map((l) => nameOfLine(l).toLowerCase());
         return done(
           `Instead of the ${target.name.toLowerCase()}, you could use ${list(spoken).replace(" and ", " or ")}. Say use and the name to switch.`,
@@ -636,22 +683,26 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   }
 
   /* Ingredients. */
+  const listIn = askedUnit(s);
   if (/\b(read|list|tell me|say|what are|whats|show)\b.*\bingredients?\b|^ingredients?$|\bwhat do i need\b|\bwhat goes in\b|\bwhat am i using\b/.test(s) && !target) {
     if (!ctx.ingredients.length) return done("This recipe has no ingredients saved.");
     const parts = ctx.ingredients.map((i) => {
       const a = describeAmount(i);
-      return a.primary === "–" ? i.name.toLowerCase() : `${a.brief} ${i.name.toLowerCase()}`;
+      return a.primary === "–" ? i.name.toLowerCase() : `${(listIn && amountIn(i, listIn)) ?? a.brief} ${i.name.toLowerCase()}`;
     });
     return done(`You need ${list(parts)}.`);
   }
 
   // "How many grams of protein are in the yogurt?" isn't about how much yogurt: Claude answers it.
   if (target && macroWord && !tokens(target.name).includes(macroWord[1])) return done(UNKNOWN_REPLY, [], false);
-  const wanted = hasNumber ? null : askedUnit(s);
+  const piece = hasNumber ? pieceWeight(s) : null;
+  if (piece) return done(piece, target ? [{ type: "focus", id: target.id }] : []);
+  const part = partOf(s);
+  const wanted = hasAmount && part === 1 ? null : askedUnit(s);
   const about = target ?? (wanted && isUnitOnly(s) ? ctx.ingredients.find((i) => i.id === ctx.focus) ?? null : null);
   if (about && wanted && about.quantity !== null) {
     // Never the recipe's unit instead of the one she asked for: without a sure answer, Claude gets the question.
-    const amount = amountIn(about, wanted);
+    const amount = amountIn(about, wanted, part);
     if (!amount) return done(UNKNOWN_REPLY, [], false);
     return done(`${amount.charAt(0).toUpperCase()}${amount.slice(1)} of ${about.name.toLowerCase()}.`, [{ type: "focus", id: about.id }]);
   }
@@ -685,7 +736,7 @@ const DANGLING = /\b(?:a|an|the|my|of|in|to|for|with|and|or|is|are|was|how|many|
 export function isSettled(text: string, ctx: CookCtx): boolean {
   if (ctx.pendingTimer || ctx.pendingFinish || DANGLING.test(text.trim())) return false;
   const out = interpret(text, { ...ctx, focus: null });
-  return out.ok && !out.ignore && out.reply !== UNKNOWN_REPLY && out.effects.every((e) => ["step", "focus", "stop-speaking"].includes(e.type));
+  return out.ok && !out.ignore && out.reply !== UNKNOWN_REPLY && out.effects.every((e) => ["step", "focus", "stop-speaking", "pending-swap"].includes(e.type));
 }
 
 /**

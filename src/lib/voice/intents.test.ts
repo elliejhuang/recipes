@@ -6,7 +6,7 @@
 import { buildIngredients, computeMacros, describeAmount } from "@/lib/cook/ingredients";
 import { fixtureCook } from "@/lib/cook/fixtures";
 import { answer } from "./intents";
-import { applyEffect, interpret, type CookCtx } from "./cook-engine";
+import { applyEffect, interpret, UNKNOWN_REPLY, type CookCtx } from "./cook-engine";
 
 const fresh = (over: Partial<CookCtx> = {}): CookCtx => ({
   title: fixtureCook.title,
@@ -141,7 +141,8 @@ expect(["say that again"], says(/last answer/), { lastReply: "The last answer." 
 /* Swaps. */
 expect(["swap the chicken", "what can I swap for the chicken", "what can I use instead of the chicken", "any substitutes for chicken"],
   (o) => /salmon/.test(o.reply.toLowerCase()) && /tofu/.test(o.reply.toLowerCase()) && o.effects.some((e) => e.type === "pending-swap"));
-expect(["swap the eggs"], says(/no swaps/));
+// Feedback r12: nothing saved to swap to is a question for Claude, not a dead end.
+expect(["swap the eggs"], (o) => o.reply === UNKNOWN_REPLY && !o.effects.length);
 expect(["use the salmon", "use salmon instead", "go with the salmon", "swap to salmon", "switch to the salmon"],
   (o) => o.effects.some((e) => e.type === "swap" && /salmon/.test(e.line)), { pendingSwap: ingId("chicken") });
 expect(["use the tofu", "the second one", "use the second option"],

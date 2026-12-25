@@ -7,7 +7,7 @@ import { estimateIngredient, toGrams, type EstimateInput, type Macros } from "@/
 import { lookupFood } from "@/lib/food-data";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { formatMeasure, formatQuantity, formatUnit, normalizeUnit, toBase, unitFamily } from "@/lib/units";
-import { speakable, spokenUnit } from "@/lib/voice/intents";
+import { cupGrams, speakable, spokenUnit } from "@/lib/voice/intents";
 import type { PlanMacros } from "@/lib/plan/types";
 import type { CookIngredient, CookSlot } from "./types";
 
@@ -84,54 +84,108 @@ export type Amount = {
   brief: string;
 };
 
-/** A cup of yogurt, for brands the food table only knows by the container. */
-const YOGURT_CUP_G = 245;
+/** What one of something weighs, for spoken answers about foods the table doesn't count. */
+const ONE_G: [RegExp, number][] = [
+  [/\b(clementine|mandarin|tangerine)s?\b/i, 75],
+  [/\bpears?\b/i, 180],
+  [/\brice cakes?\b/i, 9],
+  [/\b(medjool )?dates?\b/i, 24],
+];
 
-/** The weight a line gives in brackets, for one of whatever it counts: 150 for "1 Oikos cup (150 g)", 75 for "2 pitas (150 g)". */
-function writtenGramsEach(line: string): number | null {
+const BRACKETS = /\(([^)]*)\)/g;
+
+/**
+ * The other measure a line gives in brackets, for one of whatever the line counts: "1 Oikos cup (150 g)" is 150 g each,
+ * "30 g oats (1/3 cup)" is 1/90 of a cup per gram. `want` picks the unit, or the kind of unit.
+ */
+function writtenEach(line: string, want: (unit: string | null) => boolean): { quantity: number; unit: string } | null {
   const p = parseIngredientLine(line);
-  const m = line.match(/\(\s*(?:about |~\s*)?(\d+(?:\.\d+)?)\s*-?\s*(kg|g|grams?|oz|ounces?|lbs?|pounds?)\b([^)]*)\)/i);
-  if (!m || !p.quantity) return null;
-  const grams = toBase(Number(m[1]), normalizeUnit(m[2]));
-  if (grams === null) return null;
-  // "2 (15 oz) cans" and "2 cans (15 oz each)" give the weight of one.
-  const each = /\beach\b/i.test(m[3]) || /^\s*[\d\s./¼½¾⅓⅔⅛]+$/.test(line.slice(0, m.index));
-  return each ? grams : grams / p.quantity;
+  if (!p.quantity) return null;
+  for (const m of line.matchAll(BRACKETS)) {
+    const text = m[1].replace(/^\s*(?:about|scant|heaping|~)\s*/i, "");
+    // One measure and nothing else, so not "(40 g grated, 80 g sliced)" or "(8 in)".
+    const found = text.match(/^([\d\s./¼½¾⅓⅔⅛⅜⅝⅞]+?)\s*-?\s*([a-z]+)\.?(\s+each)?$/i);
+    const unit = found ? normalizeUnit(found[2]) : null;
+    if (!found || !unit || !want(unit)) continue;
+    const quantity = parseIngredientLine(`${found[1]} ${unit} x`).quantity;
+    if (!quantity) continue;
+    // "2 (15 oz) cans" and "2 cans (15 oz each)" give the measure of one.
+    const each = found[3] !== undefined || /^\s*[\d\s./¼½¾⅓⅔⅛]+$/.test(line.slice(0, m.index));
+    return { quantity: each ? quantity : quantity / p.quantity, unit };
+  }
+  return null;
 }
 
-/** What an ingredient weighs: its own weight, the one its line gives in brackets, or the food table's. Null when unknown. */
-export function gramsOf(ing: CookIngredient): number | null {
-  const { quantity: q, unit } = ing;
-  if (q === null) return null;
-  if (unitFamily(unit) === "weight") return toBase(q, unit);
-  // A changed amount rewrites the line without its brackets, so look at the recipe's own words too.
+/** The same, for this ingredient at its current amount. A changed amount loses its brackets, so the recipe's own words count too. */
+function writtenMeasure(ing: CookIngredient, want: (unit: string | null) => boolean) {
   for (const line of [ing.line, ing.base, ing.written?.line, ...(ing.written?.options ?? [])]) {
-    if (!line || nameOfLine(line).toLowerCase() !== ing.name.toLowerCase() || parseIngredientLine(line).unit !== unit) continue;
-    const each = writtenGramsEach(line);
-    if (each !== null) return each * q;
+    if (!line || nameOfLine(line).toLowerCase() !== ing.name.toLowerCase() || parseIngredientLine(line).unit !== ing.unit) continue;
+    const each = writtenEach(line, want);
+    if (each) return { quantity: each.quantity * ing.quantity!, unit: each.unit };
   }
-  const known = toGrams(asInput(ing));
-  if (known !== null) return known;
-  const ml = unitFamily(unit) === "volume" ? toBase(q, unit) : null;
-  return ml !== null && /\b(yogh?urt|oikos)\b/i.test(ing.name) ? (ml / 236.588) * YOGURT_CUP_G : null;
+  return null;
 }
 
-/** The amount in the unit that was asked for ("about 150 grams"), or null when it can't be worked out. */
-export function amountIn(ing: CookIngredient, asked: string): string | null {
-  const to = normalizeUnit(asked);
-  const one = to ? toBase(1, to) : null;
-  if (!to || one === null || ing.quantity === null) return null;
-  const say = (n: number) => speakable(n, spokenUnit(to));
-  if (unitFamily(ing.unit) === unitFamily(to)) {
-    const same = say(toBase(ing.quantity, ing.unit)! / one);
-    return ing.unit === to ? same : `about ${same}`;
+/** What some amount of a food weighs, or null when that isn't known. */
+export function gramsOfFood(name: string, quantity: number, unit: string | null): number | null {
+  const family = unitFamily(unit);
+  if (family === "weight") return toBase(quantity, unit);
+  if (family === "volume") {
+    const cup = cupGrams(name);
+    return cup ? (toBase(quantity, unit)! / 236.588) * cup : null;
   }
+  const known = toGrams({ quantity, unit, name, raw: name });
+  if (known !== null || unit) return known;
+  const one = ONE_G.find(([pattern]) => pattern.test(name));
+  return one ? one[1] * quantity : null;
+}
+
+/** What an ingredient weighs: its own weight, the one its line gives in brackets, or what the food usually does. */
+export function gramsOf(ing: CookIngredient): number | null {
+  if (ing.quantity === null) return null;
+  if (unitFamily(ing.unit) === "weight") return toBase(ing.quantity, ing.unit);
+  const written = writtenMeasure(ing, (u) => unitFamily(u) === "weight");
+  return written ? toBase(written.quantity, written.unit) : gramsOfFood(ing.name, ing.quantity, ing.unit);
+}
+
+/** Says an amount given in the smallest measure (g or ml), stepping down from a cup or spoon it wouldn't fill. */
+function sayMeasure(base: number, unit: string): string {
+  const spoon = unit === "cup" && base < 45 ? "tbsp" : unit;
+  const use = spoon === "tbsp" && base < 11 ? "tsp" : spoon;
+  const said = speakable(base / toBase(1, use)!, spokenUnit(use));
+  return use === unit ? `about ${said}` : `only about ${said}`;
+}
+
+/**
+ * The amount in the unit that was asked for ("about 150 grams"), or null when it can't be worked out. `part` asks about
+ * some of it: 0.5 for "half the yogurt".
+ */
+export function amountIn(whole: CookIngredient, asked: string, part = 1): string | null {
+  const to = normalizeUnit(asked);
+  if (!to || whole.quantity === null) return null;
+  const ing = { ...whole, quantity: whole.quantity * part };
+  // The recipe's own number, not rounded.
+  if (to === "g" && ing.unit === "g") return `${Math.round(ing.quantity * 10) / 10} ${ing.quantity === 1 ? "gram" : "grams"}`;
+  if (to === ing.unit) return unitFamily(to) === "count" ? countOf(ing.quantity, to) : speakable(ing.quantity, spokenUnit(to));
+
+  if (unitFamily(to) === "count") {
+    const written = writtenMeasure(ing, (u) => u === to);
+    if (written) return countOf(written.quantity, to);
+    const one = lookupFood(ing.name)?.gramsPerUnit?.[to];
+    const grams = one ? gramsOf(ing) : null;
+    return one && grams !== null ? `about ${countOf(Math.max(0.5, Math.round((grams / one) * 2) / 2), to)}` : null;
+  }
+  if (unitFamily(ing.unit) === unitFamily(to)) return sayMeasure(toBase(ing.quantity, ing.unit)!, to);
+  const written = writtenMeasure(ing, (u) => unitFamily(u) === unitFamily(to));
+  if (written) return sayMeasure(toBase(written.quantity, written.unit)!, to);
   const grams = gramsOf(ing);
   if (grams === null) return null;
-  if (unitFamily(to) === "weight") return `about ${say(grams / one)}`;
-  const cup = lookupFood(ing.name)?.gramsPerCup;
-  return cup ? `about ${say(((grams / cup) * 236.588) / one)}` : null;
+  if (unitFamily(to) === "weight") return sayMeasure(grams, to);
+  const cup = cupGrams(ing.name);
+  return cup ? sayMeasure((grams / cup) * 236.588, to) : null;
 }
+
+const countOf = (n: number, unit: string) => `${formatQuantity(n)} ${formatUnit(unit, n)}`;
 
 const roundGrams = (g: number) => (g >= 100 ? Math.round(g / 5) * 5 : Math.round(g));
 
