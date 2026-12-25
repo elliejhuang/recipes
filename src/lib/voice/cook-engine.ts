@@ -4,12 +4,12 @@
  * the grocery list) and returns what to say and what to change. Pure: the
  * screen applies the effects, so every phrasing is testable without a phone.
  */
-import { computeMacros, describeAmount, lineFor, nameOfLine, swapsOf } from "@/lib/cook/ingredients";
+import { amountIn, computeMacros, describeAmount, lineFor, nameOfLine, swapsOf } from "@/lib/cook/ingredients";
 import type { CookIngredient, DayTotals, GroceryRow } from "@/lib/cook/types";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { MODIFIERS, normalizeUnit } from "@/lib/units";
 import type { PlanMacros } from "@/lib/plan/types";
-import { answerCore, convert, normalize, parseDuration, spokenUnit } from "./intents";
+import { answerCore, normalize, parseDuration, spokenUnit } from "./intents";
 
 export type CookCtx = {
   title: string;
@@ -172,6 +172,7 @@ const singular = (w: string) =>
 
 const tokens = (text: string) =>
   normalize(text)
+    .replace(/\byoghurt/g, "yogurt")
     .split(" ")
     .map(singular)
     .filter((w) => w.length > 2 && !STOP.has(w) && !MODIFIERS.has(w) && !/^\d/.test(w));
@@ -196,6 +197,19 @@ function findIngredient(s: string, ings: CookIngredient[], needFull = false): Co
 }
 
 const unitsRe = "(?:cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|ounces?|oz|pounds?|lbs?|milliliters?|ml|kilograms?|kg|liters?|l)";
+
+/**
+ * The unit a question wants its answer in: "how many grams", "in ounces", "no, grams". Weights count anywhere in the
+ * sentence; cups and spoons only where they're asked for, since "the yogurt cup" is a thing, not a unit.
+ */
+function askedUnit(s: string): string | null {
+  const m = s.match(new RegExp(`\\b(?:how (?:many|much)|in|into|to|as) (${unitsRe})\\b`)) ?? s.match(/(?<!\d )\b(grams?|ounces?|oz|pounds?|kilograms?|milliliters?)\b/);
+  return m ? m[1] : null;
+}
+
+/** Nothing in it but the unit ("no, in grams", "how many grams"), so it's about the ingredient before. */
+const UNIT_ONLY = new Set("no not i said meant mean want need asked for the it its is was that this in to as into how many much of what whats about and ok okay sorry please actually just give me tell can you do does weigh be would".split(" "));
+const isUnitOnly = (s: string) => s.split(" ").every((w) => UNIT_ONLY.has(w) || normalizeUnit(w) !== null);
 
 const say = (n: number | null, word: string) => `${Math.round(n ?? 0)} ${word}`;
 
@@ -631,17 +645,19 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
     return done(`You need ${list(parts)}.`);
   }
 
+  // "How many grams of protein are in the yogurt?" isn't about how much yogurt: Claude answers it.
+  if (target && macroWord && !tokens(target.name).includes(macroWord[1])) return done(UNKNOWN_REPLY, [], false);
+  const wanted = hasNumber ? null : askedUnit(s);
+  const about = target ?? (wanted && isUnitOnly(s) ? ctx.ingredients.find((i) => i.id === ctx.focus) ?? null : null);
+  if (about && wanted && about.quantity !== null) {
+    // Never the recipe's unit instead of the one she asked for: without a sure answer, Claude gets the question.
+    const amount = amountIn(about, wanted);
+    if (!amount) return done(UNKNOWN_REPLY, [], false);
+    return done(`${amount.charAt(0).toUpperCase()}${amount.slice(1)} of ${about.name.toLowerCase()}.`, [{ type: "focus", id: about.id }]);
+  }
   if (target && /\b(how (much|many)|whats|what is|what are|amount|quantity|tell me|how big)\b/.test(s)) {
     const a = describeAmount(target);
-    const asked = s.match(new RegExp(`\\b(?:how (?:many|much) |in |as )(${unitsRe})\\b`));
     const eff: Effect[] = [{ type: "focus", id: target.id }];
-    if (asked && target.quantity !== null && target.unit) {
-      const to = normalizeUnit(asked[1]);
-      if (to && to !== target.unit) {
-        const c = convert(target.quantity, target.unit, spokenUnit(to), target.name.toLowerCase());
-        if (c.kind === "say") return done(c.text, eff);
-      }
-    }
     if (a.primary === "–") return done(`The ${target.name.toLowerCase()} has no set amount. Use as much as you like.`, eff);
     if (target.unit === null) return done(`${a.spoken} ${target.name.toLowerCase()}.`, eff);
     return done(`${target.name}: ${a.spoken}.`, eff);
@@ -656,6 +672,20 @@ export function interpret(input: string, ctx: CookCtx): Outcome {
   if (s.length < 4 || wordCount < 2 || s.split(" ").every((w) => FILLER.has(w))) return { reply: "", ok: true, ignore: true, effects: [] };
   if (isSmallTalk(s, ctx)) return { reply: "", ok: true, ignore: true, effects: [] };
   return done(UNKNOWN_REPLY, [], false);
+}
+
+/** Words that mean the sentence isn't over. */
+const DANGLING = /\b(?:a|an|the|my|of|in|to|for|with|and|or|is|are|was|how|many|much|what|about|from|into|by)$/i;
+
+/**
+ * Whether what's been heard so far is already a whole question or command, so a short pause is enough to answer it.
+ * Only for things that change nothing (amounts, steps, macros): a changed amount or a timer waits for the full pause,
+ * and so does anything that leans on the ingredient before ("how many grams" may still become "of chicken").
+ */
+export function isSettled(text: string, ctx: CookCtx): boolean {
+  if (ctx.pendingTimer || ctx.pendingFinish || DANGLING.test(text.trim())) return false;
+  const out = interpret(text, { ...ctx, focus: null });
+  return out.ok && !out.ignore && out.reply !== UNKNOWN_REPLY && out.effects.every((e) => ["step", "focus", "stop-speaking"].includes(e.type));
 }
 
 /**
