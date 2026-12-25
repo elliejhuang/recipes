@@ -13,7 +13,15 @@ const TABS = [
 export type WeekTab = (typeof TABS)[number]["key"];
 
 /** Ellie, Dec 25: "I want to be able to see the meals that I didn't skip in like a clearer way, or the meals I did skip ... And the meals that I made". */
-export function WeekTabs({ tab, onTab, counts, children }: { tab: WeekTab; onTab(t: WeekTab): void; counts: Record<WeekTab, number>; children: ReactNode }) {
+export function WeekTabs({ tab, onTab, counts, plan, children }: {
+  tab: WeekTab;
+  onTab(t: WeekTab): void;
+  counts: Record<WeekTab, number>;
+  /** What "To make" shows. */
+  plan: ReactNode;
+  /** What the other two show. */
+  children: ReactNode;
+}) {
   return (
     <>
       <div
@@ -36,7 +44,7 @@ export function WeekTabs({ tab, onTab, counts, children }: { tab: WeekTab; onTab
             role="tab"
             id={`week-tab-${t.key}`}
             aria-selected={tab === t.key}
-            aria-controls="week-panel"
+            aria-controls={tab === t.key ? `week-panel-${t.key}` : undefined}
             tabIndex={tab === t.key ? 0 : -1}
             onClick={() => onTab(t.key)}
             // The whole 44px takes the tap; the white part sits 3px inside it, as on Ingredients and Steps.
@@ -49,9 +57,16 @@ export function WeekTabs({ tab, onTab, counts, children }: { tab: WeekTab; onTab
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="week-panel" aria-labelledby={`week-tab-${tab}`}>
-        {children}
+      {/* Out of sight, not removed: a card that was just skipped is still sliding away, and only then says so. It keeps its
+          width too, or every card would measure its height again on the way back. */}
+      <div role="tabpanel" id="week-panel-todo" aria-labelledby="week-tab-todo" inert={tab !== "todo"} className={tab === "todo" ? undefined : "invisible h-0 overflow-hidden"}>
+        {plan}
       </div>
+      {tab !== "todo" && (
+        <div role="tabpanel" id={`week-panel-${tab}`} aria-labelledby={`week-tab-${tab}`}>
+          {children}
+        </div>
+      )}
     </>
   );
 }

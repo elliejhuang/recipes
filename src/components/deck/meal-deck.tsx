@@ -367,8 +367,11 @@ export function MealDeck({
         {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
         <TopBar title="Plan" action="import" />
         <PlanVoiceTab />
-        <WeekTabs tab={tab} onTab={setTab} counts={counts}>
-          {list ?? (
+        <WeekTabs
+          tab={tab}
+          onTab={setTab}
+          counts={counts}
+          plan={
             <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
               <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
               <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
@@ -380,7 +383,9 @@ export function MealDeck({
                 </Link>
               )}
             </div>
-          )}
+          }
+        >
+          {list}
         </WeekTabs>
         {sheets}
       </div>
@@ -394,11 +399,14 @@ export function MealDeck({
       {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
       <PlanVoiceTab href={cookNext && `${cookHref(cookNext.id)}?listen=1`} />
 
-      <WeekTabs tab={tab} onTab={(t) => { setSwiped(null); setTab(t); }} counts={counts}>
-        {list}
-        {/* Out of sight, not removed: a card that was just skipped is still sliding away, and only then says so. It keeps
-            its width too, or every card would measure its height again on the way back. */}
-        <div inert={tab !== "todo"} className={tab === "todo" ? undefined : "invisible h-0 overflow-hidden"}>
+      <WeekTabs
+        tab={tab}
+        onTab={(t) => {
+          setSwiped(null);
+          setTab(t);
+        }}
+        counts={counts}
+        plan={
           <div className="mt-6 flex flex-col gap-3">
             {queue.map((m, i) => (
               <Fragment key={m.id}>
@@ -429,7 +437,9 @@ export function MealDeck({
               </Fragment>
             ))}
           </div>
-        </div>
+        }
+      >
+        {list}
       </WeekTabs>
 
       {swapMeal && (
