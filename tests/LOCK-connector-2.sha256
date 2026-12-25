@@ -1,0 +1,3 @@
+bec6f56732cc5721d9b5427801fde1047c39e961f439fff7d41c10be1c987372  tests/unit/connector-2.test.ts
+ad2719f28e1ec2c7840d12ba6171b33dd5844cb778de46730d9b5c3ebd7bc0d4  tests/e2e/connector-2.spec.ts
+fb46f1ddb27ac5de7061dac1ca559d3f31d65cf0a5302f42778699e4b32ce59c  tests/connector-2.sh

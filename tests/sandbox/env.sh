@@ -10,3 +10,5 @@ export DIRECT_DATABASE_URL=$DATABASE_URL
 export NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= SUPABASE_SECRET_KEY= SUPABASE_SERVICE_ROLE_KEY=
 export ANTHROPIC_API_KEY= VERCEL_OIDC_TOKEN= APP_PASSCODE= CRON_SECRET=
 export OFFLINE_DB=
+# A made-up key, so the Claude connector can be tested. Live, it is off until a real one is set.
+export MCP_TOKEN=${MCP_TOKEN-sandbox-only-connector-key-000000}

@@ -5,19 +5,19 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-24
-**Live version:** `main` at 0b68475 (PR #22), deployed on Vercel
+**Live version:** `main` at 1b7c3a7 (PR #25), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet (PR #22). The rest of round 11 is together in PR #25, which replaces #23 and #24: even spacing, photos in Copy for Claude, and bigger centered ingredients in voice mode. Not live until Ellie merges it. Ellie tried the photo copying on their iPhone, and the words and photos both pasted into Claude.
+Rounds 9 to 11 are live. The Claude connector is rebuilt on its own branch, `claude-connector`, and replaces PR #11, which was built on an older app and shouldn't be merged. It isn't live until Ellie merges it, and stays off until a key is set (README, "Connecting Claude"). It hasn't been tried from Claude itself.
 
 ## Next
 
-1. Merge PR #25. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
+1. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
-5. Decide on PR #11 (Claude connector: save and read the week plan). Open, not reviewed.
+5. Decide on the Claude connector. If it's merged: set the key, add it in Claude, and plan one week through it. Close PR #11 either way.
 6. Decide whether Plan next week should sync between Safari and the iPhone app. Today it's saved on each device.
 
 ### Known small issues
@@ -31,6 +31,7 @@ Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, bigger centered ingredients in voice mode | #25 |
 | 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
 | 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
@@ -46,6 +47,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Claude writes the week and the app is where you act on it. It is a planner, not a calorie tracker: no daily totals, no rings, just numbers.
 - Copy for Claude puts the words first, then each photo as its own clipboard item, so the app pasted into needn't pick one. Browsers that can't do that get the words alone. "Copy only the words" shows after a copy with photos.
 - Plan next week is one editable page with a single Copy for Claude. Low ratings fill "Recipes I don't like" and go to Claude.
+- The Claude connector reads the week and saves a plan, nothing else. It needs no database changes and doesn't see the answers in Plan next week, which stay on the device. A save that would lose a week under way is refused until the user says yes, and the same plan sent twice is saved once.
 - Lunch and dinner are separate labels over one shared set of recipes.
 
 **Plan**

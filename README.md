@@ -130,6 +130,21 @@ Push to GitHub, import the repo on Vercel, and copy all four environment
 variables from `.env.local` into the project's settings. Nothing else to
 configure.
 
+## Connecting Claude
+
+`/api/mcp` lets Claude read the current week (`get_my_week`) and save a new one
+(`save_week_plan`), so nothing has to be pasted. Saving goes through the same
+code as a pasted reply. If it would lose a week that's under way, Claude is told
+to ask first. It needs no database changes, and it's off until you set a key:
+
+1. Make one with `openssl rand -hex 32`. Add it on Vercel as `MCP_TOKEN` and
+   redeploy.
+2. In Claude, open Settings → Connectors → Add custom connector, and enter
+   `https://<your-app>/api/mcp?token=<the key>`.
+
+Treat that address like a password: anyone who has it can read and replace your
+plan. To shut it off, remove `MCP_TOKEN` and redeploy.
+
 ## A note on the photo bucket
 
 `npm run db:setup` creates the `recipe-photos` bucket as **public**, meaning
