@@ -4,17 +4,20 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-24
-**Live version:** `main` at 0b68475 (PR #22), deployed on Vercel
+**Last updated:** 2026-12-25
+**Live version:** `main` at 1b7c3a7 (PR #25), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet (PR #22). The rest of round 11 is together in PR #25, which replaces #23 and #24: even spacing, photos in Copy for Claude, and bigger centered ingredients in voice mode. Not live until Ellie merges it. Ellie tried the photo copying on their iPhone, and the words and photos both pasted into Claude.
+Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25) is under way, one pull request per area:
+
+- Plan's "To make / Skipped / Made" switch, with undo and "Make today". Built on `claude/project-thread-h3eqzx`; not live until Ellie merges it.
+- Voice speed and right answers, a clearer listening orb, and steps that scroll like the alarm picker: other branches.
 
 ## Next
 
-1. Merge PR #25. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
-2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
+1. Merge round 12. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
+2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9, 10 and 12 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
 5. Decide on PR #11 (Claude connector: save and read the week plan). Open, not reviewed.
@@ -31,6 +34,7 @@ Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, bigger centered ingredients in voice mode | #25 |
 | 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
 | 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
@@ -52,7 +56,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Swiping left halfway leaves Swap and Skip showing, to tap. All the way skips. Past the two buttons the card drags at half speed, because skipping by accident was too easy. Right is Made it.
 - The Ingredients and Steps switch shows on closed cards too; tapping a half opens the card to it.
 - No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
-- Skipped meals stay available, in the swap list and in the "Earlier this week" log.
+- Plan has three lists behind one switch: To make, Skipped and Made. It replaced the "Earlier this week" log, which was hard to notice below the cards. Skipped also holds meals that were swapped out. Made goes back through every week.
+- "Make today" adds a skipped or swapped-out meal to today and leaves the rest of the plan alone. "Undo skip" shows only while its day is still ahead, and "Undo swap" only while the meal that replaced it hasn't been made or skipped.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.
 
 **Groceries**
