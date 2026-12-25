@@ -15,6 +15,8 @@ export type Turn = {
   ms: number;
   /** What came of saying it out loud. */
   sound?: "started" | "volume down" | "never started" | `failed: ${string}`;
+  /** Whose voice it was, and why if it had to change. */
+  voice?: string;
 };
 
 const KEY = "recipe-box:voice-log@1";
@@ -43,11 +45,12 @@ export function logTurn(turn: Turn) {
 }
 
 /** How the last reply's sound went, once that's known. */
-export function logSound(at: number, sound: NonNullable<Turn["sound"]>) {
+export function logSound(at: number, sound: NonNullable<Turn["sound"]>, voice?: string) {
   const turns = readLog();
   const turn = turns.findLast((t) => t.at === at);
   if (!turn) return;
   turn.sound = sound;
+  if (voice) turn.voice = voice;
   write(turns);
 }
 
@@ -61,5 +64,5 @@ export const turnText = (t: Turn) =>
     new Date(t.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
     `Heard: ${t.heard.join(" ... ")}`,
     `Said: ${t.said ?? "(nothing)"}`,
-    `Answered by ${BY[t.by]} in ${(t.ms / 1000).toFixed(1)}s. Stopped listening: ${t.ended}.${t.sound ? ` Sound: ${t.sound}.` : ""}`,
+    `Answered by ${BY[t.by]} in ${(t.ms / 1000).toFixed(1)}s. Stopped listening: ${t.ended}.${t.sound ? ` Sound: ${t.sound}. Voice: ${t.voice ?? "Apple"}.` : ""}`,
   ].join("\n");

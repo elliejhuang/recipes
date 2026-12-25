@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { useNavSlot } from "@/components/nav-slot";
+import { unlockKokoro } from "@/lib/voice/kokoro";
 import { Orb } from "./orb";
 
 const still = () => 0;
@@ -21,7 +22,7 @@ function primeSpeech() {
 /** The orb as a way into voice mode. `size` is the orb; the tap target around it is at least 44px. */
 export function VoiceLink({ href, label = "Voice mode", size = 56, className }: { href: string; label?: string; size?: number; className?: string }) {
   return (
-    <Link href={href} aria-label={label} onPointerDown={primeSpeech} className={clsx("flex items-center justify-center rounded-full", className)}>
+    <Link href={href} aria-label={label} onPointerDown={primeSpeech} onClick={unlockKokoro} className={clsx("flex items-center justify-center rounded-full", className)}>
       <span className="block overflow-hidden rounded-full bg-white">
         <Orb state="idle" readLevel={still} size={size} />
       </span>

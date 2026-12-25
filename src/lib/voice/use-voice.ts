@@ -2,12 +2,14 @@
 
 /**
  * Hearing and speaking for cook mode, built on the browser's own speech
- * recognition and speechSynthesis (no key, no server). The iOS lessons from
+ * recognition, with replies in the Kokoro voice (./kokoro.ts) or, when that
+ * isn't set up or ready, the browser's speechSynthesis. The iOS lessons from
  * the old voice test are all here: speech is unlocked inside the first tap,
  * recognition is stopped while the app talks (or it hears itself), and it
  * starts listening again by itself once the answer is finished.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { checkKokoro, kokoroReady, loadKokoro, sayKokoro, unlockKokoro } from "./kokoro";
 import { logSound, logTurn, type Turn } from "./voice-log";
 
 type Result = ArrayLike<{ transcript: string }> & { isFinal: boolean };
@@ -167,6 +169,8 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
   const endedBy = useRef<Turn["ended"]>("phone");
   /** The logged turn whose reply is being spoken. */
   const loggedAt = useRef(0);
+  /** Stops the Kokoro reply being played. */
+  const playing = useRef<AbortController | null>(null);
   const speakTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handler = useRef(onHeard);
   const optionsRef = useRef(options);
@@ -470,6 +474,17 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     clearTimeout(unheardTimer.current);
     speakTimers.current.forEach(clearTimeout);
     speakTimers.current = [];
+    playing.current?.abort();
+    playing.current = null;
+  };
+
+  /**
+   * iOS keeps the audio session in record mode for a moment after the mic closes, and speech started inside that window
+   * comes out silent. The app switches its own session before speaking, so it only needs a beat.
+   */
+  const micWait = () => {
+    const sinceMic = Date.now() - micClosedAt.current;
+    return isNativeApp() ? Math.max(0, 100 - sinceMic) : isIOS() ? Math.max(40, 320 - sinceMic) : 40;
   };
 
   function speak(text: string) {
@@ -486,11 +501,11 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       setAudioSession("auto");
       if (activeRef.current) restart.current = setTimeout(listen, isNativeApp() ? 80 : 250);
     };
-    if (!synth) return resume();
+    if (!synth && !kokoroReady()) return resume();
     // Cancelling an idle queue can swallow the next utterance in Chrome and Safari.
-    if (synth.speaking || synth.pending) synth.cancel();
+    if (synth?.speaking || synth?.pending) synth.cancel();
     // Chrome can leave the queue paused (tab switch, long reply); a paused queue says nothing.
-    if (synth.paused) synth.resume?.();
+    if (synth?.paused) synth.resume?.();
     // Don't let the mic hear the answer.
     clearDeaf();
     setUnheard(false);
@@ -508,7 +523,6 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     // Long replies ("read all the steps") are queued in sentence groups: Chrome
     // cuts a single utterance off after about 15 seconds.
     const parts = chunk(text);
-    const voice = pickVoice();
     let finished = false;
     const finish = () => {
       // The reply this belonged to was replaced or stopped: stay out of the new one's way.
@@ -516,6 +530,28 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       finished = true;
       resume();
     };
+    if (!kokoroReady()) return onDevice(parts, tok, turn, finish);
+    const stop = (playing.current = new AbortController());
+    // Asked for right away; played once the microphone has let go of the sound.
+    loadKokoro(parts[0]).catch(() => {});
+    speakTimers.current.push(
+      setTimeout(async () => {
+        // The page's own audio should be heard with the Silent switch on; the phone's voice isn't, in Safari.
+        setAudioSession("playback");
+        const { said, why } = await sayKokoro(parts, stop.signal, () => logSound(turn, "started", "Kokoro"));
+        if (stop.signal.aborted || tok !== speakTok.current) return;
+        if (said === parts.length) return finish();
+        logSound(turn, "started", `Apple, because ${why}`);
+        if (synth) onDevice(parts.slice(said), tok, turn, finish);
+        else finish();
+      }, micWait()),
+    );
+  }
+
+  /** Says it with the phone's own voice. */
+  function onDevice(parts: string[], tok: number, turn: number, finish: () => void) {
+    const synth = window.speechSynthesis;
+    const voice = pickVoice();
     const utterances = parts.map((part, i) => {
       const u = new SpeechSynthesisUtterance(part);
       u.rate = 1.02;
@@ -544,12 +580,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       return u;
     });
     // Some browsers never fire onend on long utterances.
-    speakTimers.current.push(setTimeout(finish, 3000 + text.length * 95));
-    // iOS keeps the audio session in record mode for a moment after the mic
-    // closes, and speech started inside that window comes out silent.
-    // The app switches its own session before speaking, so it only needs a beat.
-    const sinceMic = Date.now() - micClosedAt.current;
-    const wait = isNativeApp() ? Math.max(0, 100 - sinceMic) : isIOS() ? Math.max(40, 320 - sinceMic) : 40;
+    speakTimers.current.push(setTimeout(finish, 3000 + parts.join(" ").length * 95));
     speakTimers.current.push(
       setTimeout(() => {
         if (tok !== speakTok.current) return;
@@ -560,12 +591,13 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
           setUnheard(true);
           logSound(turn, "never started");
         }, UNHEARD_MS);
-      }, wait),
+      }, micWait()),
     );
   }
 
   /** First tap: unlock speech (iOS only allows it from a gesture) and start. */
   const unlock = () => {
+    if (!speakingRef.current) unlockKokoro();
     if (!("speechSynthesis" in window) || speakingRef.current) return;
     // iOS ignores an empty utterance, so the unlock is a silent space there.
     const u = new SpeechSynthesisUtterance(isIOS() ? " " : "");
@@ -637,6 +669,13 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     void process(text, "text");
   };
 
+  useEffect(() => void checkKokoro(), []);
+
+  /** Gets a likely reply ready, so it starts at once if it's asked for. */
+  const prepare = (text: string) => {
+    if (kokoroReady() && text) loadKokoro(chunk(text)[0]).catch(() => {});
+  };
+
   useEffect(
     () => () => {
       activeRef.current = false;
@@ -648,6 +687,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       clearRestart();
       speakTok.current++;
       speakTimers.current.forEach(clearTimeout);
+      playing.current?.abort();
       rec.current?.abort();
       rec.current = null;
       window.speechSynthesis?.cancel();
@@ -658,5 +698,5 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
   );
 
   const state: VoiceState = speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : "idle";
-  return { canHear, active, state, interim, error, deaf, unheard, unheardWhy, start, pause, restartListening, unlock, submit, stopSpeaking, readLevel, speak };
+  return { canHear, active, state, interim, error, deaf, unheard, unheardWhy, start, pause, restartListening, unlock, submit, stopSpeaking, readLevel, speak, prepare };
 }
