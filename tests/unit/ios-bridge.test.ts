@@ -107,3 +107,15 @@ test("wake lock: request keeps the screen on, release turns it off once", async 
   await lock.release();
   assert.equal(sent.filter((m) => m.type === "awake" && m.on === false).length, 1);
 });
+
+test("recognition: how loud the microphone is reaches the page", () => {
+  const { sent, window, receive } = load();
+  const r = new window.SpeechRecognition();
+  const heard: number[] = [];
+  r.onlevel = (l: number) => heard.push(l);
+  r.start();
+  const id = sent.at(-1)!.id;
+  receive({ type: "level", id, level: 0.4 });
+  receive({ type: "level", id: 999, level: 0.9 });
+  assert.deepEqual(heard, [0.4]);
+});
