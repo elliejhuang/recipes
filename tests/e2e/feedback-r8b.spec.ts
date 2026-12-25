@@ -2,7 +2,7 @@
  * Feedback round 8b (2026-12-23): what the separate grader found in round 8's always-editable sheet and the lists.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { DS, pinClock, reseed, sandboxQuery } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery, weekTab } from "./helpers";
 
 test.beforeEach(() => reseed());
 const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
@@ -67,9 +67,8 @@ test("R8b-3 a recipe renamed from the log keeps its new name in the log, the pla
   expect(sql(`select title from recipes where id = ${recipe}`)).toBe(old);
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  const log = page.getByRole("region", { name: "Earlier this week" });
+  const log = await weekTab(page, "Skipped");
   await log.getByRole("button", { name: new RegExp(old) }).click();
-  await log.getByRole("button", { name: "Open recipe" }).click();
   const d = page.getByRole("dialog");
   await expect(d.getByRole("textbox", { name: "Ingredient" }).first()).toBeVisible();
   await d.getByRole("textbox", { name: "Recipe name" }).fill("Renamed lunch");
@@ -78,7 +77,7 @@ test("R8b-3 a recipe renamed from the log keeps its new name in the log, the pla
   await expect.poll(() => sql(`select title from recipes where id = ${recipe}`)).toBe("Renamed lunch");
   await expect(log.getByText("Renamed lunch")).toBeVisible();
   await expect(log.getByText(old)).toHaveCount(0);
-  await log.getByRole("button", { name: "Open recipe" }).click();
+  await log.getByRole("button", { name: /Renamed lunch/ }).click();
   await expect(d.getByRole("textbox", { name: "Recipe name" })).toHaveValue("Renamed lunch");
 });
 
@@ -88,9 +87,8 @@ test("R8b-4 the sheet names the recipe, not the meal, when the two differ; other
   const real = sql(`select title from recipes where id = ${recipe}`);
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  const log = page.getByRole("region", { name: "Earlier this week" });
+  const log = await weekTab(page, "Skipped");
   await log.getByRole("button", { name: /Leftover lunch/ }).click();
-  await log.getByRole("button", { name: "Open recipe" }).click();
   const name = page.getByRole("dialog").getByRole("textbox", { name: "Recipe name" });
   await expect(name).toHaveValue(real);
   await name.fill("New name");
