@@ -136,7 +136,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         case "print":
             printPage()
         case "health.read":
-            // Health data goes to My Table's own page and nowhere else.
+            // Health data goes to Figg's own page and nowhere else.
             guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == siteURL.host else { return }
             health.read { [weak self] result in
                 self?.emit(result.merging(["type": "health.result", "id": id]) { _, new in new })
