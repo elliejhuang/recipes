@@ -4,13 +4,13 @@
  * Add photos. Feedback r6: "one of those dotted squares with like the camera button inside. And then as you add, the
  * photo should line up there", sideways like Vinted. On a computer, images can be dropped here too.
  */
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { Camera, X } from "lucide-react";
 import { clsx } from "clsx";
 
 export type Attachment = { url: string; name: string };
 
-export function Attachments({ photos, onChange }: { photos: Attachment[]; onChange: Dispatch<SetStateAction<Attachment[]>> }) {
+export function Attachments({ photos, onChange }: { photos: Attachment[]; onChange(next: SetStateAction<Attachment[]>): void }) {
   const input = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const [over, setOver] = useState(false);
@@ -86,7 +86,7 @@ export function Attachments({ photos, onChange }: { photos: Attachment[]; onChan
           </div>
         ))}
       </div>
-      {photos.length > 0 && <p className="mt-2 text-[13px] leading-5 text-secondary">Add these to your Claude chat yourself.</p>}
+      {photos.length > 0 && <p className="mt-2 text-[13px] leading-5 text-secondary">Copy for Claude includes these.</p>}
     </div>
   );
 }

@@ -296,7 +296,7 @@ export function MealDeck({
   // Empty
   if (!top && !swapMeal) {
     return (
-      <div className="mx-auto max-w-md pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto max-w-md">
         {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
         <TopBar title="Plan" action="import" />
         <PlanVoiceTab />
@@ -324,7 +324,7 @@ export function MealDeck({
       {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
       <PlanVoiceTab href={cookNext && `${cookHref(cookNext.id)}?listen=1`} />
 
-      <div className="mt-6 flex flex-col gap-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <div className="mt-6 flex flex-col gap-3">
         {queue.map((m, i) => (
           <Fragment key={m.id}>
             {(i === 0 || queue[i - 1].date !== m.date) && (

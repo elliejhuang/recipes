@@ -45,7 +45,7 @@ export default function RootLayout({
       <body className="min-h-dvh">
         <BottomNav />
 
-        <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-32 sm:pt-8">
+        <main className="mx-auto max-w-5xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-(--page-bottom) sm:pt-8">
           <Offline />
           {children}
         </main>

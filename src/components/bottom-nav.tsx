@@ -29,6 +29,7 @@ function Tabs() {
   return (
     <nav
       aria-label="Primary"
+      data-tab-bar
       className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-30"
     >
       {/* Feedback r1b: a Dusty Grape island (inset 16px, 30px radius, soft shadow + top highlight); the active tab is a white pill; the voice orb sits at the right end on every tab. Plan portals its own in, because it knows about cards just marked or swapped. */}

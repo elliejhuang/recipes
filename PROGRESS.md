@@ -5,15 +5,15 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-24
-**Live version:** `main` at aad4116 (PR #21), deployed on Vercel
+**Live version:** `main` at 0b68475 (PR #22), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are live. Round 11 is in progress; its first piece is a simpler calories sheet.
+Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet (PR #22). The rest of round 11 is together in PR #25, which replaces #23 and #24: even spacing, photos in Copy for Claude, and bigger centered ingredients in voice mode. Not live until Ellie merges it. Ellie tried the photo copying on their iPhone, and the words and photos both pasted into Claude.
 
 ## Next
 
-1. Reinstall the iPhone app once (`ios/install.sh`) when its build is confirmed: voice and Apple Health both need it.
+1. Merge PR #25. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -25,13 +25,14 @@ Feedback rounds 9 and 10 are live. Round 11 is in progress; its first piece is a
 - Undo only covers the last thing removed.
 - An ingredient choice's name can only be changed in the full editor.
 - "1 14-oz can" is read as amount "1 14".
-- Two browser tests are timing-sensitive: `r7c` c13 and the `r6f` quick flick. Rerun them alone before trusting a failure.
+- Some browser tests are timing-sensitive: `r7c` c13, the `r6f` quick flick, and `r8` R8-2 and R8-3, which tap before the page has loaded. Rerun them alone before trusting a failure.
 
 ## Done
 
 | Date | What shipped | PR |
 |---|---|---|
-| 2026-12-24 | Rounds 9-10: voice that keeps listening, card swipes instead of buttons, editing from the recipe sheet, recipe history, Apple Health, rounded rectangles, one-line hints | #21 |
+| 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
+| 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
 | 2026-12-22 | Round 1: Your week, voice pages, Orbit photo wheel, new tab bar, iPhone app shell | #12 |
 | 2026-12-21 | Overnight bug fixes, pale card redesign, Claude fallback for voice, locked tests | #10 |
@@ -43,6 +44,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Product**
 - Claude writes the week and the app is where you act on it. It is a planner, not a calorie tracker: no daily totals, no rings, just numbers.
+- Copy for Claude puts the words first, then each photo as its own clipboard item, so the app pasted into needn't pick one. Browsers that can't do that get the words alone. "Copy only the words" shows after a copy with photos.
 - Plan next week is one editable page with a single Copy for Claude. Low ratings fill "Recipes I don't like" and go to Claude.
 - Lunch and dinner are separate labels over one shared set of recipes.
 
@@ -65,6 +67,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
 - No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
+- Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
 **iPhone app**
 - A thin native shell around the live site, using Apple's speech. Web changes reach it without a reinstall.
@@ -75,6 +78,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.
+- Spacing: 20px sides on pages and sheets (Groceries is 16px, Ellie's ask), 20px inside cards, 12px between cards, 24px between sections, 8px from a label to its content. Page titles 28px medium, sheet titles 20px medium. Voice mode (24px sides) and the calories sheet title (22px) don't follow this yet.
+- The room under a page's last item is `--page-bottom` in `globals.css`, larger when the tab bar shows. Pages don't add their own.
 - Pale cards with dark text. Colours: lemon `#efebc0`, sky `#6daedb` (never for text), carbon `#222`, grape `#4b4e6d`, thistle `#e9d2f4`.
 - Roomy and quiet: few boxes, lines, shadows and icons. About me is modelled on a Headspace choice screen.
 
