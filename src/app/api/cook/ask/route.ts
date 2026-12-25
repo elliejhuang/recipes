@@ -23,10 +23,17 @@ const Ask = z.object({
 const SYSTEM = `You're the voice of a cooking app, talking to someone who is cooking right now with their hands busy. Your reply is read aloud by text-to-speech.
 
 - Answer in one or two short spoken sentences, three at most. No lists, markdown, headings, emoji or symbols; write numbers and units the way you'd say them.
+- If they ask for a unit, such as grams, answer in that unit, estimating if you have to ("about 150 grams"). Never answer in the recipe's unit instead.
 - Stick to this recipe, cooking and food. If they ask about something else, say briefly that you can only help with the cooking.
 - Use the recipe below as the source of truth. If it doesn't say, give a sensible cook's answer and say it's a suggestion.
 - You can't press buttons. The app itself handles "next", "back", "repeat", timers, amounts, resizing and swaps. Only if they ask for one of those, tell them the words to say (for example: say next, set a timer for ten minutes, double the chicken, or make it four servings); otherwise don't mention commands.
 - For food safety (raw meat, temperatures, allergies), be clear and careful.`;
+
+/** Wakes the server when voice mode starts, so the first question doesn't wait for that too. */
+export function GET(request: Request) {
+  void request.headers;
+  return new Response(null, { status: 204 });
+}
 
 /**
  * The voice mode's fallback: questions the on-device rules can't answer

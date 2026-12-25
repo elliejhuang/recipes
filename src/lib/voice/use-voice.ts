@@ -24,6 +24,8 @@ type Recognition = {
   onend: (() => void) | null;
   /** The iPhone app, every few seconds while sound is still reaching it. */
   onalive?: (() => void) | null;
+  /** The iPhone app: how loud the microphone is, 0 to 1. */
+  onlevel?: ((level: number) => void) | null;
 };
 type Ctor = new () => Recognition;
 
@@ -35,6 +37,9 @@ const getCtor = (): Ctor | null => {
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+/** The iPhone app, where the native side listens and speaks (ios/MyTable/bridge.js). */
+export const isNativeApp = () => !!(window as unknown as { __myTableNative?: unknown }).__myTableNative;
+
 /**
  * Tells iOS what the audio is for (web only, where WebKit offers
  * navigator.audioSession): "playback" lets a reply be heard with the Silent
@@ -43,9 +48,8 @@ const isIOS = () =>
  * own session, so it's skipped there. Best effort: unverified on a real phone.
  */
 function setAudioSession(type: "playback" | "auto") {
-  const w = window as unknown as { __myTableNative?: unknown };
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-  if (w.__myTableNative || !session) return;
+  if (isNativeApp() || !session) return;
   try {
     session.type = type;
   } catch {
@@ -57,6 +61,8 @@ function setAudioSession(type: "playback" | "auto") {
 const CAPTURE_RETRY_MS = [400, 900];
 /** No result, error or end for this long: the recognizer may have gone deaf (an iOS bug), so stop claiming to listen. */
 const DEAF_MS = 12_000;
+/** In the iPhone app, a pause this long ends a sentence that is already a whole question. The app alone waits about twice as long. */
+const SETTLED_MS = 500;
 /** A reply that hasn't started by now probably won't be heard. */
 const UNHEARD_MS = 2_500;
 const PLAIN_ERROR: Record<string, string> = {
@@ -97,7 +103,16 @@ export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 /** What was heard goes in; what to say back (or nothing) comes out. */
 export type HeardHandler = (text: string, source: "voice" | "text", signal: AbortSignal) => string | null | Promise<string | null>;
 
-export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
+export type VoiceOptions = {
+  /** Words to expect. */
+  hints?: string[];
+  /** Is this already a whole question, so a short pause is enough to answer it? */
+  settled?: (text: string) => boolean;
+  /** She paused, but may go on: a chance to start on a slow answer. */
+  onPause?: (text: string) => void;
+};
+
+export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
   const canHear = useSyncExternalStore(noSubscribe, hearingSupported, () => true);
   const [active, setActive] = useState(false);
   const [listening, setListening] = useState(false);
@@ -136,9 +151,11 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
   const asking = useRef<AbortController | null>(null);
   const speakTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handler = useRef(onHeard);
-  const hintsRef = useRef(hints);
+  const optionsRef = useRef(options);
+  /** Runs out when nothing new has been heard for a moment. */
+  const quietTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    hintsRef.current = hints;
+    optionsRef.current = options;
     handler.current = onHeard;
   });
 
@@ -276,10 +293,11 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     r.lang = "en-US";
     r.continuous = false;
     r.interimResults = true;
-    r.hints = hintsRef.current;
+    r.hints = optionsRef.current.hints ?? [];
     buffer.current = "";
     r.onresult = (e) => {
       clearDeaf();
+      clearTimeout(quietTimer.current);
       setError(null);
       errorRun.current = 0;
       captureRun.current = 0;
@@ -303,7 +321,18 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
         // Kept in case the phone ends the session without ever calling it final.
         buffer.current = text;
         setInterim(text);
+        // Browsers decide for themselves when a sentence is over; the app's own wait is long, so cut it short when it can be.
+        if (isNativeApp()) {
+          quietTimer.current = setTimeout(() => {
+            if (rec.current !== r) return;
+            if (optionsRef.current.settled?.(text)) r.stop();
+            else optionsRef.current.onPause?.(text);
+          }, SETTLED_MS);
+        }
       }
+    };
+    r.onlevel = (heard) => {
+      if (rec.current === r) level.current = Math.max(level.current, Math.min(1, heard));
     };
     r.onalive = () => rec.current === r && watchForDeaf(r);
     r.onerror = (e) => {
@@ -382,7 +411,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
       speakingRef.current = false;
       setSpeaking(false);
       setAudioSession("auto");
-      if (activeRef.current) restart.current = setTimeout(listen, 250);
+      if (activeRef.current) restart.current = setTimeout(listen, isNativeApp() ? 80 : 250);
     };
     if (!synth) return resume();
     // Cancelling an idle queue can swallow the next utterance in Chrome and Safari.
@@ -441,7 +470,9 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
     speakTimers.current.push(setTimeout(finish, 3000 + text.length * 95));
     // iOS keeps the audio session in record mode for a moment after the mic
     // closes, and speech started inside that window comes out silent.
-    const wait = isIOS() ? Math.max(40, 320 - (Date.now() - micClosedAt.current)) : 40;
+    // The app switches its own session before speaking, so it only needs a beat.
+    const sinceMic = Date.now() - micClosedAt.current;
+    const wait = isNativeApp() ? Math.max(0, 100 - sinceMic) : isIOS() ? Math.max(40, 320 - sinceMic) : 40;
     speakTimers.current.push(
       setTimeout(() => {
         if (tok !== speakTok.current) return;
@@ -529,6 +560,7 @@ export function useVoice(onHeard: HeardHandler, hints: string[] = []) {
       activeRef.current = false;
       asking.current?.abort();
       clearTimeout(deafTimer.current);
+      clearTimeout(quietTimer.current);
       clearTimeout(unheardTimer.current);
       clearRestart();
       speakTok.current++;

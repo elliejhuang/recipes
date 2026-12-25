@@ -6,9 +6,11 @@ import type { VoiceState } from "@/lib/voice/use-voice";
 import css from "./orb.module.css";
 
 /**
- * The Siri-like orb. Idle breathes, listening swells with your voice (the
- * mic level when we have it, pulses from the transcript when we don't),
- * thinking churns, speaking rolls. With reduced motion it holds still.
+ * The Siri-like orb. Idle breathes. Listening is the one state with a ring
+ * around it and ripples going out, and it swells with your voice (the mic
+ * level when we have it, pulses from the transcript when we don't). Thinking
+ * has a short arc going round, speaking rolls. With reduced motion it holds
+ * still, and the ring alone says it's listening.
  */
 export function Orb({
   state,
@@ -33,7 +35,7 @@ export function Orb({
     const tick = (t: number) => {
       const s = stateRef.current;
       let target = 0;
-      if (s === "listening") target = readLevel();
+      if (s === "listening") target = 0.1 + 0.08 * Math.sin(t / 420) + 0.9 * readLevel();
       else if (s === "speaking") target = 0.35 + 0.25 * Math.sin(t / 140) * Math.sin(t / 370);
       else if (s === "thinking") target = 0.12;
       shown += (target - shown) * (target > shown ? 0.35 : 0.12);
@@ -52,6 +54,14 @@ export function Orb({
       style={{ ["--orb" as string]: `${size}px` }}
     >
       <div className={css.glow} />
+      {state === "listening" && (
+        <>
+          <div className={css.ripple} />
+          <div className={clsx(css.ripple, css.late)} />
+          <div className={css.ring} />
+        </>
+      )}
+      {state === "thinking" && <div className={css.arc} />}
       <div className={css.body}>
         <div className={clsx(css.blob, css.b1)} />
         <div className={clsx(css.blob, css.b2)} />
