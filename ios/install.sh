@@ -1,5 +1,5 @@
 #!/bin/bash
-# Puts My Table on your iPhone. Run it again every 7 days (free Apple ID).
+# Puts Figg on your iPhone. Run it again every 7 days (free Apple ID).
 #
 #   bash ~/Developer/recipe-box/ios/install.sh
 #
@@ -26,7 +26,7 @@ stop() {
   shift
   for line in "$@"; do printf '  %s\n' "$line"; done
   if [ -n "$INSTALLED" ]; then
-    printf '\n  %s\n' "My Table is already installed. Open it from the Home Screen; no need to run this again."
+    printf '\n  %s\n' "Figg is already installed. Open it from the Home Screen; no need to run this again."
   else
     printf '\n  %s\n' "$AGAIN"
   fi
@@ -263,4 +263,4 @@ xcrun devicectl device process launch --terminate-existing --device "$ID" "$BUIL
   explain "The app is installed, but opening it"
 
 [ -n "$NO_HEALTH" ] && printf '\nApple Health is not included: Apple refused it for this account. Everything else works.\n'
-printf '\nDone. My Table is on your iPhone.\nRun this again in 7 days.\n'
+printf '\nDone. Figg is on your iPhone.\nRun this again in 7 days.\n'

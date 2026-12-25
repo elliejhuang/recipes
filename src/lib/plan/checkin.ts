@@ -156,7 +156,7 @@ const missedLine = (m: MissedMeal) =>
 
 /** Everything Claude gets: each filled field on its own line, the ratings, then the reply-format instructions. */
 export function buildCopyText(s: CheckinState, meals: MadeMeal[] | null, today: Date, photos: number, rest: Omit<LastWeek, "made"> = { missed: [], targets: "" }): string {
-  const out: string[] = ["My week check-in from Recipe Box", ""];
+  const out: string[] = ["My week check-in from Figg", ""];
   const block = (...lines: (string | false)[]) => {
     const filled = lines.filter((l): l is string => Boolean(l));
     if (filled.length) out.push(...filled, "");
