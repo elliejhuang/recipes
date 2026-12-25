@@ -58,6 +58,8 @@
         call(r.onresult, { results: [result], resultIndex: 0 });
       } else if (e.type === "alive") {
         call(r.onalive);
+      } else if (e.type === "level") {
+        call(r.onlevel, Number(e.level) || 0);
       } else if (e.type === "error") {
         call(r.onerror, { error: e.error });
       } else if (e.type === "end") {
@@ -77,6 +79,7 @@
       this.onerror = null;
       this.onend = null;
       this.onalive = null;
+      this.onlevel = null;
       this._id = 0;
     }
     start() {

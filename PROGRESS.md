@@ -5,18 +5,19 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-25
-**Live version:** `main` at 1b7c3a7 (PR #25), deployed on Vercel
+**Live version:** `main` at c16b86a (PR #26), deployed on Vercel
 
 ## Now
 
 Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25) is under way, one pull request per area:
 
 - Plan's "To make / Skipped / Made" switch, with undo and "Make today". Built on `claude/project-thread-h3eqzx`; not live until Ellie merges it.
-- Voice speed and right answers, a clearer listening orb, and steps that scroll like the alarm picker: other branches.
+- Voice (PR #26, merged): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening.
+- Steps that scroll like the alarm picker: another branch.
 
 ## Next
 
-1. Merge round 12. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
+1. Merge round 12. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #26, which changed files under `ios/`.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9, 10 and 12 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -71,6 +72,9 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
+- An answer uses the unit that was asked for, from the weight in the line's brackets ("1 Oikos cup (150 g)") before the food table. If it can't be worked out, Claude gets the question; it never falls back to the recipe's unit.
+- In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
+- The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.
 - No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
 - Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
