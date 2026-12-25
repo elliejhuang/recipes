@@ -15,7 +15,7 @@ Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25
 - Voice (PR #26, merged): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening.
 - Voice: grams, conversions and replacements, on `claude/project-thread-18yghg`. Not live until Ellie merges it.
 - Steps that scroll like the alarm picker: another branch.
-- New name and icon: Figg, with the side-eyeing fig. Built on `claude/project-thread-b0xzt7`; Ellie confirmed the name on Dec 25. Not live until it is merged. Needs one iPhone reinstall.
+- New name and icon: Figg, with the side-eyeing fig. Live on the site (PR #30). The name and icon on the phone need one reinstall, once the iPhone build has been checked on the Mac.
 
 ## Next
 
