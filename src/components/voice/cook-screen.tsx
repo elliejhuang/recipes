@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { clsx } from "clsx";
-import { buildIngredients, describeAmount } from "@/lib/cook/ingredients";
+import { buildIngredients, describeAmount, swapsOf } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
 import { applyEffect, restoreIngredients, interpret, isSettled, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
@@ -175,7 +175,10 @@ export function CookScreen({
           servings: c.recipeServings,
           steps: c.steps,
           step: c.step,
-          ingredients: c.ingredients.map((i) => i.line),
+          ingredients: c.ingredients.map((i) => {
+            const swaps = swapsOf(i);
+            return (swaps.length ? `${i.line} [saved swaps: ${swaps.join("; ")}]` : i.line).slice(0, 300);
+          }),
           recent: recentForClaude(log),
         }),
       });
@@ -223,7 +226,8 @@ export function CookScreen({
       // The rules had nothing; ask Claude. Taps made while it thinks stay put.
       const { reply, ok } = await askedClaude(text, base, stop);
       if (stop.aborted) return null;
-      commit({ ...ctxRef.current, timerLeft: null, lastReply: reply });
+      // "In grams" after this is about Claude's answer, not the ingredient asked for before it.
+      commit({ ...ctxRef.current, timerLeft: null, lastReply: reply, focus: ok ? null : ctxRef.current.focus });
       setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok }]);
       return reply;
     }

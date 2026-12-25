@@ -12,13 +12,13 @@ This repo is public: keep health details, secrets, account ids and security gaps
 Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 
 - Plan's "To make / Skipped / Made" switch, with undo and "Make today" (PR #28).
-- Voice: answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening (PR #26).
+- Voice: answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening (PR #26). Grams, conversions and replacements get a proper answer (PR #29).
 - Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
 - New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
 ## Next
 
-1. Reinstall the iPhone app once (`ios/install.sh`), for the new name and icon (PR #30) and the voice changes under `ios/` (PR #26).
+1. Check on the Mac that the iPhone app still builds, then reinstall it once (`ios/install.sh`), for the new name and icon (PR #30) and the voice changes under `ios/` (PR #26).
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9, 10 and 12 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -75,6 +75,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
 - An answer uses the unit that was asked for, from the weight in the line's brackets ("1 Oikos cup (150 g)") before the food table. If it can't be worked out, Claude gets the question; it never falls back to the recipe's unit.
+- Spoken conversions have a few cup weights of their own (`CUP_G` in `intents.ts`), such as cottage cheese at 225 g. The food table counts it as plain cheese, so estimated calories for it are far too high (429 for 113 g of nonfat). Not fixed yet, since it changes numbers Ellie sees.
+- A replacement is read out only when the recipe has saved swaps. Otherwise, or when the question names another food, Claude answers with an amount in grams.
 - In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
 - The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.
 - No Next or Back buttons. Steps are a wheel like the iPhone's alarm picker (Ellie, round 12; before that the list stayed put): scroll or tap, and it always settles with one step on the yellow band in the middle. Every reply is also shown in writing.
