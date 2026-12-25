@@ -15,10 +15,10 @@ import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
-import { applyEffect, restoreIngredients, interpret, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { applyEffect, restoreIngredients, interpret, isSettled, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
 import { forgetCook, loadCook, saveCook } from "@/lib/voice/cook-memory";
-import { useVoice, type VoiceState } from "@/lib/voice/use-voice";
+import { isNativeApp, useVoice, type VoiceState } from "@/lib/voice/use-voice";
 import css from "./cook.module.css";
 import { Offline } from "@/components/offline";
 import { Orb } from "./orb";
@@ -274,6 +274,30 @@ export function CookScreen({
     }
   }
 
+  /* A question for Claude, asked while the phone was still waiting to be sure she had finished. */
+  const early = useRef<{ text: string; stop: AbortController; answer: ReturnType<typeof askClaude> } | null>(null);
+  useEffect(() => () => early.current?.stop.abort(), []);
+  function askEarly(text: string) {
+    if (early.current?.text === text || text.trim().split(/\s+/).length < 4) return;
+    const base = { ...ctxRef.current, timerLeft: timerLeft() };
+    const out = interpret(text, base);
+    if (out.reply !== UNKNOWN_REPLY || out.effects.length) return;
+    early.current?.stop.abort();
+    const stop = new AbortController();
+    early.current = { text, stop, answer: askClaude(text, base, stop.signal) };
+  }
+  /** The early answer if it was to exactly this question; otherwise a new one. */
+  function askedClaude(text: string, c: CookCtx, stop: AbortSignal) {
+    const e = early.current;
+    early.current = null;
+    if (e?.text !== text) {
+      e?.stop.abort();
+      return askClaude(text, c, stop);
+    }
+    stop.addEventListener("abort", () => e.stop.abort());
+    return e.answer;
+  }
+
   /** One heard sentence in, one spoken reply out. */
   async function handle(text: string, stop: AbortSignal): Promise<string | null> {
     const base = { ...ctxRef.current, timerLeft: timerLeft() };
@@ -281,7 +305,7 @@ export function CookScreen({
     if (out.ignore) return null;
     if (out.reply === UNKNOWN_REPLY && !out.effects.length) {
       // The rules had nothing; ask Claude. Taps made while it thinks stay put.
-      const { reply, ok } = await askClaude(text, base, stop);
+      const { reply, ok } = await askedClaude(text, base, stop);
       if (stop.aborted) return null;
       commit({ ...ctxRef.current, timerLeft: null, lastReply: reply });
       setLog((l) => [...l.slice(-5), { id: ++logId.current, heard: text, reply, ok }]);
@@ -314,10 +338,20 @@ export function CookScreen({
     return out.reply || null;
   }
 
-  const voice = useVoice((text, _source, stop) => handle(text, stop), ctx.ingredients.map((i) => i.name));
+  const voice = useVoice((text, _source, stop) => handle(text, stop), {
+    hints: ctx.ingredients.map((i) => i.name),
+    settled: (text) => isSettled(text, ctxRef.current),
+    onPause: askEarly,
+  });
   useEffect(() => {
     voiceRef.current = voice;
   });
+
+  /* The first question for Claude shouldn't also wait for the server to wake up. */
+  const talking = voice.active;
+  useEffect(() => {
+    if (talking && isNativeApp()) fetch("/api/cook/ask").catch(() => {});
+  }, [talking]);
 
   /* ?listen=1 (the mic button on the deck): try to start listening on load.
      iOS wants a tap first; if it says no, the orb just waits to be tapped. */
@@ -747,8 +781,8 @@ export function CookScreen({
           )}
 
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 pl-2">
-            <div aria-live="polite" className="min-h-5 text-[13px] leading-5 text-grape">
-              {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && hint}
+            <div aria-live="polite" className="min-h-7 text-[15px] leading-5 text-grape">
+              {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && (hint === STATE_LABEL[voice.state] ? <span className={clsx("block text-[20px] leading-7", voice.state === "listening" ? "font-semibold text-ink" : "font-medium")}>{hint}</span> : hint)}
               {voice.unheard && <span className="block text-[15px] leading-5 text-ink">No sound? Turn off Silent mode and check the volume.</span>}
               {voice.unheard && voice.unheardWhy && <span className="block">{voice.unheardWhy}</span>}
               {note && <span className="block">{note}</span>}

@@ -9,7 +9,7 @@ import type { CookIngredient, DayTotals, GroceryRow } from "@/lib/cook/types";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { MODIFIERS, normalizeUnit } from "@/lib/units";
 import type { PlanMacros } from "@/lib/plan/types";
-import { answerCore, normalize, parseDuration, spokenUnit } from "./intents";
+import { answerCore, normalize, parseDuration } from "./intents";
 
 export type CookCtx = {
   title: string;

@@ -35,13 +35,15 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     private var aliveTimer: Timer?
     /// When the microphone last delivered sound, silence included.
     private var lastBuffer = Date.distantPast
+    /// When the page last heard how loud it is.
+    private var lastLevel = Date.distantPast
     /// Bumped by every start and finish, so a pending retry knows it was cancelled.
     private var listenGeneration = 0
     /// A listen waiting for the app to be active again.
     private var pendingStart: (() -> Void)?
 
-    /// Silence that ends a phrase.
-    private let phraseGap: TimeInterval = 1.1
+    /// Silence that ends a phrase. The page asks for less once it has a whole question.
+    private let phraseGap: TimeInterval = 0.9
     /// How long a listen waits for any words before handing back for a fresh one.
     private let noSpeechAfter: TimeInterval = 45
     /// How often the page hears that the microphone is still working.
@@ -224,7 +226,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         guard format.sampleRate > 0, format.channelCount > 0 else { throw NoMicrophoneInput() }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
             request?.append(buffer)
-            DispatchQueue.main.async { self?.lastBuffer = Date() }
+            let level = Self.loudness(of: buffer)
+            DispatchQueue.main.async { self?.heard(level: level, id: id) }
         }
         tapInstalled = true
         engine.prepare()
@@ -250,6 +253,25 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
                 self.finish(sendFinal: false)
             }
         }
+    }
+
+    /// Sound arrived: the microphone works, and the orb moves with it (about twelve times a second).
+    private func heard(level: Double, id: Int) {
+        let now = Date()
+        lastBuffer = now
+        guard currentId == id, now.timeIntervalSince(lastLevel) > 0.08 else { return }
+        lastLevel = now
+        emit(["type": "level", "id": id, "level": level])
+    }
+
+    /// 0 for a quiet room, 1 for a voice close by.
+    private static func loudness(of buffer: AVAudioPCMBuffer) -> Double {
+        let count = Int(buffer.frameLength)
+        guard count > 0, let samples = buffer.floatChannelData?[0] else { return 0 }
+        var sum: Float = 0
+        for i in 0..<count { sum += samples[i] * samples[i] }
+        let decibels = 20 * log10(max(sqrt(sum / Float(count)), 0.000_01))
+        return Double(min(max((decibels + 50) / 35, 0), 1))
     }
 
     private func handle(id: Int, result: SFSpeechRecognitionResult?, error: Error?) {

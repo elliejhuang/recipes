@@ -4,12 +4,14 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 **Live version:** `main` at 0b68475 (PR #22), deployed on Vercel
 
 ## Now
 
 Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet (PR #22). The rest of round 11 is together in PR #25, which replaces #23 and #24: even spacing, photos in Copy for Claude, and bigger centered ingredients in voice mode. Not live until Ellie merges it. Ellie tried the photo copying on their iPhone, and the words and photos both pasted into Claude.
+
+Round 12, voice part (branch `claude/project-thread-18yghg`): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening. Not live until Ellie merges it.
 
 ## Next
 
@@ -66,6 +68,9 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
+- An answer uses the unit that was asked for, from the weight in the line's brackets ("1 Oikos cup (150 g)") before the food table. If it can't be worked out, Claude gets the question; it never falls back to the recipe's unit.
+- In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
+- The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.
 - No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
 - Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
