@@ -56,7 +56,7 @@ async function open(page: Page) {
 const listens = (page: Page) => page.evaluate(() => (window as any).__msgs.filter((m: any) => m.type === "listen.start").length);
 const hear = (page: Page, t: string) => page.evaluate((x) => (window as any).__hear(x), t);
 /** The replies spoken, and how long after the last heard word each began. */
-const spoken = (page: Page) =>
+const spoken = (page: Page): Promise<{ text: string; after: number }[]> =>
   page.evaluate(() => (window as any).__msgs.filter((m: any) => m.type === "speak" && m.text.trim()).map((m: any) => ({ text: m.text as string, after: m.at - (window as any).__heardAt })));
 
 test("a whole question is answered after a short pause, then it listens again", async ({ page }) => {
