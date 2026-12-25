@@ -14,7 +14,7 @@ Feedback rounds 9 to 11 are live (PRs #21, #22 and #25). Round 12 (Ellie, Dec 25
 - Plan's "To make / Skipped / Made" switch, with undo and "Make today". Built on `claude/project-thread-h3eqzx`; not live until Ellie merges it.
 - Voice (PR #26, merged): answers come in the unit asked for, replies start sooner, and a ring around the orb shows when it's listening.
 - Steps that scroll like the alarm picker: another branch.
-- New name and icon: Figg, with the side-eyeing fig. Built on `claude/project-thread-b0xzt7`; waiting on Ellie to confirm the name. Needs one iPhone reinstall.
+- New name and icon: Figg, with the side-eyeing fig. Built on `claude/project-thread-b0xzt7`; Ellie confirmed the name on Dec 25. Not live until it is merged. Needs one iPhone reinstall.
 
 ## Next
 
