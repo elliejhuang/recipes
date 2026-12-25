@@ -4,16 +4,16 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-24
-**Live version:** `main` at 0b68475 (PR #22), deployed on Vercel
+**Last updated:** 2026-12-25
+**Live version:** `main` at 1b7c3a7 (PR #25), deployed on Vercel
 
 ## Now
 
-Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet (PR #22). The rest of round 11 is together in PR #25, which replaces #23 and #24: even spacing, photos in Copy for Claude, and bigger centered ingredients in voice mode. Not live until Ellie merges it. Ellie tried the photo copying on their iPhone, and the words and photos both pasted into Claude.
+Rounds 9 to 11 are live (up to PR #25). Round 12 is in progress in separate pull requests; this one turns voice mode's steps into a wheel. Two locked tests describe the old steps list and fail with it: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
 
 ## Next
 
-1. Merge PR #25. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
+1. Merge the round 12 pull requests. Reinstall the iPhone app once (`ios/install.sh`) if that hasn't happened since PR #21: voice and Apple Health both need it.
 2. Have the grader re-record `tests/LOCK-*.sha256`. Rounds 9 and 10 changed 18 of those specs because the design they describe changed. `tests/LOCK.json` is up to date.
 3. Cook a meal with voice on a real iPhone, Silent mode off. Speech has never been tested on a phone.
 4. Use it for one full week: plan, cook, rate, Copy for Claude, import the next plan.
@@ -31,6 +31,7 @@ Feedback rounds 9 and 10 are live (PR #21), and so is the simpler calories sheet
 
 | Date | What shipped | PR |
 |---|---|---|
+| 2026-12-24 | Round 11: even spacing, photos in Copy for Claude, centered ingredients in voice mode | #25 |
 | 2026-12-24 | Simpler calories sheet: a big total and one line per ingredient | #22 |
 | 2026-12-24 | Rounds 9-10: swipes with a halfway stop, Ingredients and Steps switch, everything editable in the recipe sheet, calories sheet, profile photo and history, Apple Health, continuous voice, first spacing fixes | #21 |
 | 2026-12-23 | Rounds 5-8: always-editable recipe sheet, "Earlier this week" log, Claude's groceries and My items, roomier About me, steadier voice, saved pages for offline, iPhone install script | #13 |
@@ -66,7 +67,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
-- No Next or Back buttons: scroll or tap to move the highlight. The list stays put, and shifts only when it is taller than the screen. Every reply is also shown in writing.
+- No Next or Back buttons. Steps are a wheel like the iPhone's alarm picker (Ellie, round 12; before that the list stayed put): scroll or tap, and it always settles with one step on the yellow band in the middle. Every reply is also shown in writing.
 - Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
 **iPhone app**
