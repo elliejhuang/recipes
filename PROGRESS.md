@@ -4,7 +4,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 **Live version:** `main` after PR #34, deployed on Vercel
 
 ## Now
@@ -22,6 +22,8 @@ The new icon, the same side-eye on a cut-open purple and red fig, is merged (PR 
 Voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone (PR #32). Replies stay in Apple's voice; a Kokoro version is saved, unmerged, in PR #33.
 
 On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker.
+
+Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 
 ## Next
 
