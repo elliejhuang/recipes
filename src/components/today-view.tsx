@@ -9,6 +9,7 @@ import { primeWheelSound, wheelClick } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
 import { PERIOD_COLOR } from "@/lib/plan/types";
 import { FoodIcon } from "./food-icons";
+import { plateFor } from "@/lib/plates";
 import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { RecipeSheet } from "./recipe-sheet";
@@ -455,7 +456,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
           return tile(
             i,
             <>
-              <Plate recipeId={recipe.id}>
+              <Plate name={plateFor(recipe)}>
                 {image && (
                   <RecipeImage
                     src={image}

@@ -1,5 +1,6 @@
 "use server";
 
+import { isPlate, type PlateName } from "./plates";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -431,6 +432,14 @@ export async function setPhotoCrop(id: number, crop: PhotoCrop) {
     .update(recipes)
     .set({ photoFocusX: clamp(crop.x, 0, 100), photoFocusY: clamp(crop.y, 0, 100), photoZoom: clamp(crop.zoom, 1, 4), updatedAt: new Date() })
     .where(eq(recipes.id, id));
+  revalidatePath("/");
+  revalidatePath(`/recipes/${id}`);
+}
+
+/** Puts a recipe's photo on another plate. */
+export async function setPlate(id: number, plate: PlateName) {
+  if (!isPlate(plate)) return;
+  await db.update(recipes).set({ plate, updatedAt: new Date() }).where(eq(recipes.id, id));
   revalidatePath("/");
   revalidatePath(`/recipes/${id}`);
 }
