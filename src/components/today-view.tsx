@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { Check, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { periodNow, type MealPeriod } from "@/lib/meal-periods";
 import { primeWheelSound, wheelClick } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
 import { PERIOD_COLOR } from "@/lib/plan/types";
+import { FigPhoto, FigSlice, WholeFig } from "./fig";
 import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { RecipeSheet } from "./recipe-sheet";
@@ -233,6 +234,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
   const [pos, setPos] = useState(1);
   const live = useRef({ pos: 1, velocity: 0, index: 1 });
   const caught = useRef(false);
+  const slice = useRef<HTMLSpanElement>(null);
   const frame = useRef<number | null>(null);
   const drag = useRef<{ startX: number; startY: number; lastX: number; moved: boolean; samples: { p: number; t: number }[] } | null>(null);
 
@@ -312,6 +314,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
     const from = live.current.pos;
     const t0 = now();
     const dur = 1100;
+    slice.current?.animate({ transform: ["none", `rotate(${to > from ? -720 : 720}deg)`] }, { duration: dur, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" });
     const run = (time: number) => {
       const k = Math.min(1, (time - t0) / dur);
       live.current.velocity = (3 * (1 - k) ** 2 * (to - from) * 1000) / dur;
@@ -438,9 +441,10 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
                 settleTo(0);
               }
             }}
-            className="flex h-full w-full items-center justify-center bg-blush text-ink"
+            className="relative flex h-full w-full items-center justify-center text-white"
           >
-            <Plus aria-hidden strokeWidth={1.75} style={{ width: "34%", height: "34%" }} />
+            <WholeFig className="absolute inset-0 size-full" />
+            <Plus aria-hidden strokeWidth={2} className="relative" style={{ width: "34%", height: "34%" }} />
           </Link>,
           { id: "wheel-add", title: "Add recipe" },
         )}
@@ -454,20 +458,17 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
             i,
             <>
               <Plate recipeId={recipe.id}>
-                {image && (
+                {image ? (
                   <RecipeImage
                     src={image}
                     sizes={`${Math.round(size * 0.9)}px`}
                     draggable={false}
                     crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
                   />
+                ) : (
+                  <FigPhoto />
                 )}
               </Plate>
-              {!image && (
-                <span aria-hidden className="absolute inset-0 flex items-center justify-center font-semibold text-secondary" style={{ fontSize: size * 0.3 }}>
-                  {recipe.title.slice(0, 1).toUpperCase()}
-                </span>
-              )}
               {atTop && (
                 <Link
                   href={`/recipes/${recipe.id}`}
@@ -499,9 +500,12 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
         <button
           type="button"
           onClick={spin}
-          className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-blush px-6 text-[16px] font-medium text-ink hover:bg-blush-deep focus-visible:outline-ink"
+          className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-fig pr-5 pl-4 text-[16px] font-medium text-white hover:opacity-90 focus-visible:outline-ink"
         >
-          <RefreshCw aria-hidden size={18} strokeWidth={2} />
+          {/* A slice of fig that goes round with the wheel. */}
+          <span ref={slice} className="size-6">
+            <FigSlice className="size-full" />
+          </span>
           Spin
         </button>
       </div>

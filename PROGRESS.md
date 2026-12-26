@@ -23,6 +23,8 @@ Voice answers start with the number asked for; the rules answer only when every 
 
 Live (PR #35, Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the fig is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
 
+On a branch, not merged (Ellie, Dec 26, after seeing the fig colours): honey for breakfast, so it isn't a second pink beside lunch; the fig rolls along the Make and History switch, whole on Make and bitten on History; Spin has a fig slice that turns with the wheel; a recipe without a photo shows the app icon's fig instead of its first letter, and the add tile is a whole fig; the tab bar's highlight no longer turns square on iPhone while it slides (a "fully round" radius is now given in real pixels). Tests: `fig-look.spec.ts`.
+
 Live (PR #39, Ellie, Dec 26: "a little more figg coded"): the colours come from the icon, and the voice button is the fig itself, whose eyes show what voice mode is doing. Tests: `fig-look.spec.ts`. Locked tests that name the old colours or say "orb" fail and need the separate checker (listed in PR #39).
 
 Live (PR #37, Dec 26): recipe photos sit on decorated plates, on the wheel, in the recipe sheet and on the recipe page. Nine rims in fig colours, drawn in `src/components/plate.tsx`; to drop one, delete it from `RIMS`. No eyes on plates (Ellie). Tests: `feedback-r14-plates.spec.ts`. Fig slices, purple checks and petals were redrawn, calmer and more realistic (PR #41).
@@ -124,7 +126,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Undo sits above the bottom bar and never touches it.
 - Spacing: 20px sides on pages and sheets (Groceries is 16px, Ellie's ask), 20px inside cards, 12px between cards, 24px between sections, 8px from a label to its content. Page titles 28px medium, sheet titles 20px medium. Voice mode (24px sides) and the calories sheet title (22px) don't follow this yet.
 - The room under a page's last item is `--page-bottom` in `globals.css`, larger when the tab bar shows. Pages don't add their own.
-- Pale cards with dark text. Colours, from the fig icon (Dec 26, replacing lemon, sky, Dusty Grape and thistle): fig `#5d3b66` for buttons, the tab bar and quiet text; blush `#fbdadd` for breakfast and lunch; lilac `#e8d8ee` for dinner; sage `#dde8d0` for snacks, dessert and the Groceries page; rose `#f3a9b8` only behind the fig. They're named in `globals.css`, so change them there.
+- Pale cards with dark text. Colours, from the fig icon (Dec 26, replacing lemon, sky, Dusty Grape and thistle): fig `#5d3b66` for buttons, the tab bar and quiet text; honey `#fbeac2` for breakfast; blush `#fbdadd` for lunch; lilac `#e8d8ee` for dinner; sage `#dde8d0` for snacks, dessert and the Groceries page; rose `#f3a9b8` only behind the fig. They're named in `globals.css`, so change them there.
 - Roomy and quiet: few boxes, lines, shadows and icons. About me is modelled on a Headspace choice screen.
 
 ## How we work

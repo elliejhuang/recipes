@@ -23,10 +23,11 @@ export function useSlidingPill(track: RefObject<HTMLElement | null>, slider: Ref
     if (!from || !to) return;
 
     const box = layer.getBoundingClientRect();
-    const radius = getComputedStyle(to).borderTopLeftRadius;
     const around = (el: HTMLElement) => {
       const r = el.getBoundingClientRect();
-      return `inset(${r.top - box.top}px ${box.right - r.right}px ${box.bottom - r.bottom}px ${r.left - box.left}px round ${radius})`;
+      // A fully round corner is written as millions of pixels, which iPhones draw square here. This is the size it's really drawn at.
+      const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, r.height / 2, r.width / 2);
+      return `inset(${r.top - box.top}px ${box.right - r.right}px ${box.bottom - r.bottom}px ${r.left - box.left}px round ${radius}px)`;
     };
     // Tapped again on the way: carry on from where the pill is.
     const moving = layer.getAnimations().length > 0;

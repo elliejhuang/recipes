@@ -37,9 +37,10 @@
   --color-leaf-soft: oklch(96.5% 0.025 150);
 
   /* The fig palette (Ellie, 26 Dec: "a little more figg coded"), from the app icon: its skin for buttons and accents,
-     and its flesh, skin and leaf, very pale, as card grounds. Never white text on blush, lilac or sage. */
+     and its flesh, skin and leaf, very pale, as card grounds. Never white text on honey, blush, lilac or sage. */
   --color-fig: #5d3b66; /* the skin: accent buttons, the tab bar, ring fills, quiet text on the pale grounds */
   --color-rose: #f3a9b8; /* the icon's ground, behind the fig in voice mode */
+  --color-honey: #fbeac2; /* honey, so breakfast isn't a second pink beside lunch (Ellie, 26 Dec) */
   --color-blush: #fbdadd; /* the flesh, pale */
   --color-blush-deep: #f7c8cd; /* blush, pressed */
   --color-lilac: #e8d8ee; /* the skin, pale */

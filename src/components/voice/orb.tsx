@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { clsx } from "clsx";
 import type { VoiceState } from "@/lib/voice/use-voice";
-import { FIG_COLOR, FIG_FLESH, FIG_SKIN, SEEDS } from "@/lib/app-icon";
+import { FigBody } from "@/components/fig";
+import { FIG_COLOR } from "@/lib/app-icon";
 import css from "./orb.module.css";
 
 /**
@@ -65,11 +66,7 @@ export function Orb({
       {state === "thinking" && <div className={css.arc} />}
       <div className={css.body}>
         <svg className={css.fig} viewBox="0 0 100 100">
-          <path d={FIG_SKIN} fill={FIG_COLOR.skin} />
-          <path d={FIG_FLESH} fill={FIG_COLOR.flesh} />
-          {SEEDS.map(({ x, y, turn }) => (
-            <ellipse key={`${x} ${y}`} cx={x} cy={y} rx="1.4" ry="2.1" fill={FIG_COLOR.seed} transform={`rotate(${turn} ${x} ${y})`} />
-          ))}
+          <FigBody />
           <g className={css.eyes}>
             <circle cx="39" cy="64" r="9" fill="#fff" />
             <circle cx="61" cy="64" r="9" fill="#fff" />
