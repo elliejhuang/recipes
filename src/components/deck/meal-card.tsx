@@ -365,10 +365,10 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           <span className="mt-2 block text-[13px] leading-5 text-grape tabular-nums">{macroLine}</span>
         </button>
 
-        {/* The open card's voice button: in the corner beside the meal label, clear of the title, so nothing moves when it
+        {/* The open card's way into cooking it: in the corner beside the meal label, clear of the title, so nothing moves when it
             appears. Only the open card has one, since every orb on the page keeps animating. */}
         {open && (
-          <VoiceLink href={`${cookHref}?listen=1`} label="Cook with voice" size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
+          <VoiceLink href={`${cookHref}?page=ingredients`} label="Start cooking" size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
         )}
 
         <DetailTabs label="Meal details" className="mx-5 mt-1" tab={tab} onTab={choose} panelId={open ? `${uid}-panel` : undefined} idFor={(t) => `${uid}-${t}`} />

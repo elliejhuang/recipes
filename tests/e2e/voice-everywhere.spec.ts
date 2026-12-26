@@ -1,10 +1,11 @@
 /**
- * Ellie, 2026-12-23: "voice mode should stay in the bottom bar even when we're not on plan", "I don't want it to be a
+ * Ellie, 2026-12-26: voice mode "doesn't need to live in the bottom right bar anymore. Just on the recipe that you tap
+ * open", in the recipe's colour, and it doesn't listen until asked. Still true from 2026-12-23: "I don't want it to be a
  * hold to talk ... when you tap into voice mode, it's just like always recording you after that", and "the voice button
  * is like in the corner" of a card opened to cook. Phone speech is replaced with recorders.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { DS, SANDBOX_TODAY, pinClock, reseed, sandboxQuery as sql } from "./helpers";
+import { DS, pinClock, reseed, sandboxQuery as sql } from "./helpers";
 
 test.beforeEach(() => reseed());
 test.afterAll(() => reseed());
@@ -28,37 +29,46 @@ async function phone(page: Page) {
   });
 }
 const starts = (p: Page) => p.evaluate(() => (window as any).__rec.starts as number);
-const voice = (p: Page) => p.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Voice mode" });
 
-for (const [tab, url, back] of [["Recipes", "/?view=recipes", "/?view=recipes"], ["Groceries", "/groceries?list=week", "/groceries?list=week"]] as const)
-  test(`${tab}: the voice button opens the next meal already listening, and closing comes back`, async ({ page }) => {
-    await phone(page);
+for (const [tab, url] of [["Plan", "/?"], ["Recipes", "/?view=recipes&"], ["Groceries", "/groceries?list=week&"]] as const)
+  test(`${tab}: the bar holds only the three tabs, no voice button`, async ({ page }) => {
     await pinClock(page);
-    await page.goto(`${url}&${DS}`);
-    await voice(page).click();
-    await page.waitForURL(/\/cook\/\d+\?/);
-    const id = page.url().match(/\/cook\/(\d+)/)![1];
-    expect(sql(`select date from plan_meals where id = ${id}`)).toBe(SANDBOX_TODAY);
-    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
-    expect(await starts(page)).toBe(1);
-    await page.getByRole("link", { name: "Close voice mode" }).click();
-    await page.waitForURL((u) => u.pathname + u.search === back);
+    await page.goto(`${url}${DS}`);
+    const bar = page.getByRole("navigation", { name: "Primary" });
+    await expect(bar.getByRole("link")).toHaveText(["Plan", "Recipes", "Groceries"]);
+    const widths = await bar.getByRole("link").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
   });
 
-test("Plan with nothing left keeps the voice button, which says there is nothing to cook", async ({ page }) => {
-  sql("update plan_meals set status = 'done' where status = 'queued'");
-  await pinClock(page);
-  await page.goto(`/?${DS}`);
-  await voice(page).click();
-  await expect(page.getByRole("heading", { name: "Nothing to cook yet" })).toBeVisible();
-});
+/** WCAG contrast of an element's text on a ground. */
+const contrast = (page: Page, sel: string, ground: string) =>
+  page.locator(sel).first().evaluate((el, ground) => {
+    const lum = (c: string) => {
+      const [r, g, b] = c.match(/[\d.]+/g)!.slice(0, 3).map((v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [a, b] = [lum(getComputedStyle(el).color), lum(ground)].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  }, ground);
 
-test("an open card has a voice button in its corner for that meal; a closed one doesn't", async ({ page }) => {
+for (const [period, ground] of [["breakfast", "rgb(239, 235, 192)"], ["snack", "rgb(211, 231, 244)"], ["dinner", "rgb(233, 210, 244)"]] as const)
+  test(`cooking a ${period} takes its card's colour, and the words still read on it`, async ({ page }) => {
+    await pinClock(page);
+    const id = sql(`select id from plan_meals where status = 'queued' order by id limit 1`);
+    sql(`update plan_meals set period = '${period}' where id = ${id}`);
+    await page.goto(`/?${DS}`);
+    await expect(page.locator(`article:has([data-meal-toggle="${id}"]) .overflow-hidden`).first()).toHaveCSS("background-color", ground);
+    await page.goto(`/cook/${id}?${DS}`);
+    await expect(page.locator("[data-cook-screen]")).toHaveCSS("background-color", ground);
+    for (const sel of ["h1", "[data-step]:not([aria-current])", '[aria-label="Talk"] p']) expect(await contrast(page, sel, ground), sel).toBeGreaterThanOrEqual(4.5);
+  });
+
+test("an open card's corner button opens that meal on its ingredients, with the microphone off until a tap", async ({ page }) => {
   await phone(page);
   await pinClock(page);
   await page.goto(`/?${DS}`);
   const card = page.locator("article").nth(1);
-  const orb = card.getByRole("link", { name: "Cook with voice" });
+  const orb = card.getByRole("link", { name: "Start cooking" });
   await expect(orb).toHaveCount(0);
   await card.locator("[data-meal-toggle]").click();
   await expect(orb).toBeVisible();
@@ -71,7 +81,13 @@ test("an open card has a voice button in its corner for that meal; a closed one 
   expect(o!.y + o!.height - 4).toBeLessThanOrEqual(t!.y + 1);
   await orb.click();
   await page.waitForURL(new RegExp(`/cook/${await card.getAttribute("data-meal-card").catch(() => "\\d+")}`));
+  await expect(page.getByRole("button", { name: "Show Ingredients page" })).toHaveAttribute("aria-current", "true");
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("Tap the orb to talk")).toBeVisible();
+  expect(await starts(page)).toBe(0);
+  await page.getByRole("button", { name: "Start listening" }).click();
   await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+  expect(await starts(page)).toBe(1);
 });
 
 test("one tap keeps listening through several questions and long quiet spells", async ({ page }) => {
