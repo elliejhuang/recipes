@@ -4,7 +4,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 **Live version:** `main` after PR #31, deployed on Vercel
 
 ## Now
@@ -20,6 +20,8 @@ Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 On a branch, not merged: the new icon, the same side-eye on a cut-open purple and red fig (`figg-rose-icon`). The iPhone shows it after a reinstall.
 
 On a branch, not merged (Ellie wants to look first): voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone.
+
+On a branch, not merged (round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
 Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 
@@ -67,6 +69,9 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - The Ingredients and Steps switch shows on closed cards too; tapping a half opens the card to it.
 - No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
 - Plan has three lists behind one switch: To make, Skipped and Made. It replaced the "Earlier this week" log, which was hard to notice below the cards. Skipped also holds meals that were swapped out. Made goes back through every week.
+- Macros on a card are four bold numbers with their names under them (Ellie, Dec 26: the single small line was hard to see). Still no rings.
+- Skipped is laid out like Made, with "Make today" where the rating is, and a small text button under a meal that can still be undone.
+- The same dish has a new recipe every week, so "already on the wheel" goes by name as well as by recipe. A swap's photo does too. Swap leaves out wheel recipes already in the plan, and pasting the same reply twice adds nothing.
 - "Make today" adds a skipped or swapped-out meal to today and leaves the rest of the plan alone. "Undo skip" shows only while its day is still ahead, and "Undo swap" only while the meal that replaced it hasn't been made or skipped.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.
 
@@ -78,6 +83,8 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Recipe sheet**
 - No Edit button. Everything saves where it's typed; tap the photo, tags or calories to change them, each in its own bottom sheet.
 - The calories sheet opens as the per-serving total and a plain list, one number a line. Tapping an ingredient opens its Scan label and calories, protein, fat and fiber, one ingredient at a time. Carbs and sugar follow the calories.
+
+- ½×, 2× and 4× rewrite the amounts themselves, so Plan, voice mode and calories all follow; servings change with them. Undo restores every line as written. Half of 1 serving stays 1 serving with half the calories, and meals still in the plan take that number. The rules for what in a line scales are in `scale-line.ts`.
 
 **Voice**
 - Common requests are handled in the app. Anything else goes to Claude Haiku 5.5 through `/api/cook/ask`.
