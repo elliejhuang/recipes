@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { clsx } from "clsx";
+import { FoodIcon } from "../food-icons";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal, type SwapOption } from "@/lib/plan/types";
 import { Chevron } from "./icons";
 import { createFlick } from "@/lib/flick";
@@ -121,7 +122,8 @@ export function SwapSheet({
           <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-black/15" />
           <div className="mt-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-[20px] leading-7 font-medium text-ink">
+              <h2 className="flex items-center gap-2 text-[20px] leading-7 font-medium text-ink">
+                <FoodIcon name={meal.period} size={26} className="shrink-0" />
                 Swap {PERIOD_LABEL[meal.period].toLowerCase()}
               </h2>
             </div>

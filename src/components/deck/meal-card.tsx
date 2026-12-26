@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { VoiceLink } from "../voice/voice-link";
 import { ScaleButtons } from "../scale-buttons";
 import { DetailTabs, type DetailTab } from "../detail-tabs";
+import { FoodIcon } from "../food-icons";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 import { EASE } from "@/lib/motion/curves";
 import { growFromCard } from "@/lib/motion/card-reveal";
@@ -372,7 +373,10 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           className="block w-full cursor-pointer rounded-none p-5 pb-3 text-left hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
         >
           {/* Feedback r9: "even more subtle": smaller, and as light as it can go and still read on all three card colours. */}
-          <span data-meal-meta className="block text-[12px] leading-5 text-fig">{meta}</span>
+          <span className="flex items-center gap-1.5">
+            <FoodIcon name={meal.period} size={24} className="-my-0.5 -ml-0.5 shrink-0" />
+            <span data-meal-meta className="block text-[12px] leading-5 text-fig">{meta}</span>
+          </span>
           <span data-meal-title className={clsx("mt-2 text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]", open ? "block" : "line-clamp-4")}>
             {meal.title}
           </span>

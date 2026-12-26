@@ -12,6 +12,7 @@ import { uploadCoverPhoto } from "@/lib/photo-upload";
 import { PLATES, PLATE_LABEL, type PlateName } from "@/lib/plates";
 import { turnCrop, turnPhoto } from "@/lib/turn-photo";
 import { useFocusTrap } from "./deck/use-focus-trap";
+import { FoodIcon } from "./food-icons";
 import { CENTRE, PhotoCropper } from "./photo-crop";
 import { Rim } from "./plate";
 
@@ -166,18 +167,18 @@ export function PhotoSheet({ recipeId, src, crop, plate, uploads, onSaved, onClo
 }
 
 const MEALS = [
-  { period: "breakfast", label: "Breakfast" },
+  { period: "breakfast", label: "Breakfast", icon: "breakfast" },
   // Two chips for one shared pool, so they go on and off together.
-  { period: "main", label: "Lunch" },
-  { period: "main", label: "Dinner" },
-  { period: "snack", label: "Snack" },
-];
+  { period: "main", label: "Lunch", icon: "lunch" },
+  { period: "main", label: "Dinner", icon: "dinner" },
+  { period: "snack", label: "Snack", icon: "snack" },
+] as const;
 
 export function MealsSheet({ value, onChange, onClose }: { value: string[]; onChange(next: string[]): void; onClose(): void }) {
   return (
     <EditSheet title="Meals" onClose={onClose}>
       <div role="group" aria-label="Meals" className="flex flex-wrap gap-2 pt-3">
-        {MEALS.map(({ period, label }) => {
+        {MEALS.map(({ period, label, icon }) => {
           const on = value.includes(period);
           return (
             <button
@@ -187,8 +188,9 @@ export function MealsSheet({ value, onChange, onClose }: { value: string[]; onCh
               // With no meal at all it would drop off the wheel, so the last one stays.
               disabled={on && value.length === 1}
               onClick={() => onChange(on ? value.filter((p) => p !== period) : [...value, period])}
-              className={clsx("chip", on && "chip-on")}
+              className={clsx("chip gap-2 pl-3", on && "chip-on")}
             >
+              <FoodIcon name={icon} size={24} onFig={on} />
               {label}
             </button>
           );

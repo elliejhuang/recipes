@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Camera, Loader2, Plus, X } from "lucide-react";
+import { FoodIcon } from "./food-icons";
 import { clsx } from "clsx";
 import {
   deleteRecipe,
@@ -40,11 +41,11 @@ export const EMPTY_DRAFT: EditorDraft = {
 
 // The Add screen's own labels — "Snack" here, where it names one recipe.
 const MEALS = [
-  { key: "breakfast", label: "Breakfast" },
+  { key: "breakfast", label: "Breakfast", icon: "breakfast" },
   // Feedback r6: two chips for one shared pool, so they go on and off together.
-  { key: "main", label: "Lunch" },
-  { key: "main", label: "Dinner" },
-  { key: "snack", label: "Snack" },
+  { key: "main", label: "Lunch", icon: "lunch" },
+  { key: "main", label: "Dinner", icon: "dinner" },
+  { key: "snack", label: "Snack", icon: "snack" },
 ] as const;
 
 /** The cover photo's hidden file input — a `photoMenu`'s "Add photo" is a `<label htmlFor>` to this. */
@@ -254,7 +255,7 @@ export function RecipeEditor({
       <div className="mb-6">
         <span className="eyebrow mb-2 block leading-4">Meal</span>
         <div className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label="Meals">
-          {MEALS.map(({ key, label }) => {
+          {MEALS.map(({ key, label, icon }) => {
             const meals = draft.mealPeriods ?? [];
             const on = meals.includes(key);
             return (
@@ -268,8 +269,9 @@ export function RecipeEditor({
                 // inputs), rather than .chip's own full pill — back to the
                 // pill shape at sm+, where .chip is also how the desktop
                 // header's Scan photo/Paste text/Paste link read.
-                className={clsx("chip !px-3.5", on && "chip-on")}
+                className={clsx("chip gap-2 !pr-3.5 !pl-3", on && "chip-on")}
               >
+                <FoodIcon name={icon} size={24} onFig={on} />
                 {label}
               </button>
             );

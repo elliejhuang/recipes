@@ -13,6 +13,7 @@ import { plateFor } from "@/lib/plates";
 import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { RecipeSheet } from "./recipe-sheet";
+import { FoodIcon } from "./food-icons";
 
 /* The clock, as an external store: re-read every minute so Today flips from
    breakfast to lunch without a reload, and absent on the server so the first
@@ -153,10 +154,11 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
                 onChange(m.key);
                 close();
               }}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-ink hover:bg-black/[0.06] focus-visible:bg-black/[0.06] focus-visible:outline-none"
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-ink hover:bg-black/[0.06] focus-visible:bg-black/[0.06] focus-visible:outline-none"
             >
+              <FoodIcon name={m.key} size={24} className="shrink-0" />
               {m.menu}
-              {m.key === value && <Check aria-hidden className="size-4 text-fig" strokeWidth={2.5} />}
+              {m.key === value && <Check aria-hidden className="ml-auto size-4 text-fig" strokeWidth={2.5} />}
             </button>
           ))}
         </div>

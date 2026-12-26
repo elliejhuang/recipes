@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Apple, Carrot, Cherry, Croissant, Egg, Fish, Salad, type LucideIcon } from "lucide-react";
 import { clsx } from "clsx";
+import { FoodIcon, type FoodIconName } from "../food-icons";
 import { primeWheelSound, wheelClick } from "@/lib/wheel-sound";
 import { useReducedMotion } from "./use-reduced-motion";
 import styles from "./wheel-step.module.css";
 
 // The rest of the wheel. The first place, at the top, is left empty for the new dish.
-const OTHERS: [LucideIcon, string][] = [
-  [Carrot, "bg-blush"], [Fish, "bg-sage"], [Cherry, "bg-lilac"], [Egg, "bg-blush"], [Salad, "bg-sage"], [Croissant, "bg-lilac"], [Apple, "bg-blush"],
+const OTHERS: [FoodIconName, string][] = [
+  ["breakfast", "bg-blush"], ["groceries", "bg-sage"], ["dinner", "bg-lilac"], ["lunch", "bg-blush"], ["snack", "bg-sage"], ["dessert", "bg-lilac"], ["fig", "bg-blush"],
 ];
 const SPOT = 360 / (OTHERS.length + 1); // degrees between places
 const LAND_MS = 420; // the dish reaches its place
@@ -55,10 +55,10 @@ export function WheelStep({ title, image, onAdd, onClose }: { title: string; ima
       <div aria-hidden data-wheel-art className={clsx("relative mt-2 size-64", styles.stage)}>
         <div className={clsx("absolute inset-0", added && styles.spin)} style={{ animationDuration: `${SPIN_MS}ms`, animationDelay: `${LAND_MS}ms` }}>
           <span className={clsx(styles.place, "rounded-full border-2 border-dashed border-strong transition-opacity duration-300", added && "opacity-0")} style={{ rotate: "0deg" }} />
-          {OTHERS.map(([Icon, color], i) => (
+          {OTHERS.map(([icon, color], i) => (
             <span key={i} className={styles.place} style={{ rotate: `${(i + 1) * SPOT}deg` }}>
               <span className={clsx("flex size-full items-center justify-center rounded-full text-fig", color, styles.pop)} style={{ rotate: `${-(i + 1) * SPOT}deg`, animationDelay: `${120 + i * 45}ms` }}>
-                <Icon size={22} strokeWidth={1.75} />
+                <FoodIcon name={icon} size={28} />
               </span>
             </span>
           ))}
