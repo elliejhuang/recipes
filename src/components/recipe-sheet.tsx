@@ -14,6 +14,8 @@ import { MacroLine, useMacros } from "./recipe-view";
 import { InlineText, SheetIngredients, SheetSteps, linesOf, type IngredientEdits, type StepEdits } from "./recipe-fields";
 import { DetailTabs, type DetailTab } from "./detail-tabs";
 import { addIngredientLine, addSwap, chooseOption, removeIngredient, removeRecipe, restoreIngredient, scaleRecipe, setMealPeriods, setServings, unscaleRecipe, updateIngredientLine, updateRecipeField } from "@/lib/actions";
+import { EASE_SHEET } from "@/lib/motion/curves";
+import { flyPhoto, landPhoto } from "@/lib/motion/photo-flight";
 import { createFlick } from "@/lib/flick";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { perServingFactor, scaleLine, scaleServings, scaleWord } from "@/lib/scale-line";
@@ -27,6 +29,7 @@ type Loaded2 = NonNullable<Loaded>;
 
 /** Feedback r5: the iOS sheet curve takes this long to leave; the timer is only a backstop for `transitionend`. */
 const EXIT_MS = 300;
+const ENTER_MS = 420;
 
 /** What the sheet can show before the rest arrives. The wheel knows all of it; Plan's log only the first three. */
 type SheetRecipe = Pick<RecipeWithCover, "id" | "title" | "imageUrl"> &
@@ -36,7 +39,13 @@ type SheetRecipe = Pick<RecipeWithCover, "id" | "title" | "imageUrl"> &
  * Feedback r1: a recipe as a tall bottom sheet over the Recipes view (instead of a separate page), tinted like the meal cards.
  * Glides up; swipe the top down, tap the backdrop, press Escape or the close button to dismiss.
  */
-export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; color: string; onClose(): void }) {
+export function RecipeSheet({ recipe, color, photo, onClose }: {
+  recipe: SheetRecipe;
+  color: string;
+  /** The round photo it was opened from, which travels into the sheet and back. */
+  photo?(): HTMLElement | null;
+  onClose(): void;
+}) {
   const { id } = recipe;
   const [data, setData] = useState<Loaded | "missing" | null>(null);
   const [shown, setShown] = useState(false);
@@ -54,6 +63,7 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
   const closing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const ownPhoto = () => panel.current?.querySelector<HTMLElement>("[data-recipe-photo]") ?? null;
   const finish = () => {
     clearTimeout(timer.current);
     onClose();
@@ -64,6 +74,8 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
     // Anything still being typed saves when it loses focus, and a swipe or a tap outside doesn't always take it.
     if (panel.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     start.current = null;
+    // Scrolled out of sight, the photo just leaves with the sheet.
+    if (!scrolled) flyPhoto(ownPhoto(), photo?.() ?? null, { ms: EXIT_MS, easing: EASE_SHEET });
     setShown(false);
     setDragY(null);
     timer.current = setTimeout(finish, EXIT_MS + 100);
@@ -76,6 +88,13 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
     let raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
         if (closing.current) return;
+        const [el, own] = [panel.current, ownPhoto()];
+        if (el && own) {
+          // Where it will be once the sheet is up, not where the sliding sheet has it now.
+          const now = own.getBoundingClientRect();
+          const below = new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+          flyPhoto(photo?.() ?? null, own, { ms: ENTER_MS, easing: EASE_SHEET, at: new DOMRect(now.x, now.y - below, now.width, now.height) });
+        }
         setShown(true);
         panel.current?.focus({ preventScroll: true });
       });
@@ -85,6 +104,7 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
       cancelAnimationFrame(raf);
       clearTimeout(timer.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `photo` is only looked up as it opens
   }, [id]);
 
   useFocusTrap(panel);
@@ -314,6 +334,7 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
           onPointerDown={(e) => {
             if (closing.current || (e.target as HTMLElement).closest("button")) return;
             // Where the sheet is right now, so catching it mid-opening doesn't jump.
+            landPhoto();
             const from = new DOMMatrixReadOnly(getComputedStyle(panel.current!).transform).m42;
             start.current = { y: e.clientY, flick: createFlick(), from };
             if (from > 0.5) setDragY(from);
