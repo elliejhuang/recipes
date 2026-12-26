@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
@@ -14,6 +14,7 @@ import { RecipeSheet } from "@/components/recipe-sheet";
 import { joinAmount, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { scaleLine, scaleWord } from "@/lib/scale-line";
 import type { DeckIngredient } from "@/lib/plan/types";
+import { returningTo, shrinkToCard } from "@/lib/motion/card-reveal";
 import { TOAST_MS } from "@/lib/toast";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useToday } from "./use-today";
@@ -104,7 +105,7 @@ export function MealDeck({
   const [over, setOver] = useState<Record<number, Override>>({});
   const [toast, setToast] = useState<Toast | null>(null);
   const [swapFor, setSwapFor] = useState<DeckMeal | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(returningTo);
   const [cooked, setCooked] = useState<CookedMeal | null>(initialCooked ?? null);
   const [recipe, setRecipe] = useState<DeckMeal | null>(null);
   const [tab, setTab] = useState<WeekTab>("todo");
@@ -240,6 +241,9 @@ export function MealDeck({
       run([[meal.id, { ...live(meal.id), status: "queued", swap: o }]], `Swapped for ${o.title}`, () => actions.swap(meal.id, o.key), () => actions.undo(meal.id));
     }
   };
+
+  // Back from cooking: the cooking screen's colour shrinks onto the card it came from.
+  useLayoutEffect(() => shrinkToCard((id) => document.querySelector<HTMLElement>(`[data-meal-card="${id}"]`)), []);
 
   /** To the plan, with the meal that just came back open and on screen. */
   const showInPlan = (id: number) => {
@@ -383,11 +387,12 @@ export function MealDeck({
   const sheets = (
     <>
       {cooked && <CookedSheet key={cooked.mealId} meal={cooked} actions={cookedActions} onClose={closeCooked} />}
-      {recipe && <RecipeSheet key={recipe.id} recipe={{ id: recipe.recipeId, title: recipe.title, imageUrl: recipe.imageUrl }} color={PERIOD_COLOR[recipe.period]} onClose={() => setRecipe(null)} />}
+      {recipe && <RecipeSheet key={recipe.id} recipe={{ id: recipe.recipeId, title: recipe.title, imageUrl: recipe.imageUrl }} photo={() => document.querySelector<HTMLElement>(`[data-row-photo="${recipe.id}"]`)} color={PERIOD_COLOR[recipe.period]} onClose={() => setRecipe(null)} />}
       <Toasts toast={covered ? null : toast} onUndo={undo} />
     </>
   );
 
+  const skipped = past.filter((m) => m.status === "skipped").length;
   const anySkipped = past.some((m) => m.status !== "done");
   const choose = (t: WeekTab) => {
     setSwiped(null);
@@ -418,6 +423,7 @@ export function MealDeck({
         <WeekTabs
           tab={tab}
           onTab={choose}
+          skipped={skipped}
           plan={
             <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
               <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
@@ -446,6 +452,7 @@ export function MealDeck({
       <WeekTabs
         tab={tab}
         onTab={choose}
+        skipped={skipped}
         plan={
           <div className="mt-6 flex flex-col gap-3">
             {queue.map((m, i) => (

@@ -8,6 +8,7 @@ import { periodNow, type MealPeriod } from "@/lib/meal-periods";
 import { primeWheelSound, wheelClick } from "@/lib/wheel-sound";
 import type { RecipeWithCover } from "@/lib/queries";
 import { PERIOD_COLOR } from "@/lib/plan/types";
+import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { RecipeSheet } from "./recipe-sheet";
 
@@ -71,7 +72,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
       {/* Feedback r1: a recipe opens as a tall sheet over this view, tinted like the meal cards. */}
       {/* Feedback r5: the sheet gets what the wheel already knows, so it slides up with photo, name and tags in place. */}
       {openRecipe && meal && (
-        <RecipeSheet key={openRecipe.id} recipe={openRecipe} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
+        <RecipeSheet key={openRecipe.id} recipe={openRecipe} photo={() => document.getElementById(`wheel-${openRecipe.id}`)} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
       )}
     </div>
   );
@@ -205,11 +206,11 @@ function tick() {
  * so the click sounds keep coming. Spin glides to a random recipe. Reduced motion jumps.
  */
 const STAGE_H = 300; // px, height of the orbit area
-const PICK = 190; // px, the selected photo
+const PICK = 212; // px, the selected plate: the photo on it is three quarters of that
 const RADIUS = 520; // px, the big circle
 const STEP_ANGLE = 0.26; // rad between neighbours
 const PX_PER_ITEM = 150; // px of drag per item
-const TOP = 108; // px from the stage top to the pick's centre
+const TOP = 114; // px from the stage top to the pick's centre
 const DRAG_THRESHOLD = 6;
 const DECELERATION = 0.995;
 const FLICK_SPRING = { damping: 0.8, response: 0.4 };
@@ -343,7 +344,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
   const slot = (i: number) => {
     const d = i - pos;
     const a = d * STEP_ANGLE;
-    const size = PICK * Math.max(0.34, 1 - 0.38 * Math.abs(d));
+    const size = PICK * Math.max(0.34, 1 - 0.425 * Math.abs(d));
     return {
       size,
       x: RADIUS * Math.sin(a),
@@ -452,15 +453,18 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
           return tile(
             i,
             <>
-              {image ? (
-                <RecipeImage
-                  src={image}
-                  sizes={`${Math.round(size * 1.2)}px`}
-                  draggable={false}
-                  crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
-                />
-              ) : (
-                <span aria-hidden className="flex h-full items-center justify-center font-semibold text-secondary" style={{ fontSize: size * 0.3 }}>
+              <Plate recipeId={recipe.id}>
+                {image && (
+                  <RecipeImage
+                    src={image}
+                    sizes={`${Math.round(size * 0.9)}px`}
+                    draggable={false}
+                    crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
+                  />
+                )}
+              </Plate>
+              {!image && (
+                <span aria-hidden className="absolute inset-0 flex items-center justify-center font-semibold text-secondary" style={{ fontSize: size * 0.3 }}>
                   {recipe.title.slice(0, 1).toUpperCase()}
                 </span>
               )}

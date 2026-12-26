@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
 import { Stars } from "@/components/week-checkin/made-card";
+import { EASE, wantsLessMotion } from "@/lib/motion/curves";
+import { useSlidingPill } from "@/lib/motion/use-sliding-pill";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 
 const TABS = [
@@ -12,20 +14,45 @@ const TABS = [
 export type WeekTab = (typeof TABS)[number]["key"];
 
 /** Ellie, Dec 26: "split the top tab into make, and then history". */
-export function WeekTabs({ tab, onTab, plan, children }: {
+export function WeekTabs({ tab, onTab, skipped, plan, children }: {
   tab: WeekTab;
   onTab(t: WeekTab): void;
+  /** How many meals are skipped this week. */
+  skipped: number;
   /** What Make shows. */
   plan: ReactNode;
   /** What History shows. */
   children: ReactNode;
 }) {
+  const track = useRef<HTMLDivElement>(null);
+  const slider = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const historyLabel = useRef<HTMLSpanElement>(null);
+  useSlidingPill(track, slider, tab);
+
+  // The pill says which way; the list only fades in, so nothing in it is moving when a thumb reaches for it.
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    panel.current?.querySelector(`#week-panel-${tab}`)?.animate({ opacity: [0, 1] }, { duration: 200, easing: EASE });
+  }, [tab]);
+
+  // A skipped card folds away; the word History answers, so it's clear where the meal went. Made it has its own ending.
+  const skippedBefore = useRef(skipped);
+  useLayoutEffect(() => {
+    const more = skipped > skippedBefore.current;
+    skippedBefore.current = skipped;
+    if (more && !wantsLessMotion()) historyLabel.current?.animate({ transform: ["none", "scale(1.15)", "none"] }, { duration: 320, easing: "ease-out" });
+  }, [skipped]);
+
   return (
-    <>
+    <div ref={panel}>
       <div
+        ref={track}
         role="tablist"
         aria-label="This week's meals"
-        className="mt-6 flex rounded-btn bg-card px-[3px]"
+        className="relative isolate mt-6 flex rounded-btn bg-card px-[3px]"
         onKeyDown={(e) => {
           const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!by) return;
@@ -35,6 +62,7 @@ export function WeekTabs({ tab, onTab, plan, children }: {
           document.getElementById(`week-tab-${to}`)?.focus();
         }}
       >
+        <span ref={slider} aria-hidden className="pointer-events-none absolute inset-0 bg-white opacity-0" />
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -46,10 +74,10 @@ export function WeekTabs({ tab, onTab, plan, children }: {
             tabIndex={tab === t.key ? 0 : -1}
             onClick={() => onTab(t.key)}
             // The whole 44px takes the tap; the white part sits 3px inside it, as on Ingredients and Steps.
-            className="flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
+            className="relative flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
           >
-            <span className={clsx("flex h-[38px] flex-1 items-center justify-center rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
-              {t.label}
+            <span data-pill={t.key} className={clsx("flex h-[38px] flex-1 items-center justify-center rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
+              <span ref={t.key === "history" ? historyLabel : undefined} className="inline-block">{t.label}</span>
             </span>
           </button>
         ))}
@@ -64,7 +92,7 @@ export function WeekTabs({ tab, onTab, plan, children }: {
           {children}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -85,7 +113,7 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
     <li className="py-2">
       <div className="flex items-center gap-3">
         <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-ink">
-          <span aria-hidden className="size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
+          <span aria-hidden data-row-photo={meal.id} className="size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of her upload or an imported picture */}
             {meal.imageUrl && <img src={meal.imageUrl} alt="" className="size-full object-cover" />}
           </span>

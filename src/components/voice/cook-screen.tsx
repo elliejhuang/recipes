@@ -15,6 +15,7 @@ import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount, swapsOf } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
+import { cookScreenShown, leaveForCard } from "@/lib/motion/card-reveal";
 import { PERIOD_COLOR } from "@/lib/plan/types";
 import { applyEffect, restoreIngredients, sameAmounts, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
@@ -411,6 +412,7 @@ export function CookScreen({
     const el = pagerRef.current;
     if (el && new URLSearchParams(window.location.search).get("page") === "ingredients") el.scrollTo({ left: el.clientWidth, behavior: "instant" });
   }, []);
+  useLayoutEffect(cookScreenShown, []);
   const showPage = (i: number) => {
     const el = pagerRef.current;
     if (el) el.scrollTo({ left: i * el.clientWidth });
@@ -485,6 +487,12 @@ export function CookScreen({
           ) : null}
           <Link
             href={closeHref}
+            onNavigate={(e) => {
+              if (closeHref !== "/") return;
+              e.preventDefault();
+              // Plan puts itself back where it was, so it isn't sent to the top.
+              void leaveForCard(data.mealId, PERIOD_COLOR[data.period]).then(() => router.push(closeHref, { scroll: false }));
+            }}
             aria-label="Close voice mode"
             className="-mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-black/[0.05]"
           >
