@@ -8,7 +8,7 @@ const SEED = "#f08a93";
 const ROSE = "#f3a9b8";
 const GLAZE = "#fdf6ee";
 const LEAF = "#7f9a6a";
-const INK = "#2b2338";
+const LILAC = "#e9d2f4";
 
 /** `n` copies of a motif, evenly round the rim. Draw it at the top of a 200-unit plate; the rim there runs from y 0 to 22. */
 function around(n: number, motif: React.ReactNode, from = 0) {
@@ -28,24 +28,6 @@ const squares = (r: number, n: number, color: string, turn: number) => (
 );
 
 const RIMS = {
-  /** Cut figs, as on the icon, with a leaf between each. */
-  figs: (
-    <>
-      {ground(GLAZE)}
-      {line(98.2, ROSE, 2.4)}
-      {around(
-        9,
-        <g transform="translate(88.75 0.6) scale(0.225)">
-          <path d="M44 11C44 7.5 56 7.5 56 11C56 17 56.5 21 58 25C62 36 84 46 84 67C84 83 69 92 50 92C31 92 16 83 16 67C16 46 38 36 42 25C43.5 21 44 17 44 11Z" fill={SKIN} />
-          <path d="M50 30C54 38 77 47 77 67C77 79 65 86 50 86C35 86 23 79 23 67C23 47 46 38 50 30Z" fill={FLESH} />
-          <circle cx="50" cy="52" r="4.5" fill={ROSE} />
-          <circle cx="38" cy="66" r="4.5" fill={ROSE} />
-          <circle cx="62" cy="66" r="4.5" fill={ROSE} />
-        </g>,
-      )}
-      {around(9, <path d="M100 4.5C105 8 105 14 100 18.5C95 14 95 8 100 4.5Z" fill={LEAF} transform="translate(-20 -1.5) scale(1.2)" />, 20)}
-    </>
-  ),
   /** A leafy vine with small figs on it. */
   vine: (
     <>
@@ -83,20 +65,72 @@ const RIMS = {
       {squares(81.5, 36, SKIN, 0)}
     </>
   ),
-  /** The icon's side-eye, all the way round. */
-  eyes: (
+  /** Pairs of cherries, with a dot between. */
+  cherries: (
     <>
-      {ground(SKIN)}
+      {ground(GLAZE)}
+      {line(98.2, FLESH, 2.4)}
       {around(
-        9,
+        10,
         <>
-          <circle cx="93.4" cy="11" r="6" fill="#ffffff" />
-          <circle cx="106.6" cy="11" r="6" fill="#ffffff" />
-          <circle cx="91" cy="11" r="3.3" fill={INK} />
-          <circle cx="104.2" cy="11" r="3.3" fill={INK} />
+          <path d="M94.5 15C95.5 10 98 6.5 102 5C102.5 9 104 11.5 106 14" fill="none" stroke={LEAF} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M101.5 5.4C104 2.8 108.5 2.8 111.5 5.6C108 8.2 104 8 101.5 5.4Z" fill={LEAF} />
+          <circle cx="94" cy="16" r="4.4" fill={FLESH} />
+          <circle cx="106" cy="15.6" r="4.4" fill={SKIN} />
         </>,
       )}
-      {around(9, <circle cx="100" cy="11" r="2.4" fill={SEED} />, 20)}
+      {around(10, <circle cx="100" cy="11.5" r="1.8" fill={ROSE} />, 18)}
+    </>
+  ),
+  /** Figs sliced across into rounds, on lilac. */
+  slices: (
+    <>
+      {ground(LILAC)}
+      {around(
+        12,
+        <>
+          <circle cx="100" cy="11" r="8.6" fill={SKIN} />
+          <circle cx="100" cy="11" r="7" fill={GLAZE} />
+          <circle cx="100" cy="11" r="5.3" fill={FLESH} />
+          <circle cx="100" cy="8.4" r="1" fill={GLAZE} />
+          <circle cx="97.7" cy="12.4" r="1" fill={GLAZE} />
+          <circle cx="102.3" cy="12.4" r="1" fill={GLAZE} />
+        </>,
+      )}
+      {around(12, <circle cx="100" cy="11" r="1.9" fill={SKIN} />, 15)}
+    </>
+  ),
+  /** A white wave on fig purple, with a dot in each dip. */
+  waves: (
+    <>
+      {ground(SKIN)}
+      {around(18, <path d="M84.55 12.35C91.4 -6.4 102.6 27.7 115.45 12.35" fill="none" stroke={GLAZE} strokeWidth="2.6" strokeLinecap="round" />)}
+      {around(18, <circle cx="100" cy="4.8" r="1.9" fill={ROSE} />, 4)}
+      {around(18, <circle cx="100" cy="17.6" r="1.9" fill={ROSE} />, -5)}
+    </>
+  ),
+  /** White daisies on rose. */
+  daisies: (
+    <>
+      {ground(ROSE)}
+      {around(
+        10,
+        <>
+          {[0, 60, 120].map((turn) => (
+            <ellipse key={turn} cx="100" cy="11" rx="2.7" ry="8.2" fill={GLAZE} transform={`rotate(${turn} 100 11)`} />
+          ))}
+          <circle cx="100" cy="11" r="2.8" fill={FLESH} />
+        </>,
+      )}
+      {around(10, <path d="M100 6C103 8.6 103 13.4 100 16C97 13.4 97 8.6 100 6Z" fill={LEAF} />, 18)}
+    </>
+  ),
+  /** Long petals in two reds, like an opened flower. */
+  petals: (
+    <>
+      {ground(GLAZE)}
+      {around(26, <path d="M100 23C92 16 91 6 100 1.5C109 6 108 16 100 23Z" fill={FLESH} />)}
+      {around(26, <path d="M100 21C96.5 16 96 10 100 6.5C104 10 103.5 16 100 21Z" fill={ROSE} />)}
     </>
   ),
 };
