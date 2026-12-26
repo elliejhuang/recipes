@@ -344,7 +344,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
   const slot = (i: number) => {
     const d = i - pos;
     const a = d * STEP_ANGLE;
-    const size = PICK * Math.max(0.34, 1 - 0.38 * Math.abs(d));
+    const size = PICK * Math.max(0.34, 1 - 0.425 * Math.abs(d));
     return {
       size,
       x: RADIUS * Math.sin(a),
