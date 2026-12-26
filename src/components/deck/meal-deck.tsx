@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { PlanVoiceTab } from "@/components/voice/voice-link";
-import type { CookedMeal, DeckActions, DeckData, DeckIngredient, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
+import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
 import { PERIOD_COLOR, PERIOD_LABEL, byEatingOrder, slotPosition } from "@/lib/plan/types";
 import { CookedSheet, type CookedActions } from "./cooked-sheet";
 import { SwapSheet } from "./swap-sheet";
@@ -14,6 +14,7 @@ import { MadeMeals, SkippedMeals, WeekTabs, weekday, type WeekTab } from "./week
 import { RecipeSheet } from "@/components/recipe-sheet";
 import { joinAmount, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { scaleLine, scaleWord } from "@/lib/scale-line";
+import type { DeckIngredient } from "@/lib/plan/types";
 import { TOAST_MS } from "@/lib/toast";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useToday } from "./use-today";

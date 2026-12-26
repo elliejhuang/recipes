@@ -12,6 +12,7 @@ const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
 const SHOTS = process.env.R13_SHOTS;
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
@@ -91,6 +92,7 @@ test("R13-3 on an open Plan card: one tap changes the amounts, voice mode reads 
   await expect(c.getByRole("button", { name: "Double the amounts" })).toBeVisible();
   await c.getByRole("button", { name: "Double the amounts" }).click();
   await expect(c).toContainText("600 g");
+  if (SHOTS) await c.evaluate((e) => window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - 40));
   await shot(page, "plan-card-doubled");
   await expect(page.getByText("Doubled the amounts")).toBeVisible();
   const id = sql("select id from plan_meals where plan_key = 'wed-dinner'");

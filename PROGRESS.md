@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-26
-**Live version:** `main` after PR #31, deployed on Vercel
+**Live version:** `main` after PR #34, deployed on Vercel
 
 ## Now
 
