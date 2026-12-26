@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { PLATE_INSET } from "@/lib/motion/photo-flight";
+import type { PlateName } from "@/lib/plates";
 
 /** The colours of the icon's cut-open fig (lib/app-icon.tsx), plus a glaze and a leaf. */
 const SKIN = "#5d3b66";
@@ -46,7 +47,7 @@ const slice = (
   </>
 );
 
-const RIMS = {
+const RIMS: Record<PlateName, React.ReactNode> = {
   /** A leafy vine with small figs on it. */
   vine: (
     <>
@@ -150,14 +151,8 @@ const RIMS = {
   ),
 };
 
-export type PlateName = keyof typeof RIMS;
-export const PLATES = Object.keys(RIMS) as PlateName[];
-
-/** Each recipe keeps the same plate everywhere, whatever is added or removed around it. */
-export const plateFor = (recipeId: number): PlateName => PLATES[recipeId % PLATES.length];
-
 /** The painted rim. Memoized: the wheel re-renders on every frame it turns, and this never changes. */
-const Rim = memo(function Rim({ name }: { name: PlateName }) {
+export const Rim = memo(function Rim({ name }: { name: PlateName }) {
   return (
     <svg aria-hidden data-plate={name} viewBox="0 0 200 200" className="pointer-events-none absolute inset-0 size-full">
       {RIMS[name]}
@@ -167,10 +162,10 @@ const Rim = memo(function Rim({ name }: { name: PlateName }) {
 });
 
 /** A decorated plate that fills its round, positioned box, with the photo as the food on it. */
-export function Plate({ recipeId, children }: { recipeId: number; children: React.ReactNode }) {
+export function Plate({ name, children }: { name: PlateName; children: React.ReactNode }) {
   return (
     <>
-      <Rim name={plateFor(recipeId)} />
+      <Rim name={name} />
       <div className="absolute flex items-center justify-center overflow-hidden rounded-full" style={{ inset: PLATE_INSET }}>
         {children}
       </div>

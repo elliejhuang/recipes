@@ -39,6 +39,8 @@ export const recipes = pgTable(
     photoFocusX: real("photo_focus_x").default(50).notNull(),
     photoFocusY: real("photo_focus_y").default(50).notNull(),
     photoZoom: real("photo_zoom").default(1).notNull(),
+    // The plate picked for it (lib/plates.ts). Null means the one it's dealt.
+    plate: text("plate"),
     // (The "kind" column — recipe vs formula — is still in the database but no
     // longer read: every recipe is an ingredient list, and any ingredient can
     // carry swaps. Drop it once no deployed build selects it.)
