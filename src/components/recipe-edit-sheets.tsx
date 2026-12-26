@@ -7,10 +7,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Camera, Loader2, X } from "lucide-react";
 import { clsx } from "clsx";
-import { setPhotoCrop, type PhotoCrop } from "@/lib/actions";
+import { setPhotoCrop, setPlate, type PhotoCrop } from "@/lib/actions";
 import { uploadCoverPhoto } from "@/lib/photo-upload";
+import { PLATES, PLATE_LABEL, type PlateName } from "@/lib/plates";
+import { turnCrop, turnPhoto } from "@/lib/turn-photo";
 import { useFocusTrap } from "./deck/use-focus-trap";
 import { CENTRE, PhotoCropper } from "./photo-crop";
+import { Rim } from "./plate";
 
 /** Fills the sheet it opens over (which is transformed, so `absolute` is all it needs). */
 function EditSheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
@@ -47,14 +50,63 @@ function EditSheet({ title, onClose, children }: { title: string; onClose(): voi
   );
 }
 
-export function PhotoSheet({ recipeId, src, crop, uploads, onSaved, onClose }: { recipeId: number; src: string | null; crop: PhotoCrop; uploads: boolean; onSaved(): Promise<void>; onClose(): void }) {
+/** The nine plates, small, in a row that scrolls sideways. */
+function PlatePicker({ value, onChange }: { value: PlateName; onChange(plate: PlateName): void }) {
+  const row = useRef<HTMLDivElement>(null);
+  // Opens with the plate it's on in view. The row itself is scrolled, so the sheet stays where it is.
+  useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (row.current && on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
+  }, []);
+  return (
+    <div ref={row} role="radiogroup" aria-label="Plate" className="relative -mx-5 flex gap-3 self-stretch overflow-x-auto px-5 py-1.5 [scrollbar-width:none]">
+      {PLATES.map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="radio"
+          aria-checked={name === value}
+          aria-label={PLATE_LABEL[name]}
+          onClick={() => onChange(name)}
+          className={clsx("relative size-14 shrink-0 rounded-full", name === value ? "shadow-[0_0_0_2px_white,0_0_0_4px_var(--color-ink)]" : "shadow-[0_0_0_1px_var(--color-rule)]")}
+        >
+          <Rim name={name} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PhotoSheet({ recipeId, src, crop, plate, uploads, onSaved, onClose }: { recipeId: number; src: string | null; crop: PhotoCrop; plate: PlateName; uploads: boolean; onSaved(): Promise<void>; onClose(): void }) {
   const [at, setAt] = useState(crop);
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const [on, setOn] = useState(plate);
+  // The photo as it was before any turns, so turning it all the way round loses nothing.
+  const unturned = useRef<{ photo: Blob; quarters: number } | null>(null);
+  const [turning, setTurning] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => () => void (picked && URL.revokeObjectURL(picked.url)), [picked]);
   const shown = picked?.url ?? src;
+
+  const turn = async () => {
+    if (!shown) return;
+    setTurning(true);
+    setError(null);
+    try {
+      const from = unturned.current ?? { photo: picked?.file ?? (await (await fetch(shown)).blob()), quarters: 0 };
+      const quarters = (from.quarters + 1) % 4;
+      const file = await turnPhoto(from.photo, quarters);
+      unturned.current = { photo: from.photo, quarters };
+      setPicked({ file, url: URL.createObjectURL(file) });
+      setAt(turnCrop);
+    } catch {
+      setError("This photo can’t be turned. Choose it again from your phone.");
+    } finally {
+      setTurning(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -62,7 +114,8 @@ export function PhotoSheet({ recipeId, src, crop, uploads, onSaved, onClose }: {
     try {
       const failed = picked && (await uploadCoverPhoto(recipeId, picked.file, fetch, "Couldn’t upload that photo. Try again."));
       if (failed) return setError(failed);
-      await setPhotoCrop(recipeId, at);
+      if (shown) await setPhotoCrop(recipeId, at);
+      if (on !== plate) await setPlate(recipeId, on);
       await onSaved();
       onClose();
     } catch {
@@ -75,7 +128,8 @@ export function PhotoSheet({ recipeId, src, crop, uploads, onSaved, onClose }: {
   return (
     <EditSheet title="Photo" onClose={onClose}>
       <div className="flex flex-col items-center gap-3 pt-4">
-        {shown && <PhotoCropper src={shown} crop={at} onChange={setAt} />}
+        {shown && <PhotoCropper src={shown} crop={at} onChange={setAt} size={186} plate={on} onTurn={uploads ? () => void turn() : undefined} turning={turning || saving} />}
+        <PlatePicker value={on} onChange={setOn} />
         {uploads && (
           <>
             <button type="button" onClick={() => input.current?.click()} disabled={saving} className="btn w-full border-transparent bg-stone">
@@ -92,6 +146,7 @@ export function PhotoSheet({ recipeId, src, crop, uploads, onSaved, onClose }: {
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
+                unturned.current = null;
                 setPicked({ file, url: URL.createObjectURL(file) });
                 setAt(CENTRE);
               }}
@@ -99,10 +154,10 @@ export function PhotoSheet({ recipeId, src, crop, uploads, onSaved, onClose }: {
           </>
         )}
         {error && <p role="alert" className="text-[13px] leading-5 text-warn">{error}</p>}
-        {shown && (
-          <button type="button" onClick={() => void save()} disabled={saving} className="btn btn-primary w-full">
+        {(shown || on !== plate) && (
+          <button type="button" onClick={() => void save()} disabled={saving || turning} className="btn btn-primary w-full">
             {saving && <Loader2 aria-hidden size={16} className="animate-spin" />}
-            Save photo
+            {shown ? "Save photo" : "Save plate"}
           </button>
         )}
       </div>

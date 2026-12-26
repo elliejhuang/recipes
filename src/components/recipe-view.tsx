@@ -11,6 +11,7 @@ import { groupSlots, type DraftSlot } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nutrition";
 import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
+import { plateFor } from "@/lib/plates";
 import type { FullRecipe } from "@/lib/queries";
 import { RecipeEditor } from "./recipe-editor";
 import { Plate } from "./plate";
@@ -134,7 +135,7 @@ export function RecipeView({
 
       {heroUrl && (
         <div className="meal-photo relative isolate mx-auto size-[208px] overflow-hidden sm:size-[260px]">
-          <Plate recipeId={recipe.id}>
+          <Plate name={plateFor(recipe)}>
             <RecipeImage
               src={heroUrl}
               sizes="390px"
