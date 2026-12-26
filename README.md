@@ -20,7 +20,7 @@ for your photos.
 
 ## What it does
 
-**Recipe box.** Add recipes by hand or import them. Search across titles,
+**Recipes.** Add recipes by hand or import them. Search across titles,
 descriptions, and ingredients, so "what can I make with leeks" is a real
 question you can ask it. Tag, favorite, print.
 
@@ -113,7 +113,7 @@ recipes without clicking through the import screen once per link. It returns
 iOS doesn't implement Web Share Target, so a website cannot put itself in the
 share sheet. A Shortcut does the same job in one tap:
 
-1. Shortcuts → new shortcut, named "Save to Recipe Box"
+1. Shortcuts → new shortcut, named "Save to Figg"
 2. **Receive URLs from Share Sheet**
 3. **URL Encode**, input Shortcut Input
 4. **Text**: `https://your-deployment/recipes/import?url=` followed by the

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Puts Figg on your iPhone. Run it again every 7 days (free Apple ID).
 #
-#   bash ~/Developer/recipe-box/ios/install.sh
+#   bash ~/Developer/figg/ios/install.sh
 #
 # Only if it asks you to:
 #   TEAM_ID=XXXXXXXXXX  which signing team to use

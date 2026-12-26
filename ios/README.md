@@ -14,7 +14,7 @@ A small native app that shows the live site full screen and handles what Safari 
 1. **Sign in to Xcode.** Open Xcode, then **Xcode → Settings → Accounts → + → Apple ID**. A free account is enough.
 2. **Plug in your iPhone** with a cable, unlock it, and tap **Trust** if it asks.
 3. **Turn on Developer Mode** on the phone: **Settings → Privacy & Security → Developer Mode**. It restarts; unlock it and tap **Turn On**. Not listed? Keep the phone plugged in and open Xcode once.
-4. **In Terminal, run** `bash ~/Developer/recipe-box/ios/install.sh`. If macOS asks for your Mac password, click **Always Allow**. The first time, it stops at the end because the phone doesn't trust you yet; that's expected.
+4. **In Terminal, run** `bash ~/Developer/figg/ios/install.sh`. If macOS asks for your Mac password, click **Always Allow**. The first time, it stops at the end because the phone doesn't trust you yet; that's expected.
 5. **First time only, trust yourself:** on the phone, **Settings → General → VPN & Device Management**, tap your Apple ID, then **Trust**.
 6. **Open Figg** from the Home Screen. In voice mode, allow the microphone and speech recognition.
 7. **Every 7 days**, plug in and repeat step 4. Free-account apps stop opening after 7 days; your data stays on the website.
