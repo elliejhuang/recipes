@@ -16,7 +16,7 @@ import { clsx } from "clsx";
 import { buildIngredients, describeAmount, swapsOf } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
 import { PERIOD_COLOR } from "@/lib/plan/types";
-import { applyEffect, restoreIngredients, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { applyEffect, restoreIngredients, sameAmounts, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
 import { forgetCook, loadCook, saveCook } from "@/lib/voice/cook-memory";
 import { isNativeApp, useVoice, type VoiceState } from "@/lib/voice/use-voice";
@@ -315,12 +315,16 @@ export function CookScreen({
   /* Her place, changed amounts and the timer survive leaving voice mode. Read after the first paint, since the server
      can't know them; nothing is written until that has happened. */
   const remembered = useRef(false);
+  const restored = useRef(false);
   useEffect(() => {
+    // Once only: React runs this twice in development, which would scale the recipe twice.
+    if (restored.current) return;
+    restored.current = true;
     const m = loadCook(data.mealId);
     if (m) {
       const start = ctxRef.current;
-      // A recipe she had scaled comes back the same size.
-      const c = m.scale && m.scale !== 1 ? applyEffect(start, { type: "scale", factor: m.scale }) : start;
+      // A recipe she had scaled comes back the same size, unless the recipe itself was resized since.
+      const c = m.scale && m.scale !== 1 && sameAmounts(start.ingredients, m.ingredients) ? applyEffect(start, { type: "scale", factor: m.scale }) : start;
       commit({
         ...c,
         step: Math.min(Math.max(0, m.step), Math.max(0, c.steps.length - 1)),

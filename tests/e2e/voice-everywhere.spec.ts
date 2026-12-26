@@ -127,3 +127,24 @@ test("in the iPhone app: a quiet kitchen isn't mistaken for a dead mic, and a fa
   // And it goes back to listening.
   await expect.poll(() => starts(page)).toBe(2);
 });
+
+test("doubled by voice, then on the card: voice mode shows it doubled once, not twice", async ({ page }) => {
+  await phone(page);
+  await pinClock(page);
+  const [id, recipe] = sql("select m.id || ' ' || m.recipe_id from plan_meals m where m.status = 'queued' order by m.id limit 1").split(" ");
+  sql(`delete from ingredients where recipe_id = ${recipe} and raw !~ '^[0-9]+ g '`);
+  const first = page.getByRole("region", { name: "Ingredients" }).locator("[data-line]").first();
+  await page.goto(`/cook/${id}?page=ingredients&${DS}`);
+  const grams = async () => parseFloat(await first.innerText());
+  const one = await grams();
+  await page.getByRole("button", { name: "Start listening" }).click();
+  await expect.poll(() => starts(page)).toBe(1);
+  await page.evaluate(() => (window as any).__rec.last.onresult({ results: [Object.assign([{ transcript: "double the recipe" }], { isFinal: true })] }));
+  await expect.poll(grams).toBe(2 * one);
+  await page.reload();
+  await expect.poll(grams).toBe(2 * one);
+  sql(`update ingredients set raw = (split_part(raw, ' ', 1)::int * 2) || substr(raw, strpos(raw, ' ')), quantity = quantity * 2 where recipe_id = ${recipe}`);
+  await page.reload();
+  await page.waitForTimeout(1500);
+  expect(await grams()).toBe(2 * one);
+});
