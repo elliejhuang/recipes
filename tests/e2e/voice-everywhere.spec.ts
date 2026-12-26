@@ -51,7 +51,7 @@ const contrast = (page: Page, sel: string, ground: string) =>
     return (a + 0.05) / (b + 0.05);
   }, ground);
 
-for (const [period, ground] of [["breakfast", "rgb(251, 218, 221)"], ["snack", "rgb(221, 232, 208)"], ["dinner", "rgb(232, 216, 238)"]] as const)
+for (const [period, ground] of [["breakfast", "rgb(251, 234, 194)"], ["snack", "rgb(221, 232, 208)"], ["dinner", "rgb(232, 216, 238)"]] as const)
   test(`cooking a ${period} takes its card's colour, and the words still read on it`, async ({ page }) => {
     await pinClock(page);
     const id = sql(`select id from plan_meals where status = 'queued' order by id limit 1`);

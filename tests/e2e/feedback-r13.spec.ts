@@ -157,7 +157,7 @@ test("R13-7 a wheel recipe that's in the plan already isn't offered as a swap fo
   await expect(d.getByText("Chicken and broccoli", { exact: true })).toHaveCount(0);
 });
 
-const COLOR = { breakfast: "rgb(251, 218, 221)", lunch: "rgb(251, 218, 221)", snack: "rgb(221, 232, 208)", dinner: "rgb(232, 216, 238)" };
+const COLOR = { breakfast: "rgb(251, 234, 194)", lunch: "rgb(251, 218, 221)", snack: "rgb(221, 232, 208)", dinner: "rgb(232, 216, 238)" };
 test("R13-8 the swap sheet shows every meal in its own colour, with a round photo when the dish has one, from any week", async ({ page }) => {
   // The photo is on another recipe with the same name.
   sql("insert into recipes (title) values ('Overnight oats with chia'), ('Turkey taco skillet')");
