@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { clsx } from "clsx";
 import { TASTES, byTaste, dishes, type Dish, type HistoryMeal, type MadeMeal, type Taste } from "@/lib/plan/checkin";
+import { FoodIcon } from "../food-icons";
 import { PERIOD_COLOR, PERIOD_LABEL } from "@/lib/plan/types";
 import { Stars } from "./made-card";
 
@@ -29,7 +30,10 @@ function DishCard({ dish, onEdit }: { dish: Dish; onEdit(): void }) {
         <img src={dish.photoUrl} alt="" className="-ml-1 size-11 shrink-0 rounded-full object-cover" />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] leading-5 text-fig">{meta}</span>
+        <span className="flex items-center gap-1.5 text-[13px] leading-5 text-fig">
+            <FoodIcon name={dish.period} size={20} className="-ml-0.5 shrink-0" />
+            {meta}
+          </span>
         <span className="line-clamp-2 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{dish.title}</span>
         {dish.note && <span className="line-clamp-2 text-[13px] leading-5 text-fig">“{dish.note}”</span>}
       </span>

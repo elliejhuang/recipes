@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { clsx } from "clsx";
+import { FoodIcon } from "../food-icons";
 import { PERIOD_COLOR, PERIOD_LABEL } from "@/lib/plan/types";
 import type { MadeMeal } from "@/lib/plan/checkin";
 
@@ -105,7 +106,10 @@ export function MadeCard({ meal, onOpen, onRemove }: { meal: MadeMeal; onOpen():
           <img src={meal.photoUrl} alt="" draggable={false} className="pointer-events-none size-11 shrink-0 rounded-full object-cover" />
         )}
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] leading-5 text-fig">{meta}</span>
+          <span className="flex items-center gap-1.5 text-[13px] leading-5 text-fig">
+            <FoodIcon name={meal.period} size={20} className="-ml-0.5 shrink-0" />
+            {meta}
+          </span>
           <span className="line-clamp-2 text-[17px] leading-6 font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{meal.title}</span>
           {/* Her own note, since it goes to Claude with the rating. */}
           {meal.note && <span className="line-clamp-2 text-[13px] leading-5 text-fig">“{meal.note}”</span>}

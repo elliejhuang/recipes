@@ -2,15 +2,15 @@ import { memo } from "react";
 import { PLATE_INSET } from "@/lib/motion/photo-flight";
 
 /** The colours of the icon's cut-open fig (lib/app-icon.tsx), plus a glaze and a leaf. */
-const SKIN = "#5d3b66";
-const FLESH = "#d8495c";
+export const SKIN = "#5d3b66";
+export const FLESH = "#d8495c";
 const SEED = "#f08a93";
-const ROSE = "#f3a9b8";
-const GLAZE = "#fdf6ee";
-const LEAF = "#7f9a6a";
+export const ROSE = "#f3a9b8";
+export const GLAZE = "#fdf6ee";
+export const LEAF = "#7f9a6a";
 const LILAC = "#e9d2f4";
-const MAUVE = "#b99ac6";
-const BLUSH = "#fce4e6";
+export const MAUVE = "#b99ac6";
+export const BLUSH = "#fce4e6";
 
 /** `n` copies of a motif, evenly round the rim. Draw it at the top of a 200-unit plate; the rim there runs from y 0 to 22. */
 function around(n: number, motif: React.ReactNode, from = 0) {
