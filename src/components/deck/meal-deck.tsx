@@ -12,6 +12,9 @@ import { TopBar } from "./top-bar";
 import { MealCard, type SwipeSide } from "./meal-card";
 import { MadeMeals, SkippedMeals, WeekTabs, weekday, type WeekTab } from "./week-tabs";
 import { RecipeSheet } from "@/components/recipe-sheet";
+import { joinAmount, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
+import { scaleLine, scaleWord } from "@/lib/scale-line";
+import type { DeckIngredient } from "@/lib/plan/types";
 import { TOAST_MS } from "@/lib/toast";
 import { useReducedMotion } from "./use-reduced-motion";
 import { useToday } from "./use-today";
@@ -45,6 +48,11 @@ const dayHeader = (iso: string, today: string) => {
   return ["Today", "Tomorrow", "Yesterday"].includes(near) ? `${near} · ${date}` : date;
 };
 
+const scaled = (i: DeckIngredient, factor: number): DeckIngredient => {
+  const { amount, rest } = splitAmount(scaleLine(joinAmount(i.amount, i.name), factor));
+  return { amount: shortenAmount(amount), name: rest };
+};
+
 const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
   if (!o || o.from !== m.status) return m;
   const s = o.swap;
@@ -58,6 +66,7 @@ const effective = (m: DeckMeal, o: Override | undefined): DeckMeal => {
           macros: s.macros,
           minutes: s.minutes,
           imageUrl: s.imageUrl,
+          swapPhotoUrl: s.imageUrl,
           leftoverOf: null,
           ingredients: s.ingredients ?? [],
           steps: s.steps ?? [],
@@ -101,6 +110,8 @@ export function MealDeck({
   const [recipe, setRecipe] = useState<DeckMeal | null>(null);
   const [tab, setTab] = useState<WeekTab>("todo");
   const [swiped, setSwiped] = useState<{ id: number; side: SwipeSide } | null>(null);
+  // Amounts being changed: shown at once, until the server's copy of them arrives.
+  const [scaling, setScaling] = useState<{ recipeId: number; factor: number; from: DeckData } | null>(null);
   const seq = useRef(0);
   const refocus = useRef<number | null>(null);
   const raf = useRef(0);
@@ -125,8 +136,9 @@ export function MealDeck({
       saved
         .filter((m) => !(over[m.id]?.gone && over[m.id].from === m.status))
         .map((m) => effective(m, over[m.id]))
+        .map((m) => (scaling?.from === data && scaling.recipeId === m.recipeId ? { ...m, ingredients: m.ingredients.map((i) => scaled(i, scaling.factor)) } : m))
         .sort(byEatingOrder),
-    [saved, over],
+    [saved, over, scaling, data],
   );
   const queue = meals.filter((m) => m.status === "queued");
   // Skipped meals just swapped into another slot. Only cards still here count: once the page refreshes, a swapped
@@ -192,6 +204,22 @@ export function MealDeck({
     setOver((o) => revert(o, u.before));
     // Nothing to reverse if it never saved (reversing a trade that didn't happen would make it happen).
     void u.saved.then((ok) => (ok ? u.call() : undefined)).catch(() => notify("Couldn’t undo that. Try again in a moment."));
+  };
+
+  /** Ellie, Dec 26: a recipe's amounts, halved, doubled or quadrupled from its card. */
+  const scale = async (m: DeckMeal, factor: number) => {
+    if (scaling || !actions.scale || !actions.unscale) return;
+    const { unscale } = actions;
+    setScaling({ recipeId: m.recipeId, factor, from: data });
+    try {
+      const before = await actions.scale(m.recipeId, factor);
+      if (!before) throw new Error("That recipe is gone.");
+      notify(`${scaleWord(factor)} the amounts`, { before: [], saved: Promise.resolve(true), call: () => unscale(m.recipeId, before) });
+    } catch {
+      notify("Couldn’t change the amounts. Try again.");
+    } finally {
+      setScaling(null);
+    }
   };
 
   const placeOf = (m: DeckMeal): Place => ({ date: m.date, position: m.position });
@@ -314,7 +342,7 @@ export function MealDeck({
         // Any other day this week, gone by or not: a lunch she missed can still be had. Two on the same day would trade nothing.
         .filter((m) => m.period === swapping.period && m.date !== swapping.date)
         .sort((a, b) => a.date.localeCompare(b.date))
-        .map((m): SwapOption => ({ key: `trade:${m.id}`, source: "week", title: m.title, macros: m.macros, minutes: m.minutes, imageUrl: m.imageUrl, when: dayLabel(m.date, today) })),
+        .map((m): SwapOption => ({ key: `trade:${m.id}`, source: "week", title: m.title, macros: m.macros, minutes: m.minutes, imageUrl: m.swapPhotoUrl ?? m.imageUrl, when: dayLabel(m.date, today) })),
       ...swapping.swapOptions,
     ],
   };
@@ -433,6 +461,9 @@ export function MealDeck({
                     run([[m.id, { ...live(m.id), status: "skipped" }]], `Skipped ${PERIOD_LABEL[m.period].toLowerCase()}`, () => actions.skip(m.id), () => actions.undo(m.id));
                   }}
                   onSwap={() => setSwapFor(m)}
+                  // A card just swapped keeps the old recipe's id until the page refreshes, so it waits.
+                  onScale={actions.scale && !live(m.id)?.swap ? (factor) => void scale(m, factor) : undefined}
+                  scaling={scaling !== null}
                 />
               </Fragment>
             ))}

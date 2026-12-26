@@ -90,6 +90,26 @@ async function insertRecipe(tx: Tx, dish: PlanDish, period: PlanPeriod): Promise
   return row.id;
 }
 
+/** "Black bean tacos " and "black bean tacos" are the same dish. */
+const dishKey = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Whether a recipe, or another with its name, is on the wheel already. By name too, because every week Claude plans
+ * makes new recipes, so the same dish comes back with a new id.
+ */
+export async function getOnWheel(): Promise<(recipeId: number) => boolean> {
+  if (process.env.OFFLINE_DB === "1") return () => false;
+  const [saved, all] = await Promise.all([
+    getRotationRecipeIds(),
+    db.select({ id: recipes.id, title: recipes.title, tags: recipes.tags, mealPeriods: recipes.mealPeriods }).from(recipes),
+  ]);
+  // The same rule as the Recipes page: a recipe from a plan shows only once it's saved.
+  const shown = all.filter((r) => r.mealPeriods.length && (!r.tags.includes("meal plan") || saved.has(r.id)));
+  const names = new Set(shown.map((r) => dishKey(r.title)));
+  const titleOf = new Map(all.map((r) => [r.id, r.title]));
+  return (recipeId: number) => saved.has(recipeId) || names.has(dishKey(titleOf.get(recipeId) ?? ""));
+}
+
 async function rotationRecipeIds(): Promise<Map<string, number>> {
   const rows = await db
     .select({ id: recipes.id, title: recipes.title })
@@ -114,6 +134,9 @@ const groceryName = (g: PlanWeek["groceries"][number]) => (g.amount ? `${g.item}
 
 /** Saves a parsed week. Everything goes in one transaction: a half-imported week is worse than none. */
 export async function importWeek(week: PlanWeek, raw: string): Promise<number> {
+  // Ellie, Dec 26: a repeat "shouldn't count as a new thing". The same reply pasted twice is the plan she already has.
+  const now = await getCurrentWeek();
+  if (now?.raw === raw) return now.id;
   const rotation = await rotationRecipeIds();
 
   return db.transaction(async (tx) => {
@@ -266,7 +289,7 @@ export async function getDeckData(): Promise<DeckData | null> {
   if (!week) return null;
 
   const rows = await db
-    .select({ meal: planMeals, imageUrl: recipes.imageUrl, method: recipes.method })
+    .select({ meal: planMeals, title: recipes.title, imageUrl: recipes.imageUrl, method: recipes.method })
     .from(planMeals)
     .innerJoin(recipes, eq(planMeals.recipeId, recipes.id))
     .where(eq(planMeals.weekId, week.id))
@@ -280,8 +303,9 @@ export async function getDeckData(): Promise<DeckData | null> {
     .innerJoin(recipes, eq(listMembers.recipeId, recipes.id))
     .where(eq(lists.name, ROTATION_LIST));
 
-  const rotationIds = new Set(rotation.map((r) => r.id));
+  const onWheel = await getOnWheel();
   const queued = rows.filter((r) => r.meal.status === "queued");
+  const planned = new Set(queued.map((r) => dishKey(r.meal.title)));
   // Feedback r5: skipped meals she can still make. One already swapped into another slot (its copy's key ends
   // "~week<id>") is back in the plan, so it isn't listed twice.
   const skipped = rows.filter(
@@ -313,6 +337,14 @@ export async function getDeckData(): Promise<DeckData | null> {
     : [];
   const photoOf = new Map<number, string>();
   for (const s of [...shots, ...earlierShots]) if (!photoOf.has(s.recipeId)) photoOf.set(s.recipeId, s.url);
+  // The same dish from another week is another recipe, so a photo of it counts here too.
+  const bare = [...rows.map((r) => ({ id: r.meal.recipeId, title: r.title })), ...rotation].filter((r) => !photoOf.has(r.id));
+  const namesakes = bare.length
+    ? await db.select({ title: recipes.title, url: photos.url }).from(photos).innerJoin(recipes, eq(photos.recipeId, recipes.id)).orderBy(desc(photos.isCover), desc(photos.id))
+    : [];
+  const photoByName = new Map<string, string>();
+  for (const s of namesakes) if (!photoByName.has(dishKey(s.title))) photoByName.set(dishKey(s.title), s.url);
+  const optionPhoto = (recipeId: number, title: string, imageUrl: string | null) => photoOf.get(recipeId) ?? imageUrl ?? photoByName.get(dishKey(title)) ?? null;
   const stepsBy = new Map<number, string[]>();
   for (const r of rows) if (!stepsBy.has(r.meal.recipeId)) stepsBy.set(r.meal.recipeId, stepsOf(r.method));
   for (const r of rotation) if (!stepsBy.has(r.id)) stepsBy.set(r.id, stepsOf(r.method));
@@ -339,19 +371,21 @@ export async function getDeckData(): Promise<DeckData | null> {
   });
 
   const titleOf = new Map(rows.map((r) => [r.meal.id, r.meal.title]));
+  const recipeTitle = new Map(rows.map((r) => [r.meal.recipeId, r.title]));
   const toDeck = ({ meal, imageUrl }: Pick<(typeof rows)[number], "meal" | "imageUrl">): DeckMeal => {
     const period = meal.period as PlanPeriod;
     const swapOptions: SwapOption[] = dedupeSwaps([
       ...rows
         .filter((r) => r.meal.status === "alternate" && r.meal.alternateOf === (meal.alternateOf ?? meal.id))
         .filter((r) => r.meal.id !== meal.id)
-        .map((r): SwapOption => ({ key: `alt:${r.meal.id}`, source: "alternate", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, r.imageUrl) })),
+        .map((r): SwapOption => ({ key: `alt:${r.meal.id}`, source: "alternate", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, optionPhoto(r.meal.recipeId, r.title, r.imageUrl)) })),
       ...rows
         .filter((r) => r.meal.period === period && ["skipped", "swapped", "done"].includes(r.meal.status) && r.meal.recipeId !== meal.recipeId)
-        .map((r): SwapOption => ({ key: `week:${r.meal.id}`, source: "week", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, r.imageUrl), when: WHEN[r.meal.status] })),
+        .map((r): SwapOption => ({ key: `week:${r.meal.id}`, source: "week", title: r.meal.title, macros: macrosOf(r.meal), minutes: r.meal.minutes, ...cookable(r.meal.recipeId, optionPhoto(r.meal.recipeId, r.title, r.imageUrl)), when: WHEN[r.meal.status] })),
       ...rotation
-        .filter((r) => r.mealPeriods.includes(RECIPE_PERIOD[period]) && r.id !== meal.recipeId)
-        .map((r): SwapOption => ({ key: `rot:${r.id}`, source: "rotation", title: r.title, macros: macrosOf(r), minutes: r.cookMinutes, ...cookable(r.id, r.imageUrl) })),
+        // Ellie, Dec 26: nothing that's already in the plan. One she can trade days with is offered as that instead.
+        .filter((r) => r.mealPeriods.includes(RECIPE_PERIOD[period]) && r.id !== meal.recipeId && !planned.has(dishKey(r.title)))
+        .map((r): SwapOption => ({ key: `rot:${r.id}`, source: "rotation", title: r.title, macros: macrosOf(r), minutes: r.cookMinutes, ...cookable(r.id, optionPhoto(r.id, r.title, r.imageUrl)) })),
     ], meal.title);
     return {
       id: meal.id,
@@ -365,9 +399,10 @@ export async function getDeckData(): Promise<DeckData | null> {
       macros: macrosOf(meal),
       leftoverOf: meal.leftoverOfKey ? byKey.get(meal.leftoverOfKey)?.title ?? null : null,
       ...cookable(meal.recipeId, imageUrl),
+      swapPhotoUrl: optionPhoto(meal.recipeId, recipeTitle.get(meal.recipeId) ?? meal.title, imageUrl),
       status: meal.status as DeckMeal["status"],
       recipeId: meal.recipeId,
-      inRotation: rotationIds.has(meal.recipeId),
+      inRotation: onWheel(meal.recipeId),
       rating: meal.rating,
       note: meal.note,
       swappedTo: meal.swappedTo,
@@ -412,7 +447,7 @@ export async function getDeckData(): Promise<DeckData | null> {
       imageUrl: photoOf.get(meal.recipeId) ?? imageUrl,
       status: "done",
       recipeId: meal.recipeId,
-      inRotation: rotationIds.has(meal.recipeId),
+      inRotation: onWheel(meal.recipeId),
       rating: meal.rating,
       note: meal.note,
       swapOptions: [],
@@ -662,7 +697,7 @@ export async function getCookedMeal(mealId: number): Promise<CookedMeal | null> 
   if (process.env.OFFLINE_DB === "1") return null;
   const [meal] = await db.select().from(planMeals).where(eq(planMeals.id, mealId));
   if (!meal) return null;
-  const rotation = await getRotationRecipeIds();
+  const onWheel = await getOnWheel();
   const [photo] = await db
     .select({ url: photos.url })
     .from(photos)
@@ -675,7 +710,7 @@ export async function getCookedMeal(mealId: number): Promise<CookedMeal | null> 
     title: meal.title,
     rating: meal.rating,
     note: meal.note,
-    inRotation: rotation.has(meal.recipeId),
+    inRotation: onWheel(meal.recipeId),
     photoUrl: photo?.url ?? null,
   };
 }
@@ -690,9 +725,10 @@ export async function rateMealRow(mealId: number, rating: number | null, note: s
     .where(eq(planMeals.id, mealId));
 }
 
-/** Writes. Adds the meal's recipe to the Rotation list (made if it doesn't exist yet). */
+/** Writes. Adds the meal's recipe to the Rotation list (made if it doesn't exist yet), unless that dish is on the wheel already. */
 export async function saveMealToWheel(mealId: number) {
   const meal = await getMeal(mealId);
+  if ((await getOnWheel())(meal.recipeId)) return;
   await db.transaction(async (tx) => {
     let [list] = await tx.select({ id: lists.id }).from(lists).where(eq(lists.name, ROTATION_LIST));
     if (!list) {

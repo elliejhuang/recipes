@@ -79,6 +79,7 @@ export const weekday = (iso: string) => utc(iso, { weekday: "long" });
 const slot = (m: DeckMeal) => `${weekday(m.date)} ${PERIOD_LABEL[m.period].toLowerCase()}`;
 
 const btn = "h-11 rounded-btn px-4 text-[15px] leading-5 font-medium focus-visible:outline-ink";
+const heading = "px-1 text-[13px] leading-5 font-medium text-secondary";
 const quiet = `${btn} bg-card text-ink hover:bg-[#e9e9ee]`;
 
 /** A meal's round photo, name and day. Tap it for the recipe. */
@@ -98,7 +99,7 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
         </button>
         {end}
       </div>
-      {children && <div className="flex gap-2 pt-2 pl-[68px]">{children}</div>}
+      {children && <div className="flex pl-[68px]">{children}</div>}
     </li>
   );
 }
@@ -117,18 +118,28 @@ export function SkippedMeals({ meals, today, canUndoSwap, onOpen, onToday, onUnd
 }) {
   if (!meals.length) return <Empty>Nothing skipped this week. Meals you skip or swap out wait here in case you want them.</Empty>;
   return (
-    <ul className="mt-4 px-1">
+    // Ellie, Dec 26: laid out like Made, with "Make today" where the rating is.
+    <section aria-label="This week" className="mt-6">
+    <h2 className={heading}>This week</h2>
+    <ul className="px-1">
       {meals.map((m) => {
         const swapped = m.status === "swapped";
         // A skip can only be undone while its day is still ahead; after that, today is the way back.
         const undoable = swapped ? canUndoSwap(m) : m.date > today;
         return (
-          <Row key={m.id} meal={m} line={swapped ? `${slot(m)} · Swapped for ${m.swappedFor ?? "something else"}` : `${slot(m)} · Skipped`} onOpen={() => onOpen(m)}>
-            <button type="button" onClick={() => onToday(m)} className={`${btn} bg-lemon text-ink hover:bg-[#e6e1a8]`}>
-              Make today
-            </button>
+          <Row
+            key={m.id}
+            meal={m}
+            onOpen={() => onOpen(m)}
+            end={
+              <button type="button" onClick={() => onToday(m)} className="relative h-9 shrink-0 rounded-btn-sm bg-lemon px-3 text-[13px] leading-5 font-medium text-ink after:absolute after:-inset-1 hover:bg-[#e6e1a8] focus-visible:outline-ink">
+                Make today
+              </button>
+            }
+            line={swapped ? `${slot(m)} · Swapped for ${m.swappedFor ?? "something else"}` : `${slot(m)} · Skipped`}
+          >
             {undoable && (
-              <button type="button" onClick={() => onUndo(m)} className={quiet}>
+              <button type="button" onClick={() => onUndo(m)} className="-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-grape hover:text-ink focus-visible:outline-ink">
                 {swapped ? "Undo swap" : "Undo skip"}
               </button>
             )}
@@ -136,6 +147,7 @@ export function SkippedMeals({ meals, today, canUndoSwap, onOpen, onToday, onUnd
         );
       })}
     </ul>
+    </section>
   );
 }
 
@@ -159,7 +171,6 @@ export function MadeMeals({ meals, earlier, onOpen, onRate }: { meals: DeckMeal[
     />
   );
   const shown = all ? earlier : earlier.slice(0, FIRST);
-  const heading = "px-1 text-[13px] leading-5 font-medium text-secondary";
   return (
     <>
       {meals.length > 0 && (
