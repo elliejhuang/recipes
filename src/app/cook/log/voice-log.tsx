@@ -50,9 +50,9 @@ export function VoiceLog() {
             <X size={20} strokeWidth={1.75} />
           </button>
         </div>
-        <p className="mt-1 text-[15px] leading-5 text-grape">Kept on this phone only. {log.device}</p>
+        <p className="mt-1 text-[15px] leading-5 text-fig">Kept on this phone only. {log.device}</p>
         {log.turns.length === 0 ? (
-          <p className="mt-6 text-[17px] leading-6 text-grape">Nothing yet. Ask voice mode something first.</p>
+          <p className="mt-6 text-[17px] leading-6 text-fig">Nothing yet. Ask voice mode something first.</p>
         ) : (
           <>
             <button type="button" onClick={copy} className="mt-4 h-11 rounded-btn bg-black/[0.05] px-4 text-[15px] font-medium leading-5">

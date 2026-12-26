@@ -10,21 +10,21 @@ import { History } from "./history";
 import { PhotoSheet, readPhoto, type PhotoSource } from "./photo-sheet";
 import { HealthRow } from "./health-row";
 
-const LEMON = "bg-lemon", SKY = "bg-sky-soft", THISTLE = "bg-[#e9d2f4]";
+const BLUSH = "bg-blush", SAGE = "bg-sage", LILAC = "bg-lilac";
 
 type Look = { Icon: LucideIcon; color: string };
 const GOAL_LOOK: Record<(typeof GOALS)[number], Look> = {
-  "Lose fat": { Icon: Flame, color: LEMON },
-  "Build muscle": { Icon: Dumbbell, color: SKY },
-  "More energy": { Icon: Zap, color: THISTLE },
-  Maintain: { Icon: Scale, color: LEMON },
+  "Lose fat": { Icon: Flame, color: BLUSH },
+  "Build muscle": { Icon: Dumbbell, color: SAGE },
+  "More energy": { Icon: Zap, color: LILAC },
+  Maintain: { Icon: Scale, color: BLUSH },
 };
-const OTHER: Look = { Icon: Pencil, color: THISTLE };
+const OTHER: Look = { Icon: Pencil, color: LILAC };
 const ACTIVITY_LOOK: Record<(typeof ACTIVITY)[number], Look> = {
-  Light: { Icon: Footprints, color: SKY },
-  Moderate: { Icon: Bike, color: SKY },
-  Active: { Icon: Activity, color: SKY },
-  Intense: { Icon: Mountain, color: SKY },
+  Light: { Icon: Footprints, color: SAGE },
+  Moderate: { Icon: Bike, color: SAGE },
+  Active: { Icon: Activity, color: SAGE },
+  Intense: { Icon: Mountain, color: SAGE },
 };
 
 /*
@@ -124,7 +124,7 @@ function PickRow({ id, label, chosen, children }: { id: string; label: string; c
   );
 }
 
-const Dot = ({ on }: { on: boolean }) => <span aria-hidden className={clsx("size-5 shrink-0 rounded-full transition-colors duration-150", on ? "bg-grape" : "bg-ink/10")} />;
+const Dot = ({ on }: { on: boolean }) => <span aria-hidden className={clsx("size-5 shrink-0 rounded-full transition-colors duration-150", on ? "bg-fig" : "bg-ink/10")} />;
 
 function Tile({ look: { Icon, color }, on, label, about, ...rest }: { look: Look; on: boolean; label: string; about?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
@@ -132,7 +132,7 @@ function Tile({ look: { Icon, color }, on, label, about, ...rest }: { look: Look
       <Icon aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
       <span className={clsx("min-w-0 flex-1", about && "py-3")}>
         <span className="block">{label}</span>
-        {about && <span className="block text-[13px] leading-5 font-normal text-grape">{about}</span>}
+        {about && <span className="block text-[13px] leading-5 font-normal text-fig">{about}</span>}
       </span>
       <Dot on={on} />
     </button>
@@ -218,7 +218,7 @@ export function AboutMe({ state, patch, history, onEdit }: { state: CheckinState
             )}
           </span>
           {/* Only while the box is open: a small hint that the photo can be tapped. */}
-          <span aria-hidden className={clsx("absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-grape text-white transition-opacity duration-200", open ? "opacity-100" : "opacity-0")}>
+          <span aria-hidden className={clsx("absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-fig text-white transition-opacity duration-200", open ? "opacity-100" : "opacity-0")}>
             <Camera size={12} strokeWidth={1.75} />
           </span>
         </button>
@@ -256,7 +256,7 @@ export function AboutMe({ state, patch, history, onEdit }: { state: CheckinState
                   />
                 );
               })}
-              <label data-other-goal className={clsx(tile, "cursor-text focus-within:outline-2 focus-within:outline-ink", other ? THISTLE : "bg-white")}>
+              <label data-other-goal className={clsx(tile, "cursor-text focus-within:outline-2 focus-within:outline-ink", other ? LILAC : "bg-white")}>
                 <Pencil aria-hidden size={20} strokeWidth={1.75} className="shrink-0" />
                 <input
                   aria-label="Other goal"

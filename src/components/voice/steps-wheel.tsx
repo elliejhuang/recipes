@@ -203,7 +203,7 @@ export function StepsWheel({
       {steps.length > 0 ? (
         <>
           <h2 className="px-6 text-[15px] font-medium leading-5 tabular-nums">
-            Step {step + 1} <span className="font-normal text-grape">of {steps.length}</span>
+            Step {step + 1} <span className="font-normal text-fig">of {steps.length}</span>
           </h2>
           <p aria-live="polite" aria-atomic="true" className="sr-only">
             Step {announced + 1}: {steps[announced]}
@@ -232,7 +232,7 @@ export function StepsWheel({
                     aria-current={i === step ? "step" : undefined}
                     // The item's own box isn't where its step is drawn, so only the drawn step takes a tap.
                     // One size for every step: only colour marks the current one, so nothing reflows while scrolling.
-                    className={clsx("pointer-events-none snap-center transition-colors duration-200", i === step ? "text-ink" : "text-grape")}
+                    className={clsx("pointer-events-none snap-center transition-colors duration-200", i === step ? "text-ink" : "text-fig")}
                   >
                     <div className="pointer-events-auto cursor-pointer px-4 py-3 tracking-[-0.01em] will-change-transform [overflow-wrap:anywhere]">
                       {text}
@@ -244,7 +244,7 @@ export function StepsWheel({
           </div>
         </>
       ) : (
-        <p className="px-6 text-[16px] leading-6 text-grape">No steps listed</p>
+        <p className="px-6 text-[16px] leading-6 text-fig">No steps listed</p>
       )}
     </div>
   );

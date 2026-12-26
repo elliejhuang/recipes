@@ -82,7 +82,7 @@ export function HealthRow({ patch }: { patch(p: Partial<CheckinState>): void }) 
           {status || "Fill in weight and activity for me"}
         </span>
       </span>
-      <span aria-hidden className={clsx("flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 motion-reduce:transition-none", on ? "bg-grape" : "bg-ink/15")}>
+      <span aria-hidden className={clsx("flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 motion-reduce:transition-none", on ? "bg-fig" : "bg-ink/15")}>
         <span className={clsx("size-6 rounded-full bg-white transition-transform duration-200 motion-reduce:transition-none", on && "translate-x-5")} />
       </span>
     </button>

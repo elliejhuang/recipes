@@ -75,7 +75,7 @@ const PLAIN_ERROR: Record<string, string> = {
   network: "Listening needs the internet. Check your connection.",
   "dictation-off": "Dictation is off. Turn it on in Settings, General, Keyboard.",
 };
-const LOST_MIC = "Lost the microphone. Tap the orb to keep talking.";
+const LOST_MIC = "Lost the microphone. Tap the fig to keep talking.";
 
 /** A clear English voice if the device has one loaded; otherwise the default. */
 function pickVoice(): SpeechSynthesisVoice | null {
@@ -408,7 +408,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       if (rec.current !== r) return;
       clearDeaf();
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        setError("Microphone is blocked. Allow it in Settings, then tap the orb.");
+        setError("Microphone is blocked. Allow it in Settings, then tap the fig.");
         activeRef.current = false;
         setActive(false);
       } else if (e.error === "audio-capture") {

@@ -111,11 +111,11 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
-        // Feedback r1: a flat lemon pill, no border, outline or shadow.
-        className="inline-flex items-center gap-1 rounded-xl border-0 bg-lemon py-0.5 pr-2 pl-2.5 text-ink shadow-none outline-none hover:bg-[#e6e1a8] focus-visible:ring-2 focus-visible:ring-ink"
+        // Feedback r1: a flat pale pill, no border, outline or shadow.
+        className="inline-flex items-center gap-1 rounded-xl border-0 bg-blush py-0.5 pr-2 pl-2.5 text-ink shadow-none outline-none hover:bg-blush-deep focus-visible:ring-2 focus-visible:ring-ink"
       >
         {current.inline}
-        <ChevronDown aria-hidden className={clsx("size-5 text-grape transition-transform duration-150", open && "rotate-180")} strokeWidth={2.25} />
+        <ChevronDown aria-hidden className={clsx("size-5 text-fig transition-transform duration-150", open && "rotate-180")} strokeWidth={2.25} />
       </button>
       {open && (
         <div
@@ -139,7 +139,7 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
               setOpen(false);
             }
           }}
-          className="absolute top-full left-1/2 z-20 mt-2 w-44 -translate-x-1/2 rounded-2xl border-0 bg-lemon p-1.5 text-left text-[16px] leading-6 font-medium tracking-normal shadow-none" /* Feedback r1: lemon menu, no border */
+          className="absolute top-full left-1/2 z-20 mt-2 w-44 -translate-x-1/2 rounded-2xl border-0 bg-blush p-1.5 text-left text-[16px] leading-6 font-medium tracking-normal shadow-none" /* Feedback r1: lemon menu, no border */
         >
           {MEAL_WORDS.map((m) => (
             <button
@@ -154,7 +154,7 @@ function MealPicker({ value, onChange }: { value: MealWord; onChange: (w: MealWo
               className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-ink hover:bg-black/[0.06] focus-visible:bg-black/[0.06] focus-visible:outline-none"
             >
               {m.menu}
-              {m.key === value && <Check aria-hidden className="size-4 text-grape" strokeWidth={2.5} />}
+              {m.key === value && <Check aria-hidden className="size-4 text-fig" strokeWidth={2.5} />}
             </button>
           ))}
         </div>
@@ -438,7 +438,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
                 settleTo(0);
               }
             }}
-            className="flex h-full w-full items-center justify-center bg-lemon text-ink"
+            className="flex h-full w-full items-center justify-center bg-blush text-ink"
           >
             <Plus aria-hidden strokeWidth={1.75} style={{ width: "34%", height: "34%" }} />
           </Link>,
@@ -499,7 +499,7 @@ function MealWheel({ recipes, label, onOpen }: { recipes: RecipeWithCover[]; lab
         <button
           type="button"
           onClick={spin}
-          className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-lemon px-6 text-[16px] font-medium text-ink hover:bg-[#e6e1a8] focus-visible:outline-ink"
+          className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-blush px-6 text-[16px] font-medium text-ink hover:bg-blush-deep focus-visible:outline-ink"
         >
           <RefreshCw aria-hidden size={18} strokeWidth={2} />
           Spin

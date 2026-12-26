@@ -2,7 +2,7 @@
  * Feedback round 9 (2026-12-23), recipes and groceries. Contract:
  *  Recipes: the page doesn't scroll when it fits. Sheet: "Change photo", "Meals: …. Change", "Edit calories: …" and
  *   "Delete recipe" are buttons that open a dialog over it; an empty amount says "Amount"; a focused line offers "Add a swap".
- *  Groceries: [data-ground="sky"] makes the whole page blue. The Delete reveal is a pill.
+ *  Groceries: [data-ground="sage"] tints the whole page. The Delete reveal is a pill.
  *  A message with Undo leaves after about 4 seconds. Every meal photo is round.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -12,7 +12,7 @@ test.beforeEach(() => reseed());
 const sql = (q: string) => sandboxQuery(q.replace(/\s+/g, " "));
 const RED = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22%3E%3Crect width=%22400%22 height=%22300%22 fill=%22red%22/%3E%3C/svg%3E";
 const id = () => sql("select id from recipes where title like 'Lemon herb%' or title like 'Miso salmon, greens%' order by id desc limit 1");
-const SKY = "rgb(211, 231, 244)";
+const SAGE = "rgb(221, 232, 208)";
 
 async function sheet(page: Page) {
   sql(`update recipes set meal_periods = '{}' where id <> ${id()}`);
@@ -164,7 +164,7 @@ test("R9-g1 groceries is blue past its edges, with no frosted strip, and Delete 
     const [h, b, s] = [getComputedStyle(document.documentElement), getComputedStyle(document.body), getComputedStyle(document.documentElement, "::before")];
     return [h.backgroundColor, b.backgroundColor, s.backgroundColor, s.backdropFilter, h.overscrollBehaviorY];
   });
-  expect(look).toEqual([SKY, SKY, SKY, "none", "none"]);
+  expect(look).toEqual([SAGE, SAGE, SAGE, "none", "none"]);
   const row = (await page.locator("li").filter({ has: page.getByRole("checkbox") }).first().boundingBox())!;
   await page.mouse.move(row.x + 250, row.y + 22);
   await page.mouse.down();

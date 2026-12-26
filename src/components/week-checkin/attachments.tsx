@@ -69,7 +69,7 @@ export function Attachments({ photos, onChange }: { photos: Attachment[]; onChan
           type="button"
           aria-label="Add photos"
           onClick={() => input.current?.click()}
-          className={clsx("flex size-20 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-dashed border-[#8e8e93] text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink", over ? "bg-sky-soft" : "hover:bg-card")}
+          className={clsx("flex size-20 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-dashed border-[#8e8e93] text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink", over ? "bg-sage" : "hover:bg-card")}
         >
           <Camera aria-hidden size={20} strokeWidth={1.75} />
         </button>
@@ -79,7 +79,7 @@ export function Attachments({ photos, onChange }: { photos: Attachment[]; onChan
             <img src={p.url} alt={p.name} className="size-full rounded-2xl bg-placeholder object-cover" />
             {/* The visible x is 22px; its tap area is the photo's whole top-right corner. */}
             <button type="button" aria-label={`Remove ${p.name}`} onClick={() => remove(p.url)} className="absolute top-0 right-0 flex size-11 items-start justify-end rounded-2xl p-1.5 focus-visible:outline-2 focus-visible:outline-ink">
-              <span aria-hidden className="flex size-[22px] items-center justify-center rounded-full bg-ink text-white">
+              <span aria-hidden className="flex size-[22px] items-center justify-center rounded-full bg-fig text-white">
                 <X size={16} strokeWidth={2.5} />
               </span>
             </button>

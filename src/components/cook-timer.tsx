@@ -40,7 +40,7 @@ function Watcher() {
     setDone(null);
   };
   return (
-    <div role="alert" className="fixed inset-x-4 bottom-[calc(108px+env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center gap-1 rounded-[20px] bg-lemon py-2 pr-1 pl-4 text-ink">
+    <div role="alert" className="fixed inset-x-4 bottom-[calc(108px+env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center gap-1 rounded-[20px] bg-blush py-2 pr-1 pl-4 text-ink">
       <Link href={done.mealId ? `/cook/${done.mealId}` : "/cook/preview"} onClick={clear} className="min-w-0 flex-1 py-1">
         <span className="block text-[17px] leading-6 font-semibold">Time&apos;s up</span>
         <span className="block truncate text-[15px] leading-5">{done.title}</span>

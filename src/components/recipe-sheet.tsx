@@ -417,7 +417,7 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
                 </button>
               )}
               {/* Feedback r9: "editing calorie information needs to be here somewhere". */}
-              <button type="button" disabled={!loaded} onClick={() => setEditing("calories")} className="-mb-2 flex min-h-10 items-center gap-0.5 rounded-lg py-2 text-left text-[13px] leading-5 text-grape tabular-nums hover:text-ink focus-visible:outline-ink">
+              <button type="button" disabled={!loaded} onClick={() => setEditing("calories")} className="-mb-2 flex min-h-10 items-center gap-0.5 rounded-lg py-2 text-left text-[13px] leading-5 text-fig tabular-nums hover:text-ink focus-visible:outline-ink">
                 {loaded && (
                   <>
                     <span className="sr-only">Edit calories: </span>
@@ -446,7 +446,7 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
             ) : null}
           </div>
           {loaded && (
-            <button type="button" onClick={() => setEditing("delete")} className="mt-4 flex min-h-11 w-max items-center rounded-sm text-[13px] leading-5 text-grape underline-offset-4 hover:underline focus-visible:outline-ink">
+            <button type="button" onClick={() => setEditing("delete")} className="mt-4 flex min-h-11 w-max items-center rounded-sm text-[13px] leading-5 text-fig underline-offset-4 hover:underline focus-visible:outline-ink">
               Delete recipe
             </button>
           )}
