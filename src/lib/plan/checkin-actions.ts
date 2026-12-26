@@ -4,7 +4,7 @@ import { asc, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { photos, planMeals } from "@/db/schema";
 import { PLAN_PERIODS, type PlanPeriod } from "./types";
-import { getCurrentWeek, getRotationRecipeIds } from "./server";
+import { getCurrentWeek, getOnWheel } from "./server";
 import type { LastWeek } from "./checkin";
 
 const periodOf = (p: string) => ((PLAN_PERIODS as readonly string[]).includes(p) ? (p as PlanPeriod) : "dinner");
@@ -24,7 +24,7 @@ export async function lastWeekAction(): Promise<LastWeek> {
     .select({ id: planMeals.id, title: planMeals.title, rating: planMeals.rating, date: planMeals.date, weekId: planMeals.weekId, period: planMeals.period, minutes: planMeals.minutes, note: planMeals.note, recipeId: planMeals.recipeId })
     .from(planMeals)
     .where(or(eq(planMeals.status, "done"), isNotNull(planMeals.rating)));
-  const rotation = await getRotationRecipeIds();
+  const onWheel = await getOnWheel();
   // One query for all of them: cover first, then by position, so the first row seen per recipe is the one shown.
   const ids = [...new Set(past.map((r) => r.recipeId))];
   const shots = !ids.length ? [] : await db
@@ -34,7 +34,7 @@ export async function lastWeekAction(): Promise<LastWeek> {
     .orderBy(desc(photos.isCover), asc(photos.position));
   const photoOf = new Map<number, string>();
   for (const p of shots) if (!photoOf.has(p.recipeId)) photoOf.set(p.recipeId, p.url);
-  const history = past.map(({ weekId, ...r }) => ({ ...r, period: periodOf(r.period), thisWeek: weekId === week.id, inRotation: rotation.has(r.recipeId), photoUrl: photoOf.get(r.recipeId) ?? null }));
+  const history = past.map(({ weekId, ...r }) => ({ ...r, period: periodOf(r.period), thisWeek: weekId === week.id, inRotation: onWheel(r.recipeId), photoUrl: photoOf.get(r.recipeId) ?? null }));
   const titleOf = new Map(all.map((r) => [r.id, r.title]));
   const missed = all
     .filter((r) => r.status === "skipped" || r.status === "swapped")
@@ -51,7 +51,7 @@ export async function lastWeekAction(): Promise<LastWeek> {
     note: r.note,
     photoUrl: photoOf.get(r.recipeId) ?? null,
     recipeId: r.recipeId,
-    inRotation: rotation.has(r.recipeId),
+    inRotation: onWheel(r.recipeId),
   }));
   return { made, missed, targets, history };
 }

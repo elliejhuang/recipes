@@ -13,9 +13,10 @@ import { DeleteSheet, MealsSheet, PhotoSheet } from "./recipe-edit-sheets";
 import { MacroLine, useMacros } from "./recipe-view";
 import { InlineText, SheetIngredients, SheetSteps, linesOf, type IngredientEdits, type StepEdits } from "./recipe-fields";
 import { DetailTabs, type DetailTab } from "./detail-tabs";
-import { addIngredientLine, addSwap, chooseOption, removeIngredient, removeRecipe, restoreIngredient, setMealPeriods, setServings, updateIngredientLine, updateRecipeField } from "@/lib/actions";
+import { addIngredientLine, addSwap, chooseOption, removeIngredient, removeRecipe, restoreIngredient, scaleRecipe, setMealPeriods, setServings, unscaleRecipe, updateIngredientLine, updateRecipeField } from "@/lib/actions";
 import { createFlick } from "@/lib/flick";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
+import { perServingFactor, scaleLine, scaleServings, scaleWord } from "@/lib/scale-line";
 import { afterTap, choiceSlots, nextPick } from "@/lib/slots";
 import type { Ingredient } from "@/db/schema";
 import { TOAST_MS } from "@/lib/toast";
@@ -224,6 +225,55 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
     setServings(id, next).catch(failed(() => setCount(before)));
   };
 
+  const [scaling, setScaling] = useState(false);
+  /** Every amount times `factor`, shown at once. The loaded recipe takes the new count, so its calories stay per serving. */
+  const scale = async (factor: number) => {
+    if (!full || scaling) return;
+    const was = { recipe: full, count };
+    const servings = count ?? full.servings;
+    // The loaded numbers are per serving of the loaded count; the count may have been changed since.
+    const by = (full.servings / servings) * perServingFactor(servings, factor);
+    const per = (v: number | null) => (v == null ? null : v * by);
+    const whole = (v: number | null) => (v == null ? null : v * factor);
+    const back = () => {
+      setData((d) => (d && d !== "missing" ? { ...d, recipe: was.recipe } : d));
+      setCount(was.count);
+    };
+    setScaling(true);
+    setToast(null);
+    patch((r) => ({
+      servings: scaleServings(servings, factor),
+      calories: per(r.calories),
+      proteinG: per(r.proteinG),
+      fatG: per(r.fatG),
+      ingredients: r.ingredients.map((row) => {
+        const { raw, quantity, unit, name, note } = parseIngredientLine(scaleLine(row.raw, factor));
+        return {
+          ...row, raw, quantity, unit, name, note,
+          caloriesOverride: whole(row.caloriesOverride), proteinOverride: whole(row.proteinOverride), carbsOverride: whole(row.carbsOverride),
+          fatOverride: whole(row.fatOverride), fiberOverride: whole(row.fiberOverride), sugarOverride: whole(row.sugarOverride),
+        };
+      }),
+    }));
+    setCount(null);
+    try {
+      const before = await scaleRecipe(id, factor);
+      if (!before) throw new Error("That recipe is gone.");
+      setToast({
+        text: `${scaleWord(factor)} the amounts`,
+        undo: () => {
+          setToast(null);
+          back();
+          unscaleRecipe(id, before).then(reload).catch(failed(() => void reload()));
+        },
+      });
+    } catch {
+      failed(back)();
+    } finally {
+      setScaling(false);
+    }
+  };
+
   return (
     // Feedback r5: the tap-to-dismiss lives here because the focus trap makes the backdrop inert, so it never got the tap.
     <div className="fixed inset-0 z-50" onClick={(e) => !panel.current?.contains(e.target as Node) && close()}>
@@ -362,7 +412,7 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
             {loaded ? (
               <div key={tab} className="transition-opacity duration-200 ease-out starting:opacity-0">
                 {tab === "ingredients" ? (
-                  <SheetIngredients rows={loaded.recipe.ingredients} servings={count ?? loaded.recipe.servings} onServings={changeServings} edits={edits} />
+                  <SheetIngredients rows={loaded.recipe.ingredients} servings={count ?? loaded.recipe.servings} onServings={changeServings} onScale={(f) => void scale(f)} scaling={scaling} edits={edits} />
                 ) : (
                   <SheetSteps method={loaded.recipe.method} edits={stepEdits} />
                 )}
