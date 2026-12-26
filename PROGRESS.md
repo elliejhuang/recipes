@@ -25,7 +25,7 @@ Live (PR #35, Ellie, Dec 26): voice mode is gone from the tab bar and opens only
 
 Live (PR #39, Ellie, Dec 26: "a little more figg coded"): the colours come from the icon, and the voice button is the fig itself, whose eyes show what voice mode is doing. Tests: `fig-look.spec.ts`. Locked tests that name the old colours or say "orb" fail and need the separate checker (listed in PR #39).
 
-Live (PR #37, Ellie, Dec 26): recipe photos sit on decorated plates, on the wheel, in the recipe sheet and on the recipe page. Nine rims in fig colours: Ellie picked leafy vine, scallops, fig seeds and purple checks, turned down the ones with eyes and whole cut figs, and still has to choose among cherries, fig slices, waves, daisies and petals. Drawn in `src/components/plate.tsx`; to drop one, delete it from `RIMS`. Tests: `feedback-r14-plates.spec.ts`.
+Live (PR #37, Dec 26): recipe photos sit on decorated plates, on the wheel, in the recipe sheet and on the recipe page. Nine rims in fig colours, drawn in `src/components/plate.tsx`; to drop one, delete it from `RIMS`. No eyes on plates (Ellie). Tests: `feedback-r14-plates.spec.ts`. Fig slices, purple checks and petals were redrawn, calmer and more realistic (PR #41).
 
 Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
