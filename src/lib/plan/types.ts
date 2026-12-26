@@ -26,9 +26,9 @@ export type PlanMacros = {
   carbsG: number | null;
 };
 
-/** Card grounds: three pale tones from the palette, all for dark (#222) text. */
+/** Card grounds: four pale tones from the palette, all for dark (#222) text. */
 export const PERIOD_COLOR: Record<PlanPeriod, string> = {
-  breakfast: "var(--color-blush)",
+  breakfast: "var(--color-honey)",
   lunch: "var(--color-blush)",
   snack: "var(--color-sage)",
   dinner: "var(--color-lilac)",

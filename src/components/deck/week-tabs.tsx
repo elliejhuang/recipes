@@ -2,8 +2,10 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
+import { FigPhoto } from "@/components/fig";
 import { Stars } from "@/components/week-checkin/made-card";
 import { EASE, wantsLessMotion } from "@/lib/motion/curves";
+import { TabFig } from "./tab-fig";
 import { useSlidingPill } from "@/lib/motion/use-sliding-pill";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 
@@ -52,7 +54,7 @@ export function WeekTabs({ tab, onTab, skipped, plan, children }: {
         ref={track}
         role="tablist"
         aria-label="This week's meals"
-        className="relative isolate mt-6 flex rounded-btn bg-card px-[3px]"
+        className="relative isolate mt-7 flex rounded-btn bg-lilac px-[3px]"
         onKeyDown={(e) => {
           const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!by) return;
@@ -76,11 +78,12 @@ export function WeekTabs({ tab, onTab, skipped, plan, children }: {
             // The whole 44px takes the tap; the white part sits 3px inside it, as on Ingredients and Steps.
             className="relative flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
           >
-            <span data-pill={t.key} className={clsx("flex h-[38px] flex-1 items-center justify-center rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
+            <span data-pill={t.key} className={clsx("flex h-[38px] flex-1 items-center justify-center rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-fig")}>
               <span ref={t.key === "history" ? historyLabel : undefined} className="inline-block">{t.label}</span>
             </span>
           </button>
         ))}
+        <TabFig eaten={tab === "history"} />
       </div>
       {/* Out of sight, not removed: a card that was just skipped is still sliding away, and only then says so. It keeps its
           width too, or every card would measure its height again on the way back. */}
@@ -113,9 +116,9 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
     <li className="py-2">
       <div className="flex items-center gap-3">
         <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-ink">
-          <span aria-hidden data-row-photo={meal.id} className="size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
+          <span aria-hidden data-row-photo={meal.id} className="relative size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of her upload or an imported picture */}
-            {meal.imageUrl && <img src={meal.imageUrl} alt="" className="size-full object-cover" />}
+            {meal.imageUrl ? <img src={meal.imageUrl} alt="" className="size-full object-cover" /> : <FigPhoto />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-[15px] leading-5 font-medium text-ink [overflow-wrap:anywhere]">{meal.title}</span>

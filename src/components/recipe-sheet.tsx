@@ -7,6 +7,7 @@ import { clsx } from "clsx";
 import { mealTags } from "@/lib/meal-periods";
 import type { RecipeWithCover } from "@/lib/queries";
 import { loadRecipeForSheet } from "@/lib/recipe-sheet-actions";
+import { FigPhoto } from "./fig";
 import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { CaloriesSheet } from "./calories-sheet";
@@ -379,18 +380,27 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
             profile". Photo, name and tags come from the wheel's data, so nothing moves when the rest arrives.
           */}
           <header className="flex items-center gap-4 pt-[60px]">
-            <button
-              type="button"
-              data-recipe-photo
-              aria-label={image ? "Change photo" : "Add photo"}
-              disabled={!canChangePhoto}
-              onClick={() => setEditing("photo")}
-              className="meal-photo relative isolate flex size-[104px] shrink-0 items-center justify-center overflow-hidden focus-visible:outline-ink"
-            >
-              <Plate name={plate}>
-                {image ? <RecipeImage src={image} sizes="120px" eager draggable={false} crop={{ x, y, zoom }} /> : <Camera aria-hidden size={24} strokeWidth={1.5} className="text-secondary" />}
-              </Plate>
-            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                data-recipe-photo
+                aria-label={image ? "Change photo" : "Add photo"}
+                disabled={!canChangePhoto}
+                onClick={() => setEditing("photo")}
+                className="meal-photo relative isolate flex size-[104px] shrink-0 items-center justify-center overflow-hidden focus-visible:outline-ink"
+              >
+                <Plate name={plate}>
+                  {image ? <RecipeImage src={image} sizes="120px" eager draggable={false} crop={{ x, y, zoom }} /> : (
+                    <FigPhoto />
+                  )}
+                </Plate>
+              </button>
+              {!image && canChangePhoto && (
+                <span aria-hidden className="pointer-events-none absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full bg-fig text-white">
+                  <Camera size={16} strokeWidth={1.75} />
+                </span>
+              )}
+            </div>
             <div className="min-w-0 flex-1">
               <h2 aria-label={title}>
                 <InlineText
