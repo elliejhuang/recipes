@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { FIG_COLOR, FIG_FLESH, FIG_SKIN, SEEDS } from "@/lib/app-icon";
+import { GLAZE } from "@/components/plate";
 
 /** The app icon's fig without its eyes, for a 100 by 100 drawing. */
 export function FigBody() {
@@ -36,28 +37,18 @@ export const FigSlice = memo(function FigSlice({ className }: { className?: stri
   );
 });
 
-/** What a recipe without a photo shows: the app icon's fig, on its rose ground (Ellie, Dec 26: not the first letter). */
+/** What a recipe without a photo shows: the app icon's fig, faded into the plate so it doesn't pass for a photo (Ellie, Dec 26). */
 export const FigPhoto = memo(function FigPhoto() {
   return (
     <svg aria-hidden data-fig="photo" viewBox="0 0 100 100" className="absolute inset-0 size-full">
-      <rect width="100" height="100" fill={FIG_COLOR.ground} />
-      <g transform="translate(13 9) scale(0.74)">
+      <rect width="100" height="100" fill={GLAZE} />
+      <g opacity="0.5" transform="translate(13 9) scale(0.74)">
         <FigBody />
         <circle cx="39" cy="64" r="9" fill="#fff" />
         <circle cx="61" cy="64" r="9" fill="#fff" />
         <circle cx="35.5" cy="64" r="5" fill={FIG_COLOR.pupil} />
         <circle cx="57.5" cy="64" r="5" fill={FIG_COLOR.pupil} />
       </g>
-    </svg>
-  );
-});
-
-/** A whole fig from above, not cut yet: where a new recipe goes. */
-export const WholeFig = memo(function WholeFig({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden data-fig="whole" viewBox="0 0 100 100" className={className}>
-      <circle cx="50" cy="50" r="50" fill={FIG_COLOR.skin} />
-      {ring(12, 47, <path d="M50 0C52.6 8 52 17 50 24C48 17 47.4 8 50 0Z" fill="#7d5788" />)}
     </svg>
   );
 });
