@@ -24,7 +24,7 @@ export function FactorRow({ label, include, on, onToggle, value, options, onChan
     <div className="flex min-h-[52px] items-center gap-1">
       <button type="button" role="checkbox" aria-checked={on} aria-label={include} onClick={onToggle} className="-ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-ink">
         {/* Feedback r7: "just a filled in dot is enough", no check mark. */}
-        <span aria-hidden className={clsx("size-6 rounded-full transition-colors duration-150", on ? "bg-grape" : "shadow-[inset_0_0_0_1.5px_#8e8e93]")} />
+        <span aria-hidden className={clsx("size-6 rounded-full transition-colors duration-150", on ? "bg-fig" : "shadow-[inset_0_0_0_1.5px_#8e8e93]")} />
       </button>
       <span className="flex-1 text-[16px] leading-6">{label}</span>
       <PillSelect

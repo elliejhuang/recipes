@@ -59,7 +59,7 @@ export function InlineText({ label, value, onSave, className, placeholder, twoLi
         else if (onSave(next) === false) setText(value);
       }}
       className={clsx(
-        "peer block resize-none overflow-hidden border-0 [overflow-wrap:anywhere] placeholder:text-grape focus:outline-none",
+        "peer block resize-none overflow-hidden border-0 [overflow-wrap:anywhere] placeholder:text-fig focus:outline-none",
         pill ? "rounded-lg bg-white/60 px-2.5 py-1 focus:bg-white" : "rounded-[4px] bg-transparent p-0 focus:bg-white/55 focus:shadow-[0_0_0_6px_rgba(255,255,255,0.55)]",
         twoLines && "max-h-[2lh] not-focus:!text-transparent focus:max-h-none",
         className,
@@ -87,7 +87,7 @@ function AddLine({ label, placeholder = label, onAdd }: { label: string; placeho
   };
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5">
-      <Plus aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-grape" />
+      <Plus aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-fig" />
       <input
         aria-label={label}
         placeholder={placeholder}
@@ -95,7 +95,7 @@ function AddLine({ label, placeholder = label, onAdd }: { label: string; placeho
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()}
         onBlur={add}
-        className="h-11 min-w-0 flex-1 rounded-[4px] border-0 bg-transparent p-0 text-[15px] leading-5 text-ink placeholder:text-grape focus:outline-none"
+        className="h-11 min-w-0 flex-1 rounded-[4px] border-0 bg-transparent p-0 text-[15px] leading-5 text-ink placeholder:text-fig focus:outline-none"
       />
     </span>
   );
@@ -104,7 +104,7 @@ function AddLine({ label, placeholder = label, onAdd }: { label: string; placeho
 /** One field for both; the example says so. */
 export const ADD_INGREDIENT = "Add ingredient, like 2 tbsp olive oil";
 
-const amountCls = "w-20 shrink-0 text-[15px] leading-5 text-grape tabular-nums";
+const amountCls = "w-20 shrink-0 text-[15px] leading-5 text-fig tabular-nums";
 
 export type IngredientEdits = {
   choose(option: Ingredient): void;
@@ -212,7 +212,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
           className="-my-2 flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-sm py-2 text-left text-[15px] leading-5 text-ink focus-visible:outline-ink"
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">{several ? on.map((o) => o.raw).join(" + ") : nameOf(chosen)}</span>
-          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={clsx("shrink-0 text-grape transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
+          <ChevronDown aria-hidden size={16} strokeWidth={1.75} className={clsx("shrink-0 text-fig transition-transform duration-300 motion-reduce:transition-none", open && "rotate-180")} />
         </button>
       </Row>
       <Fold id={id} open={open}>
@@ -222,7 +222,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
             {options.map((o) => (
               <li key={o.id} className="flex min-h-11 items-center gap-2">
                 <InlineText label="Option" value={o.raw} onSave={(line) => (line ? edits.change(o, line) : edits.remove(o))} className="min-w-0 flex-1 text-[15px] leading-5 text-ink" />
-                <button type="button" aria-label={`Remove ${nameOf(o)}`} onClick={() => edits.remove(o)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-grape hover:bg-white/60 focus-visible:outline-ink">
+                <button type="button" aria-label={`Remove ${nameOf(o)}`} onClick={() => edits.remove(o)} className="flex size-11 shrink-0 items-center justify-center rounded-full text-fig hover:bg-white/60 focus-visible:outline-ink">
                   <X aria-hidden size={16} strokeWidth={1.75} />
                 </button>
               </li>
@@ -241,7 +241,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
               }}
               className="flex min-h-11 w-full items-center gap-3 rounded-sm py-2 text-left text-[15px] leading-5 text-ink focus-visible:outline-ink"
             >
-              <span aria-hidden className={clsx("size-4 shrink-0 rounded-full", o.selected ? "bg-grape" : "shadow-[inset_0_0_0_1.5px_#4d4f6b]")} />
+              <span aria-hidden className={clsx("size-4 shrink-0 rounded-full", o.selected ? "bg-fig" : "shadow-[inset_0_0_0_1.5px_#5d3b66]")} />
               <span className="min-w-0 [overflow-wrap:anywhere]">{sameAmount && !several ? nameOf(o) : o.raw}</span>
             </button>
           ))}
@@ -249,7 +249,7 @@ function Choice({ options, edits }: { options: Ingredient[]; edits: IngredientEd
         )}
           <div className="flex items-center">
             <AddLine label="Add a swap" onAdd={(line) => edits.addSwap(chosen, line)} />
-            <button type="button" onClick={() => setEditing((e) => !e)} className="min-h-11 shrink-0 rounded-sm pl-2 text-[13px] leading-5 text-grape hover:text-ink focus-visible:outline-ink">
+            <button type="button" onClick={() => setEditing((e) => !e)} className="min-h-11 shrink-0 rounded-sm pl-2 text-[13px] leading-5 text-fig hover:text-ink focus-visible:outline-ink">
               {editing ? "Done" : "Edit swaps"}
             </button>
           </div>
@@ -306,7 +306,7 @@ export function SheetSteps({ method, edits }: { method: string | null; edits: St
       <ol>
         {steps.map((step, i) => (
           <li key={step.key} className="flex gap-3 py-2.5 text-[15px] leading-[22px]">
-            <span aria-hidden className="w-4 shrink-0 text-grape tabular-nums">{i + 1}</span>
+            <span aria-hidden className="w-4 shrink-0 text-fig tabular-nums">{i + 1}</span>
             <InlineText
               label="Step"
               value={step.text}

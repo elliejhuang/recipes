@@ -10,7 +10,7 @@ const NAME: Record<(typeof SCALES)[number], [shown: string, said: string]> = {
 export function ScaleButtons({ onScale, disabled }: { onScale(factor: number): void; disabled?: boolean }) {
   return (
     <div role="group" aria-label="Change all amounts" className="flex items-center justify-between gap-3">
-      <span aria-hidden className="text-[13px] leading-5 text-grape">Change all amounts</span>
+      <span aria-hidden className="text-[13px] leading-5 text-fig">Change all amounts</span>
       <span className="flex gap-1.5">
         {SCALES.map((factor) => (
           <button

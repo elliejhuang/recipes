@@ -132,7 +132,7 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
 const Empty = ({ children }: { children: ReactNode }) => <p className="px-6 py-12 text-center text-[15px] leading-6 text-secondary">{children}</p>;
 
 const FIRST = 10; // meals from earlier weeks shown before "Show all"
-const text = "-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-grape hover:text-ink focus-visible:outline-ink disabled:opacity-50";
+const text = "-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-fig hover:text-ink focus-visible:outline-ink disabled:opacity-50";
 
 /**
  * Ellie, Dec 26: "history can show both skipped and rated. The ones that say skip should just say like skipped instead of

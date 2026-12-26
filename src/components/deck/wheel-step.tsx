@@ -9,7 +9,7 @@ import styles from "./wheel-step.module.css";
 
 // The rest of the wheel. The first place, at the top, is left empty for the new dish.
 const OTHERS: [LucideIcon, string][] = [
-  [Carrot, "bg-lemon"], [Fish, "bg-sky-soft"], [Cherry, "bg-thistle"], [Egg, "bg-lemon"], [Salad, "bg-sky-soft"], [Croissant, "bg-thistle"], [Apple, "bg-lemon"],
+  [Carrot, "bg-blush"], [Fish, "bg-sage"], [Cherry, "bg-lilac"], [Egg, "bg-blush"], [Salad, "bg-sage"], [Croissant, "bg-lilac"], [Apple, "bg-blush"],
 ];
 const SPOT = 360 / (OTHERS.length + 1); // degrees between places
 const LAND_MS = 420; // the dish reaches its place
@@ -57,12 +57,12 @@ export function WheelStep({ title, image, onAdd, onClose }: { title: string; ima
           <span className={clsx(styles.place, "rounded-full border-2 border-dashed border-strong transition-opacity duration-300", added && "opacity-0")} style={{ rotate: "0deg" }} />
           {OTHERS.map(([Icon, color], i) => (
             <span key={i} className={styles.place} style={{ rotate: `${(i + 1) * SPOT}deg` }}>
-              <span className={clsx("flex size-full items-center justify-center rounded-full text-grape", color, styles.pop)} style={{ rotate: `${-(i + 1) * SPOT}deg`, animationDelay: `${120 + i * 45}ms` }}>
+              <span className={clsx("flex size-full items-center justify-center rounded-full text-fig", color, styles.pop)} style={{ rotate: `${-(i + 1) * SPOT}deg`, animationDelay: `${120 + i * 45}ms` }}>
                 <Icon size={22} strokeWidth={1.75} />
               </span>
             </span>
           ))}
-          <span data-dish className={clsx("absolute flex items-center justify-center overflow-hidden rounded-full bg-grape text-[40px] font-semibold text-white", styles.dish, added && styles.landed)} style={{ transitionDuration: `${LAND_MS}ms` }}>
+          <span data-dish className={clsx("absolute flex items-center justify-center overflow-hidden rounded-full bg-fig text-[40px] font-semibold text-white", styles.dish, added && styles.landed)} style={{ transitionDuration: `${LAND_MS}ms` }}>
             {image ? (
               // eslint-disable-next-line @next/next/no-img-element -- already loaded by the page behind
               <img src={image} alt="" className="size-full object-cover" />
@@ -80,7 +80,7 @@ export function WheelStep({ title, image, onAdd, onClose }: { title: string; ima
       {failed && <p role="alert" className="mt-3 text-[13px] leading-5 text-warn">Couldn’t add it. Try again.</p>}
 
       <div className={clsx("mt-6 flex w-full flex-col gap-1 transition-opacity duration-200", added && "opacity-0")} inert={added}>
-        <button type="button" onClick={() => void add()} disabled={state !== "ask"} className="h-14 w-full rounded-btn bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8]">
+        <button type="button" onClick={() => void add()} disabled={state !== "ask"} className="h-14 w-full rounded-btn bg-blush text-[17px] font-semibold text-ink hover:bg-blush-deep">
           {state === "saving" ? "Adding…" : "Add to wheel"}
         </button>
         <button type="button" onClick={onClose} disabled={state !== "ask"} className="h-11 w-full rounded-btn text-[15px] font-medium text-secondary hover:text-ink">

@@ -1,5 +1,4 @@
-/* The voice orb: the palette (sky, dusty grape, thistle, lemon) drifting inside a glass sphere. Only transform and
-   opacity move. Each state changes how fast and how far it drifts. */
+/* The voice button: the app icon's fig on its rose ground, flat, no shadows. Only transform and opacity move. */
 .wrap {
   position: relative;
   width: var(--orb, 96px);
@@ -7,77 +6,41 @@
   border-radius: 9999px;
   will-change: transform;
 }
-
-.glow {
-  position: absolute;
-  inset: calc(var(--orb, 96px) * -0.22);
-  border-radius: 9999px;
-  background: radial-gradient(closest-side, rgba(109, 174, 219, 0.5), rgba(109, 174, 219, 0));
-  opacity: 0.55;
-  animation: breathe 4.8s ease infinite alternate;
-}
-
 .body {
   position: absolute;
   inset: 0;
   overflow: hidden;
   border-radius: 9999px;
-  background: radial-gradient(circle at 50% 40%, #ffffff, #f6f3d8 70%);
-  box-shadow: 0 calc(var(--orb, 96px) * 0.12) calc(var(--orb, 96px) * 0.33) rgba(75, 78, 109, 0.28);
-  /* Feather the rim so it never reads as a hard circle. */
-  -webkit-mask-image: radial-gradient(circle closest-side, #000 90%, transparent 100%);
-  mask-image: radial-gradient(circle closest-side, #000 90%, transparent 100%);
+  background: var(--color-rose);
+}
+.fig {
+  display: block;
+  width: 78%;
+  height: 78%;
+  margin: 10% auto 0;
+  transform-origin: 50% 92%;
 }
 
-.blob {
-  position: absolute;
-  width: 120%;
-  height: 120%;
-  left: -10%;
-  top: -10%;
-  border-radius: 9999px;
-  opacity: 0.9;
+/* The eyes, in the icon's own units (the drawing is 100 wide). */
+.eyes {
+  transform-origin: 50px 64px;
 }
-
-.b1 {
-  background: radial-gradient(circle at 30% 30%, #6daedb 0%, rgba(109, 174, 219, 0) 55%);
-  animation: drift1 7s ease infinite alternate;
+.pupils {
+  transform: translateX(-3.5px);
+  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.b2 {
-  background: radial-gradient(circle at 70% 35%, rgba(75, 78, 109, 0.85) 0%, rgba(75, 78, 109, 0) 55%);
-  animation: drift2 9s ease infinite alternate;
-}
-.b3 {
-  background: radial-gradient(circle at 50% 75%, #d6b0ec 0%, rgba(214, 176, 236, 0) 55%);
-  animation: drift3 8s ease infinite alternate;
-}
-.b4 {
-  background: radial-gradient(circle at 25% 70%, #e6dc92 0%, rgba(230, 220, 146, 0) 50%);
-  animation: drift2 11s ease infinite alternate-reverse;
-}
-
-.sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 45%);
-}
-
-/* States: listening drifts faster, thinking faster still, speaking swells. */
-.listening .b1, .listening .b2, .listening .b3, .listening .b4 { animation-duration: 3.2s; }
-.listening .glow { opacity: 0.9; animation-duration: 1.6s; }
-.thinking .b1, .thinking .b2, .thinking .b3, .thinking .b4 { animation-duration: 1.6s; }
-.thinking .glow { opacity: 0.7; animation-duration: 1.2s; }
-.speaking .b1, .speaking .b2, .speaking .b3, .speaking .b4 { animation-duration: 2.4s; }
-.speaking .glow { opacity: 1; animation-duration: 0.9s; }
-.idle .glow { opacity: 0.4; }
+.idle .eyes { animation: blink 5.5s linear infinite; }
+.listening .pupils { transform: scale(1.15); transform-origin: 50px 64px; }
+.thinking .pupils { animation: ponder 2.4s ease-in-out infinite alternate; }
+.speaking .pupils { transform: none; }
+.speaking .fig { animation: bob 0.42s ease-in-out infinite alternate; }
 
 /* Only while it listens: a solid ring, and ripples leaving it. */
 .ring, .ripple, .arc {
   position: absolute;
   inset: calc(var(--orb, 96px) * -0.09);
   border-radius: 9999px;
-  border: 3px solid #4b4e6d;
+  border: 3px solid var(--color-fig);
 }
 .ring { animation: appear 0.2s ease; }
 .ripple {
@@ -87,8 +50,8 @@
 }
 .late { animation-delay: 1s; }
 .arc {
-  border-color: rgba(75, 78, 109, 0.18);
-  border-top-color: #4b4e6d;
+  border-color: rgb(93 59 102 / 0.18);
+  border-top-color: var(--color-fig);
   animation: turn 0.9s linear infinite;
 }
 
@@ -102,24 +65,21 @@
 @keyframes turn {
   to { transform: rotate(360deg); }
 }
-@keyframes breathe {
-  from { transform: scale(0.94); }
-  to { transform: scale(1.08); }
+@keyframes blink {
+  0%, 95%, 100% { transform: scaleY(1); }
+  97.5% { transform: scaleY(0.08); }
 }
-@keyframes drift1 {
-  from { transform: translate(-14%, -10%) rotate(-30deg) scale(1); }
-  to { transform: translate(12%, 10%) rotate(40deg) scale(1.15); }
+@keyframes ponder {
+  0%, 20% { transform: translate(-3px, -3px); }
+  80%, 100% { transform: translate(3px, -3px); }
 }
-@keyframes drift2 {
-  from { transform: translate(12%, -12%) rotate(20deg) scale(1.1); }
-  to { transform: translate(-12%, 12%) rotate(-50deg) scale(0.95); }
-}
-@keyframes drift3 {
-  from { transform: translate(-8%, 14%) rotate(10deg) scale(0.95); }
-  to { transform: translate(10%, -12%) rotate(60deg) scale(1.2); }
+@keyframes bob {
+  from { transform: scale(1.03, 0.96); }
+  to { transform: scale(0.98, 1.04); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glow, .blob, .ring, .ripple, .arc { animation: none !important; transition: none !important; }
+  .fig, .eyes, .pupils, .ring, .ripple, .arc { animation: none !important; transition: none !important; }
+  .thinking .pupils { transform: translate(-3px, -3px); }
   .wrap { transform: none !important; }
 }

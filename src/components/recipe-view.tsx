@@ -296,7 +296,7 @@ function Ingredients({
                       className={clsx(
                         "inline-flex min-h-11 max-w-full items-center rounded-btn border-[1.5px] px-4 py-2 text-[15px] leading-[18px] transition-colors",
                         option.selected
-                          ? "border-ink bg-ink font-semibold text-white"
+                          ? "border-fig bg-fig font-semibold text-white"
                           : "border-rule font-medium hover:border-faint",
                       )}
                     >

@@ -28,11 +28,11 @@ export type PlanMacros = {
 
 /** Card grounds: three pale tones from the palette, all for dark (#222) text. */
 export const PERIOD_COLOR: Record<PlanPeriod, string> = {
-  breakfast: "#efebc0",
-  lunch: "#efebc0",
-  snack: "#d3e7f4",
-  dinner: "#e9d2f4",
-  dessert: "#d3e7f4",
+  breakfast: "var(--color-blush)",
+  lunch: "var(--color-blush)",
+  snack: "var(--color-sage)",
+  dinner: "var(--color-lilac)",
+  dessert: "var(--color-sage)",
 };
 
 export type MealStatus = "queued" | "done" | "skipped" | "swapped";

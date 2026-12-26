@@ -3,14 +3,16 @@
 import { useEffect, useRef } from "react";
 import { clsx } from "clsx";
 import type { VoiceState } from "@/lib/voice/use-voice";
+import { FIG_COLOR, FIG_FLESH, FIG_SKIN, SEEDS } from "@/lib/app-icon";
 import css from "./orb.module.css";
 
 /**
- * The Siri-like orb. Idle breathes. Listening is the one state with a ring
- * around it and ripples going out, and it swells with your voice (the mic
- * level when we have it, pulses from the transcript when we don't). Thinking
- * has a short arc going round, speaking rolls. With reduced motion it holds
- * still, and the ring alone says it's listening.
+ * The voice button: Figg, the fig from the app icon, on its rose ground. Its eyes
+ * say what it's doing. Idle glances sideways and blinks now and then; listening
+ * looks straight at you, and is the one state with a ring and ripples; thinking
+ * looks up and around with a short arc going round; speaking bobs. It swells with
+ * your voice (the mic level when we have it, pulses from the transcript when we
+ * don't). With reduced motion it holds still, and the eyes and ring do the telling.
  */
 export function Orb({
   state,
@@ -53,7 +55,6 @@ export function Orb({
       className={clsx(css.wrap, css[state])}
       style={{ ["--orb" as string]: `${size}px` }}
     >
-      <div className={css.glow} />
       {state === "listening" && (
         <>
           <div className={css.ripple} />
@@ -63,11 +64,21 @@ export function Orb({
       )}
       {state === "thinking" && <div className={css.arc} />}
       <div className={css.body}>
-        <div className={clsx(css.blob, css.b1)} />
-        <div className={clsx(css.blob, css.b2)} />
-        <div className={clsx(css.blob, css.b3)} />
-        <div className={clsx(css.blob, css.b4)} />
-        <div className={css.sheen} />
+        <svg className={css.fig} viewBox="0 0 100 100">
+          <path d={FIG_SKIN} fill={FIG_COLOR.skin} />
+          <path d={FIG_FLESH} fill={FIG_COLOR.flesh} />
+          {SEEDS.map(({ x, y, turn }) => (
+            <ellipse key={`${x} ${y}`} cx={x} cy={y} rx="1.4" ry="2.1" fill={FIG_COLOR.seed} transform={`rotate(${turn} ${x} ${y})`} />
+          ))}
+          <g className={css.eyes}>
+            <circle cx="39" cy="64" r="9" fill="#fff" />
+            <circle cx="61" cy="64" r="9" fill="#fff" />
+            <g className={css.pupils}>
+              <circle cx="39" cy="64" r="5" fill={FIG_COLOR.pupil} />
+              <circle cx="61" cy="64" r="5" fill={FIG_COLOR.pupil} />
+            </g>
+          </g>
+        </svg>
       </div>
     </div>
   );

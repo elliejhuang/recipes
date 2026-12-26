@@ -126,28 +126,28 @@ function Details({ items, steps, tab, open, reduced, panelId, tabId }: { items: 
             <ul>
               {items.map((row, n) => (
                 <li key={n} className="flex gap-3 py-1 text-[15px] leading-5">
-                  <span className="w-16 shrink-0 text-grape tabular-nums">{row.amount}</span>
+                  <span className="w-16 shrink-0 text-fig tabular-nums">{row.amount}</span>
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     {row.name}
-                    {row.note && <span className="ml-1.5 text-[13px] text-grape">{row.note}</span>}
+                    {row.note && <span className="ml-1.5 text-[13px] text-fig">{row.note}</span>}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            open && <p className="py-1 text-[15px] leading-5 text-grape">No ingredients listed</p>
+            open && <p className="py-1 text-[15px] leading-5 text-fig">No ingredients listed</p>
           )
         ) : steps.length ? (
           <ol>
             {steps.map((step, n) => (
               <li key={n} className="flex gap-3 py-1.5 text-[15px] leading-[22px]">
-                <span aria-hidden className="w-4 shrink-0 text-grape tabular-nums">{n + 1}</span>
+                <span aria-hidden className="w-4 shrink-0 text-fig tabular-nums">{n + 1}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{step}</span>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="py-1 text-[15px] leading-5 text-grape">No steps listed</p>
+          <p className="py-1 text-[15px] leading-5 text-fig">No steps listed</p>
         )}
       </div>
     </div>
@@ -155,8 +155,8 @@ function Details({ items, steps, tab, open, reduced, panelId, tabId }: { items: 
 }
 
 const ACTIONS = {
-  done: { label: "Made it", cls: "bg-grape text-white" },
-  swap: { label: "Swap", cls: "bg-sky-soft text-ink" },
+  done: { label: "Made it", cls: "bg-fig text-white" },
+  swap: { label: "Swap", cls: "bg-sage text-ink" },
   skip: { label: "Skip", cls: "bg-[#d1d1d6] text-ink" },
 } as const;
 type ActionKey = keyof typeof ACTIONS;
@@ -372,18 +372,18 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           className="block w-full cursor-pointer rounded-none p-5 pb-3 text-left hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
         >
           {/* Feedback r9: "even more subtle": smaller, and as light as it can go and still read on all three card colours. */}
-          <span data-meal-meta className="block text-[12px] leading-5 text-[#5c5e74]">{meta}</span>
+          <span data-meal-meta className="block text-[12px] leading-5 text-fig">{meta}</span>
           <span data-meal-title className={clsx("mt-2 text-[24px] leading-8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]", open ? "block" : "line-clamp-4")}>
             {meal.title}
           </span>
-          {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>}
+          {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-fig">Leftover of {meal.leftoverOf}</span>}
           {/* Ellie, Dec 26: "macros can be a little bit more prominent. Right now, that's a little hard to see". Still plain
               numbers, no rings (feedback r1): each one bold over its name, in the card's own dark ink. */}
           <span data-meal-macros className="mt-3 grid grid-cols-4 gap-2 tabular-nums">
             {macros.map(({ label, value }, i) => (
               <span key={label} className="block min-w-0">
                 <span className="block text-[17px] leading-6 font-semibold whitespace-nowrap text-ink">{value}</span>{" "}
-                <span className="block text-[13px] leading-[18px] text-grape">{i === 0 ? "kcal" : label.toLowerCase()}</span>
+                <span className="block text-[13px] leading-[18px] text-fig">{i === 0 ? "kcal" : label.toLowerCase()}</span>
               </span>
             ))}
           </span>

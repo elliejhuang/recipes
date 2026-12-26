@@ -190,7 +190,7 @@ export function RecipeEditor({
           onClick={save}
           disabled={pending}
           className={clsx(
-            "items-center gap-1.5 rounded-btn bg-ink px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60",
+            "items-center gap-1.5 rounded-btn bg-fig px-5 py-[11px] text-[15px] leading-[18px] font-semibold text-white disabled:opacity-60",
             mode === "edit" ? "flex" : "hidden sm:flex",
           )}
         >
@@ -381,7 +381,7 @@ function OptionPill({
     <div
       className={clsx(
         "flex max-w-full items-center gap-1.5 rounded-btn border-[1.5px] py-[4px] pr-3.5 pl-[4px] text-[15px] leading-[18px]",
-        selected ? "border-ink bg-ink text-white" : "border-rule bg-white",
+        selected ? "border-fig bg-fig text-white" : "border-rule bg-white",
       )}
     >
       {editingAmount ? (

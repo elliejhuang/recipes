@@ -182,6 +182,8 @@ export const cookScreenShown = () => {
 export function leaveForCard(mealId: number, color: string): Promise<unknown> {
   const { el, arrived } = lay("close");
   el.style.backgroundColor = color;
+  // Card colours are CSS variables: keep the colour itself, as growFromCard does.
+  el.style.backgroundColor = getComputedStyle(el).backgroundColor;
   const covered = el.animate({ opacity: [0, 1] }, { duration: 120, easing: "ease-out" }).finished.catch(() => {});
   const going = { mealId, covered };
   homeward = going;
