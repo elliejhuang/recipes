@@ -19,6 +19,7 @@ import { addIngredientLine, addSwap, chooseOption, removeIngredient, removeRecip
 import { EASE_SHEET } from "@/lib/motion/curves";
 import { flyPhoto, landPhoto } from "@/lib/motion/photo-flight";
 import { createFlick } from "@/lib/flick";
+import { plateFor } from "@/lib/plates";
 import { parseIngredientLine } from "@/lib/parse-ingredient";
 import { perServingFactor, scaleLine, scaleServings, scaleWord } from "@/lib/scale-line";
 import { afterTap, choiceSlots, nextPick } from "@/lib/slots";
@@ -35,7 +36,7 @@ const ENTER_MS = 420;
 
 /** What the sheet can show before the rest arrives. The wheel knows all of it; Plan's log only the first three. */
 type SheetRecipe = Pick<RecipeWithCover, "id" | "title" | "imageUrl"> &
-  Partial<Pick<RecipeWithCover, "coverPhotoUrl" | "mealPeriods" | "photoFocusX" | "photoFocusY" | "photoZoom">>;
+  Partial<Pick<RecipeWithCover, "coverPhotoUrl" | "mealPeriods" | "photoFocusX" | "photoFocusY" | "photoZoom" | "plate">>;
 
 /**
  * Feedback r1: a recipe as a tall bottom sheet over the Recipes view (instead of a separate page), tinted like the meal cards.
@@ -124,6 +125,7 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
   // What's just been loaded or changed here wins over what the page behind knew.
   const image = full ? ((full.photos.find((p) => p.isCover) ?? full.photos[0])?.url ?? full.imageUrl) : (recipe.coverPhotoUrl ?? recipe.imageUrl);
   const { photoFocusX: x = 50, photoFocusY: y = 50, photoZoom: zoom = 1 } = full ?? recipe;
+  const plate = plateFor(full ?? recipe);
   const periods = full?.mealPeriods ?? recipe.mealPeriods ?? [];
   const tags = mealTags(periods);
   const canChangePhoto = !!loaded && (!!image || loaded.uploadsEnabled);
@@ -387,7 +389,7 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
                 onClick={() => setEditing("photo")}
                 className="meal-photo relative isolate flex size-[104px] shrink-0 items-center justify-center overflow-hidden focus-visible:outline-ink"
               >
-                <Plate recipeId={id}>
+                <Plate name={plate}>
                   {image ? <RecipeImage src={image} sizes="120px" eager draggable={false} crop={{ x, y, zoom }} /> : (
                     <FigPhoto />
                   )}
@@ -478,6 +480,7 @@ export function RecipeSheet({ recipe, color, photo, onClose }: {
             recipeId={id}
             src={image}
             crop={{ x, y, zoom }}
+            plate={plate}
             uploads={loaded.uploadsEnabled}
             onSaved={async () => {
               await reload();

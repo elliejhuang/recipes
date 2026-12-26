@@ -3,7 +3,7 @@
  * somewhere like in voice mode". The voice button is the icon's fig, and its eyes follow what voice mode is doing.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { DS, pinClock, weekTab } from "./helpers";
+import { DS, pinClock, reseed, weekTab } from "./helpers";
 
 const FIG = "rgb(93, 59, 102)";
 
@@ -81,6 +81,7 @@ test("the fig rolls from Make to History and back, and never takes the tap", asy
 });
 
 test("a recipe with no photo shows the app icon's fig, not a letter", async ({ page }) => {
+  reseed(); // other tests give every recipe a photo
   await page.goto(`/?view=recipes&${DS}`);
   await expect(page.locator('[role="option"][aria-selected="true"]')).toHaveText("");
   await expect(page.locator('[role="option"][aria-selected="true"] [data-fig="photo"]')).toBeVisible();

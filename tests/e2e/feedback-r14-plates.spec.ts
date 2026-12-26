@@ -41,3 +41,25 @@ test("R14-3 the whole plate travels into the sheet, not just the food", async ({
   await picked.click();
   await expect(page.locator("body")).toHaveAttribute("data-flew", plate!);
 });
+
+// Ellie, Dec 26: "you should be able to switch the outline that the plate gets", where the photo's size is adjusted.
+test("R14-4 a plate picked from the photo sheet is kept, and the photo's place isn't touched", async ({ page }) => {
+  sql("update recipes set image_url = '/vercel.svg', photo_focus_x = 70, photo_focus_y = 30, photo_zoom = 1.8, plate = null");
+  await page.goto(`/?view=recipes&${DS}`);
+  const picked = page.locator('[role="option"][aria-selected="true"]');
+  const dealt = await picked.locator("svg[data-plate]").getAttribute("data-plate");
+  await picked.click();
+  await page.getByRole("button", { name: "Change photo" }).click();
+  const sheet = page.getByRole("dialog", { name: "Photo" });
+  const plates = sheet.getByRole("radiogroup", { name: "Plate" }).getByRole("radio");
+  await expect(plates).toHaveCount(9);
+  await expect(plates.and(page.locator('[aria-checked="true"]')).locator("svg")).toHaveAttribute("data-plate", dealt!);
+
+  const other = plates.and(page.locator('[aria-checked="false"]')).last();
+  const name = await other.locator("svg[data-plate]").getAttribute("data-plate");
+  await other.click();
+  await sheet.getByRole("button", { name: "Save photo" }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(sql("select plate, photo_focus_x, photo_focus_y, photo_zoom from recipes where plate is not null")).toBe(`${name}|70|30|1.8`);
+  await expect(page.locator(`[data-recipe-photo] svg[data-plate="${name}"]`)).toBeVisible();
+});
