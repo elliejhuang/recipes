@@ -6,6 +6,8 @@ import { VoiceLink } from "../voice/voice-link";
 import { ScaleButtons } from "../scale-buttons";
 import { DetailTabs, type DetailTab } from "../detail-tabs";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
+import { EASE } from "@/lib/motion/curves";
+import { growFromCard } from "@/lib/motion/card-reveal";
 import { macroRow, splitIngredient } from "./format";
 
 // Feedback r1: one glide curve and length for every open/close, matching the swipe snap.
@@ -186,9 +188,19 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
   const g = useRef<{ id: number; sx: number; sy: number; base: number; on: boolean; last: { x: number; t: number }; v: number } | null>(null);
   const moved = useRef(false);
   const box = useRef<HTMLElement>(null);
+  const face = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const uid = useId();
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // A swap changes the meal, not the card: the new one settles into the same place once the list has slid away.
+  const shownTitle = useRef(meal.title);
+  useLayoutEffect(() => {
+    if (shownTitle.current === meal.title) return;
+    shownTitle.current = meal.title;
+    const move = reduced ? null : { transform: ["translateY(6px)", "none"] };
+    for (const el of face.current?.children ?? []) if (!el.matches('[role="tablist"]')) el.animate({ opacity: [0, 1], ...move }, { duration: 260, easing: EASE });
+  }, [meal.title, reduced]);
 
   const rest = swiped === "left" ? -REST.left : swiped === "right" ? REST.right : 0;
   const x = exit ? (reduced ? 0 : (exit === "done" ? 1 : -1) * (w + GAP * 2)) : (drag ?? rest);
@@ -343,6 +355,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
           </button>
         ))}
       <div
+        ref={face}
         className="relative overflow-hidden rounded-[24px]"
         style={{
           backgroundColor: PERIOD_COLOR[meal.period],
@@ -379,7 +392,7 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
         {/* The open card's way into cooking it: in the corner beside the meal label, clear of the title, so nothing moves when it
             appears. Only the open card has one, since every orb on the page keeps animating. */}
         {open && (
-          <VoiceLink href={`${cookHref}?page=ingredients`} label="Start cooking" size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
+          <VoiceLink href={`${cookHref}?page=ingredients`} label="Start cooking" onOpen={async () => face.current && growFromCard(meal.id, face.current)} size={36} className="wheel-fade absolute top-2 right-2 size-11 focus-visible:outline-ink" />
         )}
 
         <DetailTabs label="Meal details" className="mx-5 mt-1" tab={tab} onTab={choose} panelId={open ? `${uid}-panel` : undefined} idFor={(t) => `${uid}-${t}`} />
