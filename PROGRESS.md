@@ -23,6 +23,8 @@ Voice answers start with the number asked for; the rules answer only when every 
 
 On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
 
+On a branch, not merged (Ellie, Dec 26): recipe photos sit on decorated plates, on the wheel, in the recipe sheet and on the recipe page. Six rims in fig colours, drawn in `src/components/plate.tsx`; to drop one, delete it from `RIMS`. Tests: `feedback-r14-plates.spec.ts`.
+
 Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
 Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
@@ -106,6 +108,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 **Design**
 - The app is called Figg (was My Table), a made-up food word. The icon is a fig cut open, on rose: flat shapes, no shadows. It replaced a slate fig on blue that looked like garlic (Ellie, Dec 25). It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
+- Recipes have painted plates, flat shapes only. A recipe keeps its plate everywhere because it goes by the recipe's id, so two neighbours on the wheel can now and then match. The wheel's pick is 212px, up from 190, to win back some of the photo the rim takes.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.
 - Spacing: 20px sides on pages and sheets (Groceries is 16px, Ellie's ask), 20px inside cards, 12px between cards, 24px between sections, 8px from a label to its content. Page titles 28px medium, sheet titles 20px medium. Voice mode (24px sides) and the calories sheet title (22px) don't follow this yet.

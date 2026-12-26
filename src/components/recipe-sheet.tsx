@@ -7,6 +7,7 @@ import { clsx } from "clsx";
 import { mealTags } from "@/lib/meal-periods";
 import type { RecipeWithCover } from "@/lib/queries";
 import { loadRecipeForSheet } from "@/lib/recipe-sheet-actions";
+import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { CaloriesSheet } from "./calories-sheet";
 import { DeleteSheet, MealsSheet, PhotoSheet } from "./recipe-edit-sheets";
@@ -363,7 +364,9 @@ export function RecipeSheet({ recipe, color, onClose }: { recipe: SheetRecipe; c
               onClick={() => setEditing("photo")}
               className="meal-photo relative isolate flex size-[104px] shrink-0 items-center justify-center overflow-hidden focus-visible:outline-ink"
             >
-              {image ? <RecipeImage src={image} sizes="160px" eager draggable={false} crop={{ x, y, zoom }} /> : <Camera aria-hidden size={24} strokeWidth={1.5} className="text-secondary" />}
+              <Plate recipeId={id}>
+                {image ? <RecipeImage src={image} sizes="120px" eager draggable={false} crop={{ x, y, zoom }} /> : <Camera aria-hidden size={24} strokeWidth={1.5} className="text-secondary" />}
+              </Plate>
             </button>
             <div className="min-w-0 flex-1">
               <h2 aria-label={title}>

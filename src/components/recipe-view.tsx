@@ -13,6 +13,7 @@ import { estimateMacros, type LearnedFoods, type MacroOverride } from "@/lib/nut
 import { parseIngredientLine, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import type { FullRecipe } from "@/lib/queries";
 import { RecipeEditor } from "./recipe-editor";
+import { Plate } from "./plate";
 import { RecipeImage } from "./recipe-image";
 import { CaloriesSheet } from "./calories-sheet";
 
@@ -133,12 +134,14 @@ export function RecipeView({
 
       {heroUrl && (
         <div className="meal-photo relative isolate mx-auto size-[208px] overflow-hidden sm:size-[260px]">
-          <RecipeImage
-            src={heroUrl}
-            sizes="520px"
-            eager
-            crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
-          />
+          <Plate recipeId={recipe.id}>
+            <RecipeImage
+              src={heroUrl}
+              sizes="390px"
+              eager
+              crop={{ x: recipe.photoFocusX, y: recipe.photoFocusY, zoom: recipe.photoZoom }}
+            />
+          </Plate>
         </div>
       )}
 
