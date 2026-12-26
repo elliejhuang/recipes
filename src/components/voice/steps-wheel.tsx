@@ -2,7 +2,7 @@
 
 /**
  * The cooking steps as a wheel, like the iPhone's alarm picker (feedback r12): the list scrolls natively and settles
- * with one step in the middle, and the others turn away above and below as if on a drum. The yellow band stays in the
+ * with one step in the middle, and the others turn away above and below as if on a drum. The pale band stays in the
  * middle, growing and shrinking to suit the step in it.
  *
  * Scrolling by hand picks the step; a tap or a spoken "next" turns the wheel to match. The list items are the snap
@@ -209,7 +209,7 @@ export function StepsWheel({
             Step {announced + 1}: {steps[announced]}
           </p>
           <div className="relative mt-2 min-h-0 flex-1">
-            <div ref={bandRef} data-band aria-hidden className="absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-2xl bg-[#efebc0]" />
+            <div ref={bandRef} data-band aria-hidden className="absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-2xl bg-white/60" />
             <div
               ref={boxRef}
               role="region"
@@ -232,7 +232,7 @@ export function StepsWheel({
                     aria-current={i === step ? "step" : undefined}
                     // The item's own box isn't where its step is drawn, so only the drawn step takes a tap.
                     // One size for every step: only colour marks the current one, so nothing reflows while scrolling.
-                    className={clsx("pointer-events-none snap-center transition-colors duration-200", i === step ? "text-ink" : "text-secondary")}
+                    className={clsx("pointer-events-none snap-center transition-colors duration-200", i === step ? "text-ink" : "text-grape")}
                   >
                     <div className="pointer-events-auto cursor-pointer px-4 py-3 tracking-[-0.01em] will-change-transform [overflow-wrap:anywhere]">
                       {text}

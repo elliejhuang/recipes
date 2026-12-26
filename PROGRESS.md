@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-26
-**Live version:** `main` after PR #34, deployed on Vercel
+**Live version:** `main` after PR #36, deployed on Vercel
 
 ## Now
 
@@ -17,11 +17,13 @@ Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 - Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
 - New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
-On a branch, not merged: the new icon, the same side-eye on a cut-open purple and red fig (`figg-rose-icon`). The iPhone shows it after a reinstall.
+The new icon, the same side-eye on a cut-open purple and red fig, is merged (PR #34). The iPhone shows it after a reinstall.
 
-On a branch, not merged (Ellie wants to look first): voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone.
+Voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone (PR #32). Replies stay in Apple's voice; a Kokoro version is saved, unmerged, in PR #33.
 
-On a branch, not merged (round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
+On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
+
+Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
 Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 

@@ -1,4 +1,4 @@
-import type { PlanMacros } from "@/lib/plan/types";
+import type { PlanMacros, PlanPeriod } from "@/lib/plan/types";
 
 /** One saved ingredient slot and its options, as the recipe stores them. */
 export type CookSlot = { name: string; options: { line: string; selected: boolean }[] };
@@ -15,6 +15,8 @@ export type CookData = {
   /** plan_meals id; 0 for the preview. */
   mealId: number;
   title: string;
+  /** Colours the screen like the meal's card. */
+  period: PlanPeriod;
   /** What the ingredient amounts are written for. */
   recipeServings: number;
   minutes: number | null;

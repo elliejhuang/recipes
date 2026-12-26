@@ -4,6 +4,7 @@ import type { CookData } from "./types";
 export const fixtureCook: CookData = {
   mealId: 0,
   title: "Lemon chicken with feta quinoa",
+  period: "dinner",
   recipeServings: 2,
   minutes: 30,
   macros: { calories: 520, proteinG: 42, fatG: 22, fiberG: 6, carbsG: 38 },

@@ -94,6 +94,13 @@ function resize(i: CookIngredient, factor: number): CookIngredient {
   return { ...next, quantity, line: lineFor(i.name, quantity, i.unit, i.line) };
 }
 
+/** Is the recipe still written for the size it was when she left? Once its amounts are doubled on the card, doubling them again here would make four times. */
+export function sameAmounts(fresh: CookIngredient[], kept: CookIngredient[]): boolean {
+  const lines = new Map(kept.map((k) => [k.id, k.written?.line]));
+  const measured = fresh.filter((i) => i.quantity !== null);
+  return measured.length === 0 || measured.some((i) => lines.get(i.id) === i.written?.line);
+}
+
 /** What she had changed, put back onto the recipe as it is now, except where the recipe itself was edited since. */
 export function restoreIngredients(fresh: CookIngredient[], kept: CookIngredient[]): CookIngredient[] {
   const saved = new Map(kept.map((k) => [k.id, k]));

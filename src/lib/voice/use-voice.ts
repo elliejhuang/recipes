@@ -139,8 +139,6 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
 
   const rec = useRef<Recognition | null>(null);
   const activeRef = useRef(false);
-  /** A start the page made on its own (no tap): a refusal isn't an error to show. */
-  const quietRef = useRef(false);
   const speakingRef = useRef(false);
   const busyRef = useRef(false);
   const buffer = useRef("");
@@ -410,7 +408,7 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
       if (rec.current !== r) return;
       clearDeaf();
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        if (!quietRef.current) setError("Microphone is blocked. Allow it in Settings, then tap the orb.");
+        setError("Microphone is blocked. Allow it in Settings, then tap the orb.");
         activeRef.current = false;
         setActive(false);
       } else if (e.error === "audio-capture") {
@@ -573,9 +571,8 @@ export function useVoice(onHeard: HeardHandler, options: VoiceOptions = {}) {
     window.speechSynthesis.speak(u);
   };
 
-  const start = (quiet = false) => {
+  const start = () => {
     unlock();
-    quietRef.current = quiet;
     errorRun.current = 0;
     captureRun.current = 0;
     activeRef.current = true;

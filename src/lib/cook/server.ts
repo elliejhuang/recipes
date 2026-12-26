@@ -6,6 +6,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { groceryItems, ingredients, planMeals, planWeeks, recipes } from "@/db/schema";
 import { getWeekListId } from "@/lib/plan/server";
+import type { PlanPeriod } from "@/lib/plan/types";
 import { groupSlots } from "@/lib/slots";
 import type { CookData } from "./types";
 
@@ -57,6 +58,7 @@ export async function getCookData(mealId: number): Promise<CookData | null> {
   return {
     mealId: meal.id,
     title: meal.title,
+    period: meal.period as PlanPeriod,
     recipeServings: recipe.servings,
     minutes: meal.minutes ?? recipe.cookMinutes,
     macros: {

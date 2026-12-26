@@ -4,8 +4,8 @@
  * Voice mode: one flat, full-screen cook view on a single background. The
  * recipe name and the close button sit at the top; the middle swipes between
  * Talk, Ingredients and Steps (a wheel of every step, the current one in the
- * middle; scroll or tap to move it on, and after the last step it starts again); the orb sits bottom right: one tap and it
- * keeps listening, taking a turn to speak, until it is tapped again.
+ * middle; scroll or tap to move it on, and after the last step it starts again). The microphone is off until the orb,
+ * bottom right, is tapped (Ellie, Dec 26); then it keeps listening, taking a turn to speak, until it is tapped again.
  * Voice only: no keyboard. Groceries are voice-only here too.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -15,7 +15,8 @@ import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { buildIngredients, describeAmount, swapsOf } from "@/lib/cook/ingredients";
 import type { CookActions, CookData } from "@/lib/cook/types";
-import { applyEffect, restoreIngredients, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
+import { PERIOD_COLOR } from "@/lib/plan/types";
+import { applyEffect, restoreIngredients, sameAmounts, interpret, isSettled, isUnfinished, recentForClaude, UNKNOWN_REPLY, type CookCtx } from "@/lib/voice/cook-engine";
 import { primeChime, ring } from "@/lib/voice/chime";
 import { forgetCook, loadCook, saveCook } from "@/lib/voice/cook-memory";
 import { isNativeApp, useVoice, type VoiceState } from "@/lib/voice/use-voice";
@@ -281,20 +282,6 @@ export function CookScreen({
     if (talking && isNativeApp()) fetch("/api/cook/ask").catch(() => {});
   }, [talking]);
 
-  /* ?listen=1 (the mic button on the deck): try to start listening on load.
-     iOS wants a tap first; if it says no, the orb just waits to be tapped. */
-  const autoStarted = useRef(false);
-  useEffect(() => {
-    if (autoStarted.current || !voice.canHear) return;
-    if (new URLSearchParams(window.location.search).get("listen") !== "1") return;
-    autoStarted.current = true;
-    try {
-      voice.start(true);
-    } catch {
-      /* Needs a tap. */
-    }
-  }, [voice]);
-
   /* The running timer ticks on screen and speaks when it's done. */
   useEffect(() => {
     if (timerEnd === null) return;
@@ -328,12 +315,16 @@ export function CookScreen({
   /* Her place, changed amounts and the timer survive leaving voice mode. Read after the first paint, since the server
      can't know them; nothing is written until that has happened. */
   const remembered = useRef(false);
+  const restored = useRef(false);
   useEffect(() => {
+    // Once only: React runs this twice in development, which would scale the recipe twice.
+    if (restored.current) return;
+    restored.current = true;
     const m = loadCook(data.mealId);
     if (m) {
       const start = ctxRef.current;
-      // A recipe she had scaled comes back the same size.
-      const c = m.scale && m.scale !== 1 ? applyEffect(start, { type: "scale", factor: m.scale }) : start;
+      // A recipe she had scaled comes back the same size, unless the recipe itself was resized since.
+      const c = m.scale && m.scale !== 1 && sameAmounts(start.ingredients, m.ingredients) ? applyEffect(start, { type: "scale", factor: m.scale }) : start;
       commit({
         ...c,
         step: Math.min(Math.max(0, m.step), Math.max(0, c.steps.length - 1)),
@@ -415,6 +406,11 @@ export function CookScreen({
       if (el && el.clientWidth) setPageIx(Math.min(2, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
     });
   };
+  /* Opened from a card, it starts on the ingredients: the recipe comes first, talking is there if she wants it. */
+  useLayoutEffect(() => {
+    const el = pagerRef.current;
+    if (el && new URLSearchParams(window.location.search).get("page") === "ingredients") el.scrollTo({ left: el.clientWidth, behavior: "instant" });
+  }, []);
   const showPage = (i: number) => {
     const el = pagerRef.current;
     if (el) el.scrollTo({ left: i * el.clientWidth });
@@ -446,10 +442,10 @@ export function CookScreen({
       ? STATE_LABEL[voice.state]
       : voice.active
         ? `Try: ${sample}`
-        : "Tap the orb to start";
+        : "Tap the orb to talk";
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-paper text-ink">
+    <div data-cook-screen className="fixed inset-0 z-[60] flex flex-col text-ink" style={{ backgroundColor: PERIOD_COLOR[data.period] }}>
       <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-col">
         {/* Top: the recipe on the left, the timer and the way out on the right. */}
         <div className="shrink-0 pt-[calc(12px+env(safe-area-inset-top))]">
@@ -481,7 +477,7 @@ export function CookScreen({
                   if (timerDone) setTimerDone(false);
                   else setTimerOpen((o) => !o);
                 }}
-                className="h-11 rounded-btn bg-lemon px-4 text-[15px] font-medium leading-5 tabular-nums"
+                className="h-11 rounded-btn bg-white/70 px-4 text-[15px] font-medium leading-5 tabular-nums"
               >
                 {timerDone ? "Time's up" : fmtClock(left)}
               </button>
@@ -511,7 +507,7 @@ export function CookScreen({
           <div role="group" aria-label="Talk" className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto px-6 pb-4 pt-5">
             {heard ? (
               <>
-                <p className="text-[13px] font-medium leading-5 text-secondary">You said</p>
+                <p className="text-[13px] font-medium leading-5 text-grape">You said</p>
                 <p className="mb-5 text-[17px] leading-6 text-grape [overflow-wrap:anywhere]">{heard}</p>
                 {!voice.interim && last && (
                   <p key={last.id} className={clsx("text-[28px] font-medium leading-[1.25] tracking-[-0.015em] [overflow-wrap:anywhere]", last.ok ? "text-ink" : "text-grape", css.fresh)}>

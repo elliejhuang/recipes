@@ -3,7 +3,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { PlanVoiceTab } from "@/components/voice/voice-link";
 import type { CookedMeal, DeckActions, DeckData, DeckMeal, MealStatus, SwapOption } from "@/lib/plan/types";
 import { PERIOD_COLOR, PERIOD_LABEL, byEatingOrder, slotPosition } from "@/lib/plan/types";
 import { CookedSheet, type CookedActions } from "./cooked-sheet";
@@ -147,8 +146,6 @@ export function MealDeck({
   const skipped = meals.filter((m) => (m.status === "skipped" || m.status === "swapped") && !reused.has(`week:${m.id}`));
   const made = meals.filter((m) => m.status === "done").reverse();
   const top = queue[0];
-  // Voice opens what she'd cook now: today's next meal, else the next one coming, else whatever is left.
-  const cookNext = queue.find((m) => m.date >= today) ?? top;
 
   // A swap that finishes saving while this sheet is open gives the card a new id, so find it by its place then.
   // Without that the sheet vanished and the pick was dropped.
@@ -394,7 +391,6 @@ export function MealDeck({
       <div className="mx-auto max-w-md">
         {/* Feedback r1: tab and title renamed "Meal plan" -> "Plan"; the daily totals strip is gone (irrelevant without Health sync). */}
         <TopBar title="Plan" action="import" />
-        <PlanVoiceTab />
         <WeekTabs
           tab={tab}
           onTab={setTab}
@@ -423,9 +419,6 @@ export function MealDeck({
   return (
     <div className="relative mx-auto max-w-md">
       <TopBar title="Plan" action="import" />
-
-      {/* Feedback r1b: the orb now lives inside the tab island, at its right end (portalled into the nav's slot). */}
-      <PlanVoiceTab href={cookNext && `${cookHref(cookNext.id)}?listen=1`} />
 
       <WeekTabs
         tab={tab}
