@@ -114,9 +114,9 @@ test("the white pill slides to the tab that's picked, on every switch", async ({
   await record(page);
   await page.goto(`/?${DS}`);
   const slides = async () => (await moves(page, "SPAN")).filter((m) => m.clipPath).length;
-  await weekTab(page, "Made");
+  await weekTab(page, "History");
   expect(await slides()).toBe(1);
-  await weekTab(page, "To make");
+  await weekTab(page, "Make");
   expect(await slides()).toBe(2);
   await page.locator("article").first().getByRole("tab", { name: "Steps" }).click();
   await expect.poll(slides).toBe(3);
@@ -130,8 +130,8 @@ test.describe("with reduced motion", () => {
     await record(page);
     await pinClock(page);
     await page.goto(`/?${DS}`);
-    await weekTab(page, "Made");
-    await weekTab(page, "To make");
+    await weekTab(page, "History");
+    await weekTab(page, "Make");
     const { id, card, top } = await openCard(page);
     await card.getByRole("link", { name: "Start cooking" }).click();
     await page.waitForURL(new RegExp(`/cook/${id}`));

@@ -1,7 +1,7 @@
 /**
  * Feedback round 8 (2026-12-23). Contract:
- *  Plan log: since round 12 it's the tabs "Skipped" and "Made", one listitem per meal: a button with the title opens the recipe,
- *   then "Make today" (skipped) or its stars, else "Rate" (made). More in feedback-r12-meals.spec.ts.
+ *  Plan log: since round 14 it's the tab "History", one listitem per meal: a button with the title opens the recipe,
+ *   its stars, "Rate" or "Skipped" at the end, and "Make again" or "Make today" below. More in feedback-r12-meals.spec.ts.
  *  Groceries: a swap never touches the list. Claude's items, then heading "My items" with hers and the blank line last.
  *   Clear takes Claude's only. A new import keeps hers.
  *  Recipe sheet: no Edit button; textbox "Recipe name", "Amount", "Ingredient", "Step"; stepper in group "Servings"; a slot
@@ -34,29 +34,28 @@ function history() {
 test("R8-1 'a log of the things you made and the things you skipped': item, then its rating or Rate; plain", async ({ page }) => {
   history();
   await plan(page);
-  const made = await weekTab(page, "Made");
-  await expect(made.getByRole("listitem")).toHaveCount(2);
+  const made = await weekTab(page, "History");
+  await expect(made.getByRole("listitem")).toHaveCount(3);
   await expect(row(page, "Rated lunch").getByRole("img", { name: "4 out of 5 stars" })).toBeVisible();
   await expect(row(page, "Unrated dinner").getByRole("button", { name: /^Rate/ })).toBeVisible();
   // "much subtler": no card behind a row.
   expect(await bg(row(page, "Rated lunch"))).toBe(CLEAR);
   const [title, mark] = [await box(row(page, "Rated lunch").getByText("Rated lunch")), await box(row(page, "Rated lunch").getByRole("img"))];
   expect(mark.x, "the sign comes after the item").toBeGreaterThan(title.x);
-  const skipped = await weekTab(page, "Skipped");
-  await expect(skipped.getByRole("listitem")).toHaveCount(1);
-  await expect(row(page, "Skipped lunch")).toContainText("Tuesday lunch · Skipped");
+  await expect(row(page, "Skipped lunch").getByText("Skipped", { exact: true })).toBeVisible();
+  await expect(row(page, "Skipped lunch")).toContainText("Tuesday lunch");
 });
 
 test("R8-2 'Make today' puts a skipped one back in the plan and shows it there; Undo sends it back", async ({ page }) => {
   history();
   await plan(page);
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await row(page, "Skipped lunch").getByRole("button", { name: "Make today" }).click();
-  await expect(page.getByRole("tab", { name: "Skipped 0" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Make" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("article", { hasText: "Skipped lunch" })).toBeInViewport();
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Skipped lunch'")).toBe("queued 2026-12-16");
   await page.locator("[data-toast-undo]").click();
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await expect(row(page, "Skipped lunch")).toBeVisible();
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Skipped lunch'")).toBe("skipped 2026-12-15");
 });
@@ -64,7 +63,7 @@ test("R8-2 'Make today' puts a skipped one back in the plan and shows it there; 
 test("R8-3 tapping one opens its recipe in the bottom sheet, with ingredients and steps; closing comes back to the list", async ({ page }) => {
   history();
   await plan(page);
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await row(page, "Skipped lunch").getByRole("button", { name: /Skipped lunch/ }).click();
   const d = page.getByRole("dialog");
   await expect(d.getByRole("tab", { name: "Ingredients" })).toBeVisible();
@@ -78,7 +77,6 @@ test("R8-3 tapping one opens its recipe in the bottom sheet, with ingredients an
 
 test("R8-4 marking a meal made or skipped adds it to the log at once, without a reload, and a rating shows there", async ({ page }) => {
   await plan(page);
-  await expect(page.getByRole("tab", { name: "Made 0" })).toBeVisible();
   const first = page.locator("article").first();
   const name = (await first.locator("[data-meal-title]").innerText()).trim();
   await first.getByRole("button", { name: "Made it" }).press("Enter");
@@ -86,7 +84,7 @@ test("R8-4 marking a meal made or skipped adds it to the log at once, without a 
   await d.getByRole("radio").nth(2).click();
   await d.getByRole("button", { name: "Done" }).click();
   await expect(d).toHaveCount(0);
-  await weekTab(page, "Made");
+  await weekTab(page, "History");
   await expect(row(page, name).getByRole("img", { name: "3 out of 5 stars" })).toBeVisible();
   // It can be changed from the log.
   await row(page, name).getByRole("button", { name: /^Change rating/ }).click();

@@ -47,8 +47,8 @@ export async function pillChoices(pill: Locator) {
   return all.map((t) => t.trim());
 }
 
-/** Plan's switch: To make, Skipped, Made. Opens one and hands back its list. The first tap can land before the page is listening. */
-export async function weekTab(page: Page, name: "To make" | "Skipped" | "Made") {
+/** Plan's switch: Make, History. Opens one and hands back its list. The first tap can land before the page is listening. */
+export async function weekTab(page: Page, name: "Make" | "History") {
   const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
   await expect(async () => {
     await tab.click();

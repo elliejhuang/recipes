@@ -1,7 +1,7 @@
 /**
  * Feedback round 5b (2026-12-22): three bugs the independent grader reproduced after round 5 was built.
  *  R5b-1 "it should allow me to swap for any lunch in this week's meal plan": lunches that share a title were hidden.
- *  R5b-2 a skipped meal swapped into a slot, then swapped out again, must come back to the Skipped list without a reload.
+ *  R5b-2 a skipped meal swapped into a slot, then swapped out again, must come back to the skipped ones without a reload.
  *  R5b-3 two lunches on the same day can't trade: nothing would change.
  *  R5b-4 undoing a trade that never saved must not send the trade.
  */
@@ -45,20 +45,21 @@ test("R5b-1 lunches that share a title are offered once, with the soonest day", 
   await expect(same, "it says which day").toContainText("Tomorrow");
 });
 
-test("R5b-2 a skipped lunch swapped in and then swapped out again is back under Skipped, with no reload", async ({ page }) => {
+test("R5b-2 a skipped lunch swapped in and then swapped out again is back in History, with no reload", async ({ page }) => {
   nameLunches();
   sql("update plan_meals set status = 'skipped', acted_at = now() where title = 'Lunch of tue'");
   await plan(page);
   await openSwap(page, lunch(page, "fri"));
   await page.getByRole("dialog").getByRole("button", { name: /Lunch of tue/ }).click();
   await expect(lunch(page, "tue")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Skipped 0" })).toBeVisible();
+  await expect((await weekTab(page, "History")).getByText("Skipped", { exact: true })).toHaveCount(0);
+  await weekTab(page, "Make");
   await page.waitForTimeout(1500);
   await openSwap(page, lunch(page, "tue"));
   // Friday's own lunch, which was swapped out a moment ago.
   await page.getByRole("dialog").getByRole("button", { name: /Lunch of fri.*Swapped out/ }).click();
   await expect(lunch(page, "tue")).toHaveCount(0);
-  await expect((await weekTab(page, "Skipped")).getByRole("listitem").filter({ hasText: "Lunch of tue" })).toContainText("Skipped");
+  await expect((await weekTab(page, "History")).getByRole("listitem").filter({ hasText: "Lunch of tue" })).toContainText("Skipped");
 });
 
 test("R5b-3 a second lunch on the same day isn't offered as a trade", async ({ page }) => {

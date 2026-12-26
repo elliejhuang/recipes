@@ -67,7 +67,7 @@ test("R8b-3 a recipe renamed from the log keeps its new name in the log, the pla
   expect(sql(`select title from recipes where id = ${recipe}`)).toBe(old);
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  const log = await weekTab(page, "Skipped");
+  const log = await weekTab(page, "History");
   await log.getByRole("button", { name: new RegExp(old) }).click();
   const d = page.getByRole("dialog");
   await expect(d.getByRole("textbox", { name: "Ingredient" }).first()).toBeVisible();
@@ -87,7 +87,7 @@ test("R8b-4 the sheet names the recipe, not the meal, when the two differ; other
   const real = sql(`select title from recipes where id = ${recipe}`);
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  const log = await weekTab(page, "Skipped");
+  const log = await weekTab(page, "History");
   await log.getByRole("button", { name: /Leftover lunch/ }).click();
   const name = page.getByRole("dialog").getByRole("textbox", { name: "Recipe name" });
   await expect(name).toHaveValue(real);

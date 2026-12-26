@@ -9,7 +9,7 @@ import { CookedSheet, type CookedActions } from "./cooked-sheet";
 import { SwapSheet } from "./swap-sheet";
 import { TopBar } from "./top-bar";
 import { MealCard, type SwipeSide } from "./meal-card";
-import { MadeMeals, SkippedMeals, WeekTabs, weekday, type WeekTab } from "./week-tabs";
+import { History, WeekTabs, weekday, type WeekTab } from "./week-tabs";
 import { RecipeSheet } from "@/components/recipe-sheet";
 import { joinAmount, shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { scaleLine, scaleWord } from "@/lib/scale-line";
@@ -112,6 +112,7 @@ export function MealDeck({
   const [swiped, setSwiped] = useState<{ id: number; side: SwipeSide } | null>(null);
   // Amounts being changed: shown at once, until the server's copy of them arrives.
   const [scaling, setScaling] = useState<{ recipeId: number; factor: number; from: DeckData } | null>(null);
+  const [adding, setAdding] = useState(false);
   const seq = useRef(0);
   const refocus = useRef<number | null>(null);
   const raf = useRef(0);
@@ -144,8 +145,7 @@ export function MealDeck({
   // Skipped meals just swapped into another slot. Only cards still here count: once the page refreshes, a swapped
   // card has a new id and its old override says nothing.
   const reused = new Set(meals.map((m) => live(m.id)?.swap?.key));
-  const skipped = meals.filter((m) => (m.status === "skipped" || m.status === "swapped") && !reused.has(`week:${m.id}`));
-  const made = meals.filter((m) => m.status === "done").reverse();
+  const past = meals.filter((m) => m.status === "done" || ((m.status === "skipped" || m.status === "swapped") && !reused.has(`week:${m.id}`))).reverse();
   const top = queue[0];
 
   // A swap that finishes saving while this sheet is open gives the card a new id, so find it by its place then.
@@ -252,12 +252,14 @@ export function MealDeck({
     setOpenId(id);
     reveal.current = id;
   };
-  // Once the plan is showing again, bring that meal to the middle.
+  // Once the plan is showing again, bring that meal to the middle. A meal made again arrives with the page's next data.
   useEffect(() => {
     if (reveal.current === null || tab !== "todo") return;
-    document.querySelector(`[data-meal-toggle="${reveal.current}"]`)?.closest("article")?.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
+    const el = document.querySelector(`[data-meal-toggle="${reveal.current}"]`)?.closest("article");
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: reduced ? "instant" : "smooth" });
     reveal.current = null;
-  }, [tab, reduced]);
+  }, [tab, reduced, saved]);
 
   /** Feedback r8: a skipped or swapped-out meal goes back in the plan, today or on its own day. */
   const restore = (m: DeckMeal, date: string) => {
@@ -270,6 +272,22 @@ export function MealDeck({
       () => actions.putBack(m.id, from),
     );
     showInPlan(m.id);
+  };
+
+  /** Ellie, Dec 26: "you should be able to like remake them". Its id comes from the server, so the card shows once that's back. */
+  const again = async (m: DeckMeal) => {
+    const { again: add, unagain } = actions;
+    if (adding || !add || !unagain) return;
+    setAdding(true);
+    try {
+      const id = await add(m.id, today);
+      notify("Added to today", { before: [], saved: Promise.resolve(true), call: () => unagain(id) });
+      showInPlan(id);
+    } catch {
+      notify("Couldn’t add that. Try again.");
+    } finally {
+      setAdding(false);
+    }
   };
 
   const standIn = (m: DeckMeal) => (m.status === "swapped" ? queue.find((q) => q.id === m.swappedTo) : undefined);
@@ -374,20 +392,27 @@ export function MealDeck({
     </>
   );
 
-  const counts = { todo: queue.length, skipped: skipped.length, made: made.length };
-  const list =
-    tab === "skipped" ? (
-      <SkippedMeals
-        meals={skipped}
-        today={today}
-        canUndoSwap={(m) => !!standIn(m)}
-        onOpen={setRecipe}
-        onToday={(m) => restore(m, today)}
-        onUndo={(m) => (m.status === "swapped" ? unswap(m) : restore(m, m.date))}
-      />
-    ) : tab === "made" ? (
-      <MadeMeals meals={made} earlier={data.madeEarlier ?? []} onOpen={setRecipe} onRate={openCooked} />
-    ) : null;
+  const skipped = past.filter((m) => m.status === "skipped").length;
+  const anySkipped = past.some((m) => m.status !== "done");
+  const choose = (t: WeekTab) => {
+    setSwiped(null);
+    reveal.current = null;
+    setTab(t);
+  };
+  const list = (
+    <History
+      meals={past}
+      earlier={data.earlier ?? []}
+      today={today}
+      busy={adding}
+      canUndoSwap={(m) => !!standIn(m)}
+      onOpen={setRecipe}
+      onRate={openCooked}
+      // One skipped this week moves; anything made, or from another week, stays in History and is copied.
+      onAgain={(m) => (m.status !== "done" && savedStatus.has(m.id) ? restore(m, today) : void again(m))}
+      onUndo={(m) => (m.status === "swapped" ? unswap(m) : restore(m, m.date))}
+    />
+  );
 
   // Empty
   if (!top && !swapMeal) {
@@ -397,13 +422,13 @@ export function MealDeck({
         <TopBar title="Plan" action="import" />
         <WeekTabs
           tab={tab}
-          onTab={setTab}
-          counts={counts}
+          onTab={choose}
+          skipped={skipped}
           plan={
             <div className="mt-6 flex flex-col items-center rounded-[28px] border border-black/[0.06] px-6 py-12 text-center shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
               <h2 className="text-[28px] leading-9 font-medium tracking-[-0.02em] text-ink">All caught up</h2>
               <p className="mt-2 max-w-[19rem] text-[15px] leading-6 text-secondary">
-                {skipped.length ? "Nothing left to cook but what you skipped." : "Every meal for this week is handled."}
+                {anySkipped ? "Nothing left to cook but what you skipped." : "Every meal for this week is handled."}
               </p>
               {importHref && (
                 <Link href={importHref} className="btn btn-primary mt-6">
@@ -426,11 +451,8 @@ export function MealDeck({
 
       <WeekTabs
         tab={tab}
-        onTab={(t) => {
-          setSwiped(null);
-          setTab(t);
-        }}
-        counts={counts}
+        onTab={choose}
+        skipped={skipped}
         plan={
           <div className="mt-6 flex flex-col gap-3">
             {queue.map((m, i) => (

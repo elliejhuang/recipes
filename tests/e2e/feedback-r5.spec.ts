@@ -146,10 +146,13 @@ test("R5-4 'swap for any lunch in this week's meal plan': the sheet lists this w
   await expect.poll(async () => (await y("wed")) < (await y("fri"))).toBe(true);
 });
 
-// Round 12: skipped meals are under Plan's "Skipped" tab, each with "Make today", which goes back to "To make".
-const skippedCount = (page: Page, n: number) => expect(page.getByRole("tab", { name: `Skipped ${n}` })).toBeVisible();
+// Round 12: skipped meals are under Plan's "History" tab (round 14), each with "Make today", which goes back to "Make".
+async function skippedCount(page: Page, n: number) {
+  await expect((await weekTab(page, "History")).getByText("Skipped", { exact: true })).toHaveCount(n);
+  await weekTab(page, "Make");
+}
 async function moveToToday(page: Page, title: string) {
-  const li = (await weekTab(page, "Skipped")).getByRole("listitem").filter({ hasText: title });
+  const li = (await weekTab(page, "History")).getByRole("listitem").filter({ hasText: title });
   await li.getByRole("button", { name: "Make today" }).click();
 }
 
@@ -158,11 +161,11 @@ test("R5-5 'I want to be able to see my skipped meals somewhere so that I can st
   await plan(page);
   await skippedCount(page, 0);
   await skip(page, lunch(page, "mon"));
-  await expect(await weekTab(page, "Skipped")).toContainText("Lunch of mon");
+  await expect(await weekTab(page, "History")).toContainText("Lunch of mon");
   await expect.poll(() => sql("select status from plan_meals where title = 'Lunch of mon'")).toBe("skipped");
   await page.reload();
-  await expect(await weekTab(page, "Skipped")).toContainText("Lunch of mon");
-  await weekTab(page, "To make");
+  await expect(await weekTab(page, "History")).toContainText("Lunch of mon");
+  await weekTab(page, "Make");
   // Still in the swap rotation.
   await drag(page, lunch(page, "thu"), -190);
   await act(lunch(page, "thu"), "swap").click();
@@ -176,7 +179,7 @@ test("R5-5 'I want to be able to see my skipped meals somewhere so that I can st
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Lunch of mon'")).toBe("queued 2026-12-16");
   // Undo sends it back to the log as skipped, on its own day.
   await page.locator("[data-toast-undo]").click();
-  await expect(await weekTab(page, "Skipped")).toContainText("Lunch of mon");
+  await expect(await weekTab(page, "History")).toContainText("Lunch of mon");
   await expect.poll(() => sql("select status || ' ' || date from plan_meals where title = 'Lunch of mon'")).toBe("skipped 2026-12-14");
 });
 
@@ -195,7 +198,7 @@ test("R5-6 a skipped meal moves to today (round 8 dropped Tomorrow); one swapped
   await expect.poll(() => sql("select count(*) from plan_meals where title = 'Lunch of tue' and status = 'queued'")).toBe("1");
   await page.reload();
   await expect(lunch(page, "tue")).toBeVisible();
-  await expect((await weekTab(page, "Skipped")).getByRole("button", { name: /^Lunch of tue/ })).toHaveCount(0);
+  await expect((await weekTab(page, "History")).getByRole("button", { name: /^Lunch of tue/ })).toHaveCount(0);
 });
 
 test("R5-7 skipped meals still show when nothing else is left to cook", async ({ page }) => {
@@ -204,7 +207,7 @@ test("R5-7 skipped meals still show when nothing else is left to cook", async ({
   sql("update plan_meals set status = 'skipped' where title = 'Lunch of thu'");
   await pinClock(page);
   await page.goto(`/?${DS}`);
-  await expect(await weekTab(page, "Skipped")).toContainText("Lunch of thu");
+  await expect(await weekTab(page, "History")).toContainText("Lunch of thu");
 });
 
 test("R5-8 'I want the instructions for how to make something to appear when I click on the tile as well'", async ({ page }) => {
