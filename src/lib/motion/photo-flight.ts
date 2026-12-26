@@ -4,6 +4,9 @@
  */
 import { wantsLessMotion } from "./curves";
 
+/** From the edge of a decorated plate to the food on it. */
+export const PLATE_INSET = "12.5%";
+
 let landing: (() => void) | null = null;
 
 /** `to` is where the photo ends up, if that isn't where the element is now (its sheet is still sliding). */
@@ -29,7 +32,13 @@ export function flyPhoto(from: HTMLElement | null, to: HTMLElement | null, { ms,
   copy.removeAttribute("loading");
   copy.src = img.currentSrc || img.src;
   Object.assign(copy.style, { position: "absolute", inset: "0", width: "100%", height: "100%", maxWidth: "none", objectFit: "cover" });
-  plate.append(copy);
+  // On a decorated plate, the painted rim travels too, with the food as far in from it as components/plate.tsx has it.
+  const rim = (from.querySelector("[data-plate]") ?? to.querySelector("[data-plate]"))?.cloneNode(true);
+  const food = document.createElement("div");
+  Object.assign(food.style, { position: "absolute", inset: rim ? PLATE_INSET : "0", overflow: "hidden", borderRadius: "999px" });
+  food.append(copy);
+  if (rim) plate.append(rim);
+  plate.append(food);
   document.body.append(plate);
 
   const hidden = [from, to];
