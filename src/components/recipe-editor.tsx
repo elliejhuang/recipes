@@ -9,6 +9,7 @@ import {
   type RecipeInput,
 } from "@/lib/actions";
 import { estimateMacros, type LearnedFoods } from "@/lib/nutrition";
+import { ADD_INGREDIENT } from "./recipe-fields";
 import { joinAmount, parseIngredientLine, splitAmount } from "@/lib/parse-ingredient";
 import { selectedLines, type DraftSlot } from "@/lib/slots";
 import { CENTRE, PhotoCropper } from "./photo-crop";
@@ -665,7 +666,8 @@ function IngredientsEditor({
             addIngredient(newLine);
             setNewLine("");
           }}
-          placeholder="Add ingredient"
+          aria-label="Add ingredient"
+          placeholder={ADD_INGREDIENT}
           className="w-full bg-transparent text-[15px] leading-[18px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-faint"
         />
       </div>

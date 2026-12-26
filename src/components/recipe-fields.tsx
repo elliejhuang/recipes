@@ -10,6 +10,7 @@ import { clsx } from "clsx";
 import type { Ingredient } from "@/db/schema";
 import { shortenAmount, splitAmount } from "@/lib/parse-ingredient";
 import { choiceSlots } from "@/lib/slots";
+import { ScaleButtons } from "./scale-buttons";
 import { Fold } from "./week-checkin/fold";
 
 /** Text that turns into a field where it stands. `onSave` runs only when it changed; a refused value (false) puts the old one back. */
@@ -77,7 +78,7 @@ export function InlineText({ label, value, onSave, className, placeholder, twoLi
 }
 
 /** The blank last line: type, press return, and it joins the list. */
-function AddLine({ label, onAdd }: { label: string; onAdd(line: string): void }) {
+function AddLine({ label, placeholder = label, onAdd }: { label: string; placeholder?: string; onAdd(line: string): void }) {
   const [text, setText] = useState("");
   const add = () => {
     const line = text.trim();
@@ -89,7 +90,7 @@ function AddLine({ label, onAdd }: { label: string; onAdd(line: string): void })
       <Plus aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-grape" />
       <input
         aria-label={label}
-        placeholder={label}
+        placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()}
@@ -99,6 +100,9 @@ function AddLine({ label, onAdd }: { label: string; onAdd(line: string): void })
     </span>
   );
 }
+
+/** One field for both; the example says so. */
+export const ADD_INGREDIENT = "Add ingredient, like 2 tbsp olive oil";
 
 const amountCls = "w-20 shrink-0 text-[15px] leading-5 text-grape tabular-nums";
 
@@ -110,18 +114,24 @@ export type IngredientEdits = {
   addSwap(row: Ingredient, line: string): void;
 };
 
-export function SheetIngredients({ rows, servings, onServings, edits }: { rows: Ingredient[]; servings: number; onServings(n: number): void; edits: IngredientEdits }) {
+export function SheetIngredients({ rows, servings, onServings, onScale, scaling, edits }: { rows: Ingredient[]; servings: number; onServings(n: number): void; onScale(factor: number): void; scaling: boolean; edits: IngredientEdits }) {
   // A plain ingredient that was left out isn't listed.
   const slots = choiceSlots(rows).filter((s) => s.options.length > 1 || s.options[0].selected);
   return (
     <>
+      {slots.length > 0 && (
+        <div className="pt-1 pb-2">
+          <ScaleButtons onScale={onScale} disabled={scaling} />
+        </div>
+      )}
       <ul>
         {slots.map(({ options }) =>
           options.length > 1 ? <Choice key={options[0].id} options={options} edits={edits} /> : <Line key={options[0].id} row={options[0]} edits={edits} />,
         )}
       </ul>
-      <div className="flex pl-[90px]">
-        <AddLine label="Add an ingredient" onAdd={edits.add} />
+      {/* Ellie, Dec 26: at the left edge, under the amounts, with an example, so it's clear the amount goes in here too. */}
+      <div className="flex">
+        <AddLine label="Add an ingredient" placeholder={ADD_INGREDIENT} onAdd={edits.add} />
       </div>
       <Servings value={servings} onChange={onServings} />
     </>

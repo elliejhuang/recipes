@@ -4,6 +4,8 @@
  * (Phase 2) only ever sees these shapes, so the two can be built apart.
  */
 
+import type { BeforeScale } from "@/lib/actions";
+
 export const PLAN_PERIODS = ["breakfast", "lunch", "snack", "dinner", "dessert"] as const;
 export type PlanPeriod = (typeof PLAN_PERIODS)[number];
 
@@ -68,6 +70,8 @@ export type DeckMeal = {
   /** Title of the meal this is leftovers of, if any: "Leftover beef skillet". */
   leftoverOf: string | null;
   imageUrl: string | null;
+  /** For the swap sheet: the same, or a photo of the same dish from another week. */
+  swapPhotoUrl?: string | null;
   status: MealStatus;
   /** Recipe to open in cook mode. */
   recipeId: number;
@@ -139,6 +143,9 @@ export type DeckActions = {
   putBack(mealId: number, place: { date: string; position: number }): Promise<void>;
   /** Reverts the most recent done/skip/swap. */
   undo(mealId: number): Promise<void>;
+  /** Half, double or four times a recipe's amounts. Hands back what undoes it, or null if the recipe is gone. */
+  scale?(recipeId: number, factor: number): Promise<BeforeScale | null>;
+  unscale?(recipeId: number, before: BeforeScale): Promise<void>;
 };
 
 /** What the cooked sheet shows and edits for one meal that was made. */

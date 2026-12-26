@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { VoiceLink } from "../voice/voice-link";
+import { ScaleButtons } from "../scale-buttons";
 import { DetailTabs, type DetailTab } from "../detail-tabs";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 import { macroRow, splitIngredient } from "./format";
@@ -47,6 +48,9 @@ type Props = {
   onDone(): void;
   onSkip(): void;
   onSwap(): void;
+  /** Half, double or four times every amount. Missing: not offered. */
+  onScale?(factor: number): void;
+  scaling?: boolean;
 };
 
 /** Height animates 0 → auto via grid rows. Closed content is inert (out of tab order and the a11y tree) and invisible once the fold ends. */
@@ -172,7 +176,7 @@ function tiles(x: number, w: number, armed: boolean): { key: ActionKey; size: nu
 }
 
 /** One meal as a solid coloured card. Tap to open it; swipe left for Swap and Skip, right for Made it. */
-export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onToggle, onDone, onSkip, onSwap }: Props) {
+export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onToggle, onDone, onSkip, onSwap, onScale, scaling }: Props) {
   const [drag, setDrag] = useState<number | null>(null); // the card's offset while a finger is on it
   const [exit, setExit] = useState<"done" | "skip" | null>(null);
   const [folding, setFolding] = useState<number | null>(null); // the height it folds from once it has left
@@ -267,8 +271,6 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
   };
 
   const macros = macroRow(meal.macros);
-  // Feedback r1: macros are plain numbers on one line, no rings.
-  const macroLine = [`${macros[0].value} kcal`, `${macros[1].value} protein`, `${macros[2].value} fat`, `${macros[3].value} fiber`].join(" · ");
   const meta = [PERIOD_LABEL[meal.period], meal.minutes ? `${meal.minutes} min` : null].filter(Boolean).join(" · ");
   const rows = useMemo(() => meal.ingredients.map((i) => splitIngredient(i.amount, i.name)), [meal.ingredients]);
   const tab = open ? tabWanted : "ingredients";
@@ -362,7 +364,16 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
             {meal.title}
           </span>
           {meal.leftoverOf && <span className="mt-1 block text-[13px] leading-5 text-grape">Leftover of {meal.leftoverOf}</span>}
-          <span className="mt-2 block text-[13px] leading-5 text-grape tabular-nums">{macroLine}</span>
+          {/* Ellie, Dec 26: "macros can be a little bit more prominent. Right now, that's a little hard to see". Still plain
+              numbers, no rings (feedback r1): each one bold over its name, in the card's own dark ink. */}
+          <span data-meal-macros className="mt-3 grid grid-cols-4 gap-2 tabular-nums">
+            {macros.map(({ label, value }, i) => (
+              <span key={label} className="block min-w-0">
+                <span className="block text-[17px] leading-6 font-semibold whitespace-nowrap text-ink">{value}</span>{" "}
+                <span className="block text-[13px] leading-[18px] text-grape">{i === 0 ? "kcal" : label.toLowerCase()}</span>
+              </span>
+            ))}
+          </span>
         </button>
 
         {/* The open card's voice button: in the corner beside the meal label, clear of the title, so nothing moves when it
@@ -372,6 +383,14 @@ export function MealCard({ meal, open, reduced, cookHref, swiped, onSwiped, onTo
         )}
 
         <DetailTabs label="Meal details" className="mx-5 mt-1" tab={tab} onTab={choose} panelId={open ? `${uid}-panel` : undefined} idFor={(t) => `${uid}-${t}`} />
+
+        {onScale && (
+          <Collapse open={open && tab === "ingredients"} reduced={reduced}>
+            <div className="px-5 pt-3">
+              <ScaleButtons onScale={onScale} disabled={scaling} />
+            </div>
+          </Collapse>
+        )}
 
         {/* Feedback r1: tapping the preview opens it too (the button above is the keyboard path). Open, it's for reading: a tap there only puts a swiped card back. */}
         <div onClick={open && !swiped ? undefined : tap} className={open ? undefined : "cursor-pointer"}>

@@ -29,6 +29,7 @@ import {
 import { isMealPeriod } from "./meal-periods";
 import { afterTap, choiceSlots, nextPick } from "@/lib/slots";
 import { groceryFromText, parseIngredientLine } from "./parse-ingredient";
+import { perServingFactor, SCALES, scaleLine, scaleServings } from "./scale-line";
 import {
   normalizeSlots,
   selectedLines,
@@ -940,4 +941,79 @@ export async function restoreIngredient(recipeId: number, row: Ingredient) {
     .returning();
   await ingredientsChanged(recipeId);
   return back;
+}
+
+/* --------------------------------------------------- half, double, 4x --- */
+
+const PER_SERVING = ["calories", "proteinG", "carbsG", "fatG", "fiberG", "sugarG", "sodiumMg"] as const;
+const MEAL_MACROS = ["calories", "proteinG", "carbsG", "fatG", "fiberG"] as const;
+type Numbers<K extends string> = Record<K, number | null>;
+const times = <K extends string>(row: Numbers<K>, keys: readonly K[], by: number) =>
+  Object.fromEntries(keys.map((k) => [k, row[k] == null ? null : row[k]! * by])) as Numbers<K>;
+const only = <K extends string>(row: Numbers<K>, keys: readonly K[]) => times(row, keys, 1);
+
+/** What a recipe was before it was scaled, so Undo puts every line back exactly as it was written. */
+export type BeforeScale = {
+  servings: number;
+  nutrition: Numbers<(typeof PER_SERVING)[number]>;
+  /** `now` is the line as scaled: one that has been rewritten since is left alone. */
+  lines: ({ id: number; raw: string; now: string } & Numbers<(typeof OVERRIDE_COLUMNS)[number]>)[];
+  meals: ({ id: number } & Numbers<(typeof MEAL_MACROS)[number]>)[];
+};
+
+/**
+ * Ellie, Dec 26: "make it easier to half and double ... quadruple". Every amount in the recipe times `factor`, and the
+ * servings with it, so a serving stays the same size. Half of 1 serving is still 1, with half the calories; meals still
+ * in the plan take that number too.
+ */
+export async function scaleRecipe(recipeId: number, factor: number): Promise<BeforeScale | null> {
+  if (!(SCALES as readonly number[]).includes(factor)) throw new Error("That isn't a size.");
+  const before = await db.transaction(async (tx) => {
+    // Locked, so two quick taps scale one after the other.
+    const [recipe] = await tx.select().from(recipes).where(eq(recipes.id, recipeId)).for("update");
+    if (!recipe) return null;
+    const rows = await tx.select().from(ingredients).where(eq(ingredients.recipeId, recipeId));
+    const per = perServingFactor(recipe.servings, factor);
+    const fixed = recipe.nutritionSource && recipe.nutritionSource !== "estimated";
+    for (const row of rows) {
+      await tx
+        .update(ingredients)
+        .set({ ...parsedLine(scaleLine(row.raw, factor)), ...times(row, OVERRIDE_COLUMNS, factor) })
+        .where(eq(ingredients.id, row.id));
+    }
+    await tx
+      .update(recipes)
+      .set({ servings: scaleServings(recipe.servings, factor), ...(fixed ? times(recipe, PER_SERVING, per) : {}), updatedAt: new Date() })
+      .where(eq(recipes.id, recipeId));
+    const meals = per === 1 ? [] : await tx.select().from(planMeals).where(and(eq(planMeals.recipeId, recipeId), eq(planMeals.status, "queued")));
+    for (const meal of meals) await tx.update(planMeals).set(times(meal, MEAL_MACROS, per)).where(eq(planMeals.id, meal.id));
+    return {
+      servings: recipe.servings,
+      nutrition: only(recipe, PER_SERVING),
+      lines: rows.map((r) => ({ id: r.id, raw: r.raw, now: parsedLine(scaleLine(r.raw, factor)).raw, ...only(r, OVERRIDE_COLUMNS) })),
+      meals: meals.map((m) => ({ id: m.id, ...only(m, MEAL_MACROS) })),
+    };
+  });
+  if (before) await ingredientsChanged(recipeId);
+  return before;
+}
+
+/** Undo for scaleRecipe. A line rewritten or removed since stays that way. */
+export async function unscaleRecipe(recipeId: number, before: BeforeScale) {
+  await db.transaction(async (tx) => {
+    for (const line of before.lines) {
+      await tx
+        .update(ingredients)
+        .set({ ...parsedLine(line.raw), ...only(line, OVERRIDE_COLUMNS) })
+        .where(and(eq(ingredients.id, line.id), eq(ingredients.recipeId, recipeId), eq(ingredients.raw, line.now)));
+    }
+    await tx
+      .update(recipes)
+      .set({ servings: scaleServings(before.servings, 1), ...only(before.nutrition, PER_SERVING), updatedAt: new Date() })
+      .where(eq(recipes.id, recipeId));
+    for (const meal of before.meals) {
+      await tx.update(planMeals).set(only(meal, MEAL_MACROS)).where(and(eq(planMeals.id, meal.id), eq(planMeals.recipeId, recipeId)));
+    }
+  });
+  await ingredientsChanged(recipeId);
 }
