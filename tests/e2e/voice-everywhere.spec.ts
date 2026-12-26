@@ -51,7 +51,7 @@ const contrast = (page: Page, sel: string, ground: string) =>
     return (a + 0.05) / (b + 0.05);
   }, ground);
 
-for (const [period, ground] of [["breakfast", "rgb(239, 235, 192)"], ["snack", "rgb(211, 231, 244)"], ["dinner", "rgb(233, 210, 244)"]] as const)
+for (const [period, ground] of [["breakfast", "rgb(251, 218, 221)"], ["snack", "rgb(221, 232, 208)"], ["dinner", "rgb(232, 216, 238)"]] as const)
   test(`cooking a ${period} takes its card's colour, and the words still read on it`, async ({ page }) => {
     await pinClock(page);
     const id = sql(`select id from plan_meals where status = 'queued' order by id limit 1`);
@@ -83,7 +83,7 @@ test("an open card's corner button opens that meal on its ingredients, with the 
   await page.waitForURL(new RegExp(`/cook/${await card.getAttribute("data-meal-card").catch(() => "\\d+")}`));
   await expect(page.getByRole("button", { name: "Show Ingredients page" })).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(1000);
-  await expect(page.getByText("Tap the orb to talk")).toBeVisible();
+  await expect(page.getByText("Tap the fig to talk")).toBeVisible();
   expect(await starts(page)).toBe(0);
   await page.getByRole("button", { name: "Start listening" }).click();
   await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();

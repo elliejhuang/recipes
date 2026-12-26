@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-26
-**Live version:** `main` after PR #36, deployed on Vercel
+**Live version:** `main` after PR #35, deployed on Vercel
 
 ## Now
 
@@ -21,7 +21,9 @@ The new icon, the same side-eye on a cut-open purple and red fig, is merged (PR 
 
 Voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone (PR #32). Replies stay in Apple's voice; a Kokoro version is saved, unmerged, in PR #33.
 
-On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
+Live (PR #35, Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
+
+On a branch, not merged (Ellie, Dec 26: "a little more figg coded"): the colours come from the icon, and the voice button is the fig itself, whose eyes show what voice mode is doing. Tests: `fig-look.spec.ts`. Locked tests that name the old colours or say "orb" fail and need the separate checker (listed in the pull request).
 
 Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
@@ -94,7 +96,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Spoken conversions have a few cup weights of their own (`CUP_G` in `intents.ts`), such as pumpkin puree and egg whites, kept apart from the food table so calories stay as they are.
 - A replacement is read out only when the recipe has saved swaps. Otherwise, or when the question names another food, Claude answers with an amount in grams.
 - In the iPhone app a half-second pause ends a sentence that is already a whole question. Changes and timers wait for the app's full pause. A question for Claude is sent during that pause, so the two waits overlap.
-- The ring and ripples around the orb mean listening and nothing else. A turning arc is thinking.
+- The voice button is Figg from the icon: looks aside while waiting, at you while listening, up while thinking, and bobs while talking. The ring and ripples around it mean listening and nothing else. A turning arc is thinking.
 - No Next or Back buttons. Steps are a wheel like the iPhone's alarm picker (Ellie, round 12; before that the list stayed put): scroll or tap, and it always settles with one step on the yellow band in the middle. Every reply is also shown in writing.
 - Ingredients page: one centered line each, 22-26px (32 was too big for Ellie), the largest size at which the whole list stays on one line. A line too long even at 22px wraps instead of shrinking the rest (about 2% of a sample of real ones; Ellie's limit is 5%).
 
@@ -110,7 +112,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Undo sits above the bottom bar and never touches it.
 - Spacing: 20px sides on pages and sheets (Groceries is 16px, Ellie's ask), 20px inside cards, 12px between cards, 24px between sections, 8px from a label to its content. Page titles 28px medium, sheet titles 20px medium. Voice mode (24px sides) and the calories sheet title (22px) don't follow this yet.
 - The room under a page's last item is `--page-bottom` in `globals.css`, larger when the tab bar shows. Pages don't add their own.
-- Pale cards with dark text. Colours: lemon `#efebc0`, sky `#6daedb` (never for text), carbon `#222`, grape `#4b4e6d`, thistle `#e9d2f4`.
+- Pale cards with dark text. Colours, from the fig icon (Dec 26, replacing lemon, sky, Dusty Grape and thistle): fig `#5d3b66` for buttons, the tab bar and quiet text; blush `#fbdadd` for breakfast and lunch; lilac `#e8d8ee` for dinner; sage `#dde8d0` for snacks, dessert and the Groceries page; rose `#f3a9b8` only behind the fig. They're named in `globals.css`, so change them there.
 - Roomy and quiet: few boxes, lines, shadows and icons. About me is modelled on a Headspace choice screen.
 
 ## How we work

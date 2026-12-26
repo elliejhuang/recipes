@@ -28,9 +28,9 @@ function Tabs() {
       data-tab-bar
       className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-30"
     >
-      {/* Feedback r1b: a Dusty Grape island (inset 16px, 30px radius, soft shadow + top highlight); the active tab is a white pill. Voice mode opens from a meal's card, not from here (Ellie, Dec 26). */}
+      {/* Feedback r1b: a fig-purple island (inset 16px, 30px radius, soft shadow + top highlight); the active tab is a white pill. Voice mode opens from a meal's card, not from here (Ellie, Dec 26). */}
       <div className="mx-auto max-w-md px-4">
-        <div className="pointer-events-auto flex h-[68px] items-center gap-1 rounded-[30px] bg-grape p-1.5 shadow-[0_10px_30px_rgba(75,78,109,0.35),inset_0_1px_0_rgba(255,255,255,0.18)]">
+        <div className="pointer-events-auto flex h-[68px] items-center gap-1 rounded-[30px] bg-fig p-1.5 shadow-[0_10px_30px_rgba(93,59,102,0.35),inset_0_1px_0_rgba(255,255,255,0.18)]">
           {tabs.map(({ id, label, href, Icon }) => {
             const on = id === current;
             return (

@@ -28,16 +28,16 @@ import { soft } from "./styles";
 
 type Look = { Icon: LucideIcon; color: string };
 const SEASON_LOOK: Record<string, Look> = {
-  Winter: { Icon: Snowflake, color: "bg-sky-soft" },
-  Spring: { Icon: Flower2, color: "bg-[#e9d2f4]" },
-  Summer: { Icon: Sun, color: "bg-lemon" },
-  Autumn: { Icon: Leaf, color: "bg-lemon" },
+  Winter: { Icon: Snowflake, color: "bg-lilac" },
+  Spring: { Icon: Flower2, color: "bg-sage" },
+  Summer: { Icon: Sun, color: "bg-blush" },
+  Autumn: { Icon: Leaf, color: "bg-blush" },
 };
 const CYCLE_LOOK: Record<string, Look> = {
-  period: { Icon: Droplet, color: "bg-[#e9d2f4]" },
-  follicular: { Icon: Sprout, color: "bg-[#e9d2f4]" },
-  ovulation: { Icon: Sun, color: "bg-[#e9d2f4]" },
-  luteal: { Icon: Moon, color: "bg-[#e9d2f4]" },
+  period: { Icon: Droplet, color: "bg-lilac" },
+  follicular: { Icon: Sprout, color: "bg-lilac" },
+  ovulation: { Icon: Sun, color: "bg-lilac" },
+  luteal: { Icon: Moon, color: "bg-lilac" },
 };
 
 function weekday(date: string) {
@@ -296,7 +296,7 @@ export function WeekCheckin() {
         // Copying before last week is in would leave it out without a word.
         disabled={waiting}
         onClick={() => copy()}
-        className="mt-6 h-14 w-full rounded-btn bg-lemon text-[17px] font-semibold text-ink hover:bg-[#e6e1a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-lemon"
+        className="mt-6 h-14 w-full rounded-btn bg-blush text-[17px] font-semibold text-ink hover:bg-blush-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60 disabled:hover:bg-blush"
       >
         <span aria-hidden>{copied ? "Copied" : "Copy for Claude"}</span>
       </button>
@@ -383,7 +383,7 @@ export function WeekCheckin() {
                   ))}
                 </ul>
               )}
-              <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-btn bg-grape text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+              <button type="button" onClick={save} disabled={saving} className="mt-5 h-14 w-full rounded-btn bg-fig text-[17px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
                 {saving ? "Adding…" : "Add to plan"}
               </button>
             </div>

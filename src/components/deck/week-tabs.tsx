@@ -132,14 +132,14 @@ export function SkippedMeals({ meals, today, canUndoSwap, onOpen, onToday, onUnd
             meal={m}
             onOpen={() => onOpen(m)}
             end={
-              <button type="button" onClick={() => onToday(m)} className="relative h-9 shrink-0 rounded-btn-sm bg-lemon px-3 text-[13px] leading-5 font-medium text-ink after:absolute after:-inset-1 hover:bg-[#e6e1a8] focus-visible:outline-ink">
+              <button type="button" onClick={() => onToday(m)} className="relative h-9 shrink-0 rounded-btn-sm bg-blush px-3 text-[13px] leading-5 font-medium text-ink after:absolute after:-inset-1 hover:bg-blush-deep focus-visible:outline-ink">
                 Make today
               </button>
             }
             line={swapped ? `${slot(m)} · Swapped for ${m.swappedFor ?? "something else"}` : `${slot(m)} · Skipped`}
           >
             {undoable && (
-              <button type="button" onClick={() => onUndo(m)} className="-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-grape hover:text-ink focus-visible:outline-ink">
+              <button type="button" onClick={() => onUndo(m)} className="-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-fig hover:text-ink focus-visible:outline-ink">
                 {swapped ? "Undo swap" : "Undo skip"}
               </button>
             )}

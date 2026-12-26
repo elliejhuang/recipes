@@ -172,7 +172,7 @@ export function PhotoSheet({ source, onPickAnother, onSave, onClose }: { source:
             step={0.01}
             value={crop.zoom}
             onChange={(e) => size && setCrop(zoomAt(size, crop, Number(e.target.value)))}
-            className="h-11 min-w-0 flex-1 accent-grape"
+            className="h-11 min-w-0 flex-1 accent-fig"
           />
           <Plus aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
         </label>
@@ -190,7 +190,7 @@ export function PhotoSheet({ source, onPickAnother, onSave, onClose }: { source:
               const next = { src: source.src, crop };
               cropped(next).then((photo) => onSave(photo, next), () => setFailed(true));
             }}
-            className="h-12 flex-1 rounded-btn bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
+            className="h-12 flex-1 rounded-btn bg-fig text-[15px] font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             Save photo
           </button>

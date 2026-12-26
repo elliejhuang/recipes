@@ -31,18 +31,19 @@
   --color-rule: #e5e5ea; /* hairlines and outlines */
   --color-strong: #d1d1d6; /* dashed outlines that need to read */
   --color-warn: #c4441c;
-  --color-accent: #1d1d1f;
+  --color-accent: #5d3b66;
   --color-accent-soft: #f2f2f7;
   --color-leaf: oklch(50% 0.1 150);
   --color-leaf-soft: oklch(96.5% 0.025 150);
 
-  /* Ellie's palette (21 Dec): pale cards, Dusty Grape for accents and rings.
-     Never white text on lemon, thistle or sky: they're light grounds for ink. */
-  --color-lemon: #efebc0; /* Lemon Chiffon */
-  --color-sky: #6daedb; /* Sky Reflection: fills and orb colour only, not text */
-  --color-sky-soft: #d3e7f4; /* Sky at 30% on white, a card ground */
-  --color-grape: #4b4e6d; /* Dusty Grape: accent buttons, ring fills */
-  --color-thistle: #e9d2f4; /* Thistle */
+  /* The fig palette (Ellie, 26 Dec: "a little more figg coded"), from the app icon: its skin for buttons and accents,
+     and its flesh, skin and leaf, very pale, as card grounds. Never white text on blush, lilac or sage. */
+  --color-fig: #5d3b66; /* the skin: accent buttons, the tab bar, ring fills, quiet text on the pale grounds */
+  --color-rose: #f3a9b8; /* the icon's ground, behind the fig in voice mode */
+  --color-blush: #fbdadd; /* the flesh, pale */
+  --color-blush-deep: #f7c8cd; /* blush, pressed */
+  --color-lilac: #e8d8ee; /* the skin, pale */
+  --color-sage: #dde8d0; /* the leaf, pale */
 }
 
 @layer base {
@@ -113,17 +114,17 @@
   }
 }
 
-/* Feedback r9: "blurs at the top plus the blue cuts off". On the blue page everything behind it is blue too, it doesn't
+/* Feedback r9: "blurs at the top plus the blue cuts off". On the tinted page (Groceries) everything behind it is tinted too, it doesn't
    rubber-band past its edge, and the iPhone app's strip behind the clock (ios/MyTable/bridge.js) is solid, not frosted. */
-html:has([data-ground="sky"]) {
+html:has([data-ground="sage"]) {
   overscroll-behavior-y: none;
 }
-html:has([data-ground="sky"]),
-html:has([data-ground="sky"]) body {
-  background: var(--color-sky-soft);
+html:has([data-ground="sage"]),
+html:has([data-ground="sage"]) body {
+  background: var(--color-sage);
 }
-html:has([data-ground="sky"])::before {
-  background: var(--color-sky-soft) !important;
+html:has([data-ground="sage"])::before {
+  background: var(--color-sage) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -198,7 +199,7 @@ html:has([data-ground="sky"])::before {
   }
 
   .btn-primary:hover {
-    background: rgb(0 0 0 / 0.8);
+    background: #4c2f54;
   }
 
   /* A round icon button on stone — back, close, search. */
@@ -254,7 +255,7 @@ html:has([data-ground="sky"])::before {
 
   .chip-on,
   .chip-on:hover {
-    background: var(--color-ink);
+    background: var(--color-fig);
     border-color: transparent;
     color: white;
   }

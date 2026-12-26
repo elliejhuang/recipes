@@ -232,7 +232,7 @@ export function CookedSheet({
           type="button"
           onClick={() => void save(true)}
           disabled={busy !== null}
-          className="mt-4 h-12 w-full rounded-btn bg-ink text-[15px] font-medium text-white hover:bg-black/80 disabled:opacity-50"
+          className="mt-4 h-12 w-full rounded-btn bg-fig text-[15px] font-medium text-white hover:opacity-90 disabled:opacity-50"
         >
           {busy === "save" ? "Saving…" : "Done"}
         </button>

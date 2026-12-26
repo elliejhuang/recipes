@@ -159,13 +159,13 @@ export function SwapSheet({
                       <span className="line-clamp-2 text-[15px] leading-5 font-medium text-ink [overflow-wrap:anywhere]">
                         {o.title}
                       </span>
-                      <span className="block truncate text-[13px] leading-[18px] text-grape">
+                      <span className="block truncate text-[13px] leading-[18px] text-fig">
                         {o.when ? `${o.when} · ` : ""}
                         {num(o.macros.calories)} kcal · {grams(o.macros.proteinG)} protein
                         {o.minutes ? ` · ${o.minutes} min` : ""}
                       </span>
                     </span>
-                    <span className="text-grape">
+                    <span className="text-fig">
                       <Chevron />
                     </span>
                   </button>

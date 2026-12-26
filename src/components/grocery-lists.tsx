@@ -268,9 +268,9 @@ function SingleList({
   const rowProps = { isChecked, onToggle: toggle, onRemove: remove, onRename: (i: Item, n: string) => startTransition(() => void actions.rename(i.id, n)) };
 
   return (
-    // Feedback r1: a blue page (bleeding to the screen edges) with the list on a white rounded sheet.
+    // Feedback r1: a tinted page (bleeding to the screen edges) with the list on a white rounded sheet.
     // Feedback r5: less space on top, more at the sides (16px both, beyond the safe area).
-    <section data-ground="sky" className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-(--page-bottom) min-h-dvh bg-sky-soft px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-(--page-bottom) before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sky-soft sm:-mt-8 sm:pt-4">
+    <section data-ground="sage" className="relative -mx-5 -mt-[calc(1.25rem+env(safe-area-inset-top))] -mb-(--page-bottom) min-h-dvh bg-sage px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-(--page-bottom) before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-sage sm:-mt-8 sm:pt-4">
       {onBack && (
         <button type="button" onClick={onBack} aria-label="Back to lists" className="icon-btn mb-2">
           <ChevronLeft size={20} strokeWidth={1.75} />
@@ -473,7 +473,7 @@ function Row({
             aria-hidden
             className={clsx(
               "flex size-6 items-center justify-center rounded-full border transition-colors",
-              checked ? "border-ink bg-ink text-white" : "border-strong",
+              checked ? "border-fig bg-fig text-white" : "border-strong",
             )}
           >
             {checked && (

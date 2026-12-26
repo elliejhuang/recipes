@@ -442,7 +442,7 @@ export function CookScreen({
       ? STATE_LABEL[voice.state]
       : voice.active
         ? `Try: ${sample}`
-        : "Tap the orb to talk";
+        : "Tap the fig to talk";
 
   return (
     <div data-cook-screen className="fixed inset-0 z-[60] flex flex-col text-ink" style={{ backgroundColor: PERIOD_COLOR[data.period] }}>
@@ -465,7 +465,7 @@ export function CookScreen({
                     setTimerEnd(null);
                     setTimerOpen(false);
                   }}
-                  className="h-11 rounded-btn px-3 text-[15px] leading-5 text-grape hover:bg-black/[0.05]"
+                  className="h-11 rounded-btn px-3 text-[15px] leading-5 text-fig hover:bg-black/[0.05]"
                 >
                   Stop
                 </button>
@@ -507,21 +507,21 @@ export function CookScreen({
           <div role="group" aria-label="Talk" className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto px-6 pb-4 pt-5">
             {heard ? (
               <>
-                <p className="text-[13px] font-medium leading-5 text-grape">You said</p>
-                <p className="mb-5 text-[17px] leading-6 text-grape [overflow-wrap:anywhere]">{heard}</p>
+                <p className="text-[13px] font-medium leading-5 text-fig">You said</p>
+                <p className="mb-5 text-[17px] leading-6 text-fig [overflow-wrap:anywhere]">{heard}</p>
                 {!voice.interim && last && (
-                  <p key={last.id} className={clsx("text-[28px] font-medium leading-[1.25] tracking-[-0.015em] [overflow-wrap:anywhere]", last.ok ? "text-ink" : "text-grape", css.fresh)}>
+                  <p key={last.id} className={clsx("text-[28px] font-medium leading-[1.25] tracking-[-0.015em] [overflow-wrap:anywhere]", last.ok ? "text-ink" : "text-fig", css.fresh)}>
                     {last.reply}
                   </p>
                 )}
                 {!voice.interim && last && (
-                  <Link href="/cook/log" className="-ml-2 mt-4 inline-flex h-11 items-center px-2 text-[13px] leading-5 text-grape underline underline-offset-2">
+                  <Link href="/cook/log" className="-ml-2 mt-4 inline-flex h-11 items-center px-2 text-[13px] leading-5 text-fig underline underline-offset-2">
                     What it heard
                   </Link>
                 )}
               </>
             ) : (
-              <p className="pt-4 text-[28px] leading-[1.3] text-grape">Ask anything. Try “what’s next?” or “{sample}”</p>
+              <p className="pt-4 text-[28px] leading-[1.3] text-fig">Ask anything. Try “what’s next?” or “{sample}”</p>
             )}
           </div>
 
@@ -530,7 +530,7 @@ export function CookScreen({
               {/* No label on screen (feedback r11); VoiceOver still gets a heading to jump to, as on Steps. */}
               <h2 className="sr-only">Ingredients</h2>
               {ctx.ingredients.length === 0 ? (
-                <p className="m-auto text-[16px] leading-6 text-grape">Ingredients not listed</p>
+                <p className="m-auto text-[16px] leading-6 text-fig">Ingredients not listed</p>
               ) : (
                 <ul role="list" className="my-auto text-balance text-center text-[22px] leading-[1.25] tracking-[-0.01em] [overflow-wrap:anywhere]">
                   {ctx.ingredients.map((ing) => {
@@ -544,7 +544,7 @@ export function CookScreen({
                           <span>{ing.name}</span>
                         </span>
                         {(a.secondary || changed) && (
-                          <span className="block text-[13px] leading-5 tracking-normal text-grape">
+                          <span className="block text-[13px] leading-5 tracking-normal text-fig">
                             {[a.secondary, changed && `was ${was.primary}`].filter(Boolean).join(" · ")}
                           </span>
                         )}
@@ -563,7 +563,7 @@ export function CookScreen({
         <div role="group" aria-label="Pages" className="flex justify-center">
           {PAGES.map((n, i) => (
             <button key={n} type="button" aria-label={`Show ${n} page`} aria-current={pageIx === i ? "true" : undefined} onClick={() => showPage(i)} className="flex h-11 w-6 items-center justify-center">
-              <span className={clsx("block size-2 rounded-full", pageIx === i ? "bg-grape" : "bg-grape/25")} />
+              <span className={clsx("block size-2 rounded-full", pageIx === i ? "bg-fig" : "bg-fig/25")} />
             </button>
           ))}
         </div>
@@ -599,7 +599,7 @@ export function CookScreen({
                   type="button"
                   disabled={finishing}
                   onClick={() => void doFinish()}
-                  className="h-11 rounded-btn bg-grape px-4 text-[16px] font-medium leading-6 text-white"
+                  className="h-11 rounded-btn bg-fig px-4 text-[16px] font-medium leading-6 text-white"
                 >
                   Made it
                 </button>
@@ -608,7 +608,7 @@ export function CookScreen({
           )}
 
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 pl-2">
-            <div aria-live="polite" className="min-h-7 text-[15px] leading-5 text-grape">
+            <div aria-live="polite" className="min-h-7 text-[15px] leading-5 text-fig">
               {voice.deaf && voice.state === "listening" ? <span className="block text-[20px] leading-7 font-semibold text-ink">Tap to talk</span> : !voice.unheard && (hint === STATE_LABEL[voice.state] ? <span className={clsx("block text-[20px] leading-7", voice.state === "listening" ? "font-semibold text-ink" : "font-medium")}>{hint}</span> : hint)}
               {voice.unheard && <span className="block text-[15px] leading-5 text-ink">No sound? Turn off Silent mode and check the volume.</span>}
               {voice.unheard && voice.unheardWhy && <span className="block">{voice.unheardWhy}</span>}
@@ -619,7 +619,7 @@ export function CookScreen({
                 type="button"
                 disabled={finishing}
                 onClick={() => void doFinish()}
-                className="h-11 shrink-0 rounded-btn bg-grape px-5 text-[15px] font-medium leading-5 text-white"
+                className="h-11 shrink-0 rounded-btn bg-fig px-5 text-[15px] font-medium leading-5 text-white"
               >
                 Made it
               </button>

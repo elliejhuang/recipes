@@ -105,12 +105,12 @@ export function MadeCard({ meal, onOpen, onRemove }: { meal: MadeMeal; onOpen():
           <img src={meal.photoUrl} alt="" draggable={false} className="pointer-events-none size-11 shrink-0 rounded-full object-cover" />
         )}
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] leading-5 text-grape">{meta}</span>
+          <span className="block text-[13px] leading-5 text-fig">{meta}</span>
           <span className="line-clamp-2 text-[17px] leading-6 font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{meal.title}</span>
           {/* Her own note, since it goes to Claude with the rating. */}
-          {meal.note && <span className="line-clamp-2 text-[13px] leading-5 text-grape">“{meal.note}”</span>}
+          {meal.note && <span className="line-clamp-2 text-[13px] leading-5 text-fig">“{meal.note}”</span>}
         </span>
-        {meal.rating ? <Stars rating={meal.rating} /> : <span className="shrink-0 text-[13px] leading-5 font-medium text-grape">Rate</span>}
+        {meal.rating ? <Stars rating={meal.rating} /> : <span className="shrink-0 text-[13px] leading-5 font-medium text-fig">Rate</span>}
         <button
           type="button"
           aria-label={`Edit ${meal.title}`}

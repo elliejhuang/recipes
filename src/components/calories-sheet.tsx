@@ -330,7 +330,7 @@ function CalorieRow({
                     setTyped({});
                     commit(() => setIngredientNutrition(ingredient.id, recipeId, macros));
                   }}
-                  className="flex min-h-11 items-center rounded-btn bg-ink px-4 text-[15px] font-medium text-white"
+                  className="flex min-h-11 items-center rounded-btn bg-fig px-4 text-[15px] font-medium text-white"
                 >
                   Use these
                 </button>

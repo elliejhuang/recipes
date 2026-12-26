@@ -29,11 +29,11 @@ function DishCard({ dish, onEdit }: { dish: Dish; onEdit(): void }) {
         <img src={dish.photoUrl} alt="" className="-ml-1 size-11 shrink-0 rounded-full object-cover" />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] leading-5 text-grape">{meta}</span>
+        <span className="block text-[13px] leading-5 text-fig">{meta}</span>
         <span className="line-clamp-2 text-[15px] leading-5 font-semibold [overflow-wrap:anywhere]">{dish.title}</span>
-        {dish.note && <span className="line-clamp-2 text-[13px] leading-5 text-grape">“{dish.note}”</span>}
+        {dish.note && <span className="line-clamp-2 text-[13px] leading-5 text-fig">“{dish.note}”</span>}
       </span>
-      {dish.rating ? <Stars rating={dish.rating} /> : <span className="shrink-0 text-[13px] leading-5 font-medium text-grape">Rate</span>}
+      {dish.rating ? <Stars rating={dish.rating} /> : <span className="shrink-0 text-[13px] leading-5 font-medium text-fig">Rate</span>}
     </button>
   );
 }
@@ -56,7 +56,7 @@ export function History({ history, onEdit }: { history: HistoryMeal[]; onEdit(m:
               setTaste(t);
               setAll(false);
             }}
-            className={clsx("min-h-11 rounded-btn px-4 text-[15px] leading-5 font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ink", t === taste ? "bg-grape text-white" : "bg-white text-ink")}
+            className={clsx("min-h-11 rounded-btn px-4 text-[15px] leading-5 font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ink", t === taste ? "bg-fig text-white" : "bg-white text-ink")}
           >
             {t}
           </button>
