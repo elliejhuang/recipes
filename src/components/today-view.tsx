@@ -72,7 +72,7 @@ export function TodayView({ recipes }: { recipes: RecipeWithCover[] }) {
       {/* Feedback r1: a recipe opens as a tall sheet over this view, tinted like the meal cards. */}
       {/* Feedback r5: the sheet gets what the wheel already knows, so it slides up with photo, name and tags in place. */}
       {openRecipe && meal && (
-        <RecipeSheet key={openRecipe.id} recipe={openRecipe} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
+        <RecipeSheet key={openRecipe.id} recipe={openRecipe} photo={() => document.getElementById(`wheel-${openRecipe.id}`)} color={PERIOD_COLOR[meal.key]} onClose={() => setOpenId(null)} />
       )}
     </div>
   );

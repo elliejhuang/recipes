@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
 import { Stars } from "@/components/week-checkin/made-card";
+import { EASE, wantsLessMotion } from "@/lib/motion/curves";
+import { useSlidingPill } from "@/lib/motion/use-sliding-pill";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 
 const TABS = [
@@ -22,12 +24,35 @@ export function WeekTabs({ tab, onTab, counts, plan, children }: {
   /** What the other two show. */
   children: ReactNode;
 }) {
+  const track = useRef<HTMLDivElement>(null);
+  const slider = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const skippedCount = useRef<HTMLSpanElement>(null);
+  useSlidingPill(track, slider, tab);
+
+  // The pill says which way; the list only fades in, so nothing in it is moving when a thumb reaches for it.
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    panel.current?.querySelector(`#week-panel-${tab}`)?.animate({ opacity: [0, 1] }, { duration: 200, easing: EASE });
+  }, [tab]);
+
+  // A skipped card folds away; its count answers, so it's clear where the meal went. Made it has its own ending.
+  const skippedBefore = useRef(counts.skipped);
+  useLayoutEffect(() => {
+    const more = counts.skipped > skippedBefore.current;
+    skippedBefore.current = counts.skipped;
+    if (more && !wantsLessMotion()) skippedCount.current?.animate({ transform: ["none", "scale(1.4)", "none"] }, { duration: 320, easing: "ease-out" });
+  }, [counts.skipped]);
+
   return (
-    <>
+    <div ref={panel}>
       <div
+        ref={track}
         role="tablist"
         aria-label="This week's meals"
-        className="mt-6 flex rounded-btn bg-card px-[3px]"
+        className="relative isolate mt-6 flex rounded-btn bg-card px-[3px]"
         onKeyDown={(e) => {
           const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!by) return;
@@ -37,6 +62,7 @@ export function WeekTabs({ tab, onTab, counts, plan, children }: {
           document.getElementById(`week-tab-${to}`)?.focus();
         }}
       >
+        <span ref={slider} aria-hidden className="pointer-events-none absolute inset-0 bg-white opacity-0" />
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -48,11 +74,11 @@ export function WeekTabs({ tab, onTab, counts, plan, children }: {
             tabIndex={tab === t.key ? 0 : -1}
             onClick={() => onTab(t.key)}
             // The whole 44px takes the tap; the white part sits 3px inside it, as on Ingredients and Steps.
-            className="flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
+            className="relative flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
           >
-            <span className={clsx("flex h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
+            <span data-pill={t.key} className={clsx("flex h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
               {t.label}
-              <span className="text-[13px] tabular-nums opacity-70">{counts[t.key]}</span>
+              <span ref={t.key === "skipped" ? skippedCount : undefined} className="inline-block text-[13px] tabular-nums opacity-70">{counts[t.key]}</span>
             </span>
           </button>
         ))}
@@ -67,7 +93,7 @@ export function WeekTabs({ tab, onTab, counts, plan, children }: {
           {children}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -88,7 +114,7 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
     <li className="py-2">
       <div className="flex items-center gap-3">
         <button type="button" onClick={onOpen} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-ink">
-          <span aria-hidden className="size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
+          <span aria-hidden data-row-photo={meal.id} className="size-14 shrink-0 overflow-hidden rounded-full" style={{ backgroundColor: PERIOD_COLOR[meal.period] }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of her upload or an imported picture */}
             {meal.imageUrl && <img src={meal.imageUrl} alt="" className="size-full object-cover" />}
           </span>
