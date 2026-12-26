@@ -4,7 +4,7 @@
  * "make it easier to half and double ... quadruple", the swap sheet "should show up in the color that it is ... and have a
  * photo", and Skipped laid out "the way it looks in Made ... instead of the rating, it's a Make Today button".
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DS, pinClock, reseed, sandboxQuery, weekTab } from "./helpers";
 
 test.beforeEach(() => reseed());
@@ -35,11 +35,11 @@ async function openCard(page: Page, key: string) {
   }).toPass();
   return c;
 }
-/** A recipe's sheet, from Plan's Made list. */
+/** A recipe's sheet, from Plan's History. */
 async function sheet(page: Page) {
   sql("update plan_meals set status = 'done' where plan_key = 'mon-lunch'");
   await plan(page);
-  await weekTab(page, "Made");
+  await weekTab(page, "History");
   await page.getByRole("tabpanel").getByRole("listitem").first().getByRole("button").first().click();
   const d = page.getByRole("dialog");
   await expect(d.getByRole("textbox", { name: "Amount" }).first()).toBeVisible();
@@ -135,7 +135,7 @@ test("R13-6 a dish whose name is on the wheel already isn't offered or added aga
   sql("update plan_meals set status = 'done' where plan_key in ('wed-dinner', 'tue-dinner')");
   await plan(page);
   const rate = async (title: string) => {
-    await weekTab(page, "Made");
+    await weekTab(page, "History");
     await page.getByRole("button", { name: `Rate: ${title}` }).click();
     await page.getByRole("radio", { name: "5 stars" }).click();
     await page.getByRole("button", { name: "Done" }).click();
@@ -175,23 +175,17 @@ test("R13-8 the swap sheet shows every meal in its own colour, with a round phot
   }
 });
 
-test("R13-9 Skipped is laid out like Made: photo, name, then a small Make today where the rating is; undo stays", async ({ page }) => {
+test("R13-9 (round 14) skipped and made share one list: photo, name, then 'Skipped' where the rating is; undo stays", async ({ page }) => {
   sql("update plan_meals set status = 'skipped' where plan_key in ('mon-lunch', 'fri-dinner')");
-  sql("update plan_meals set status = 'done' where plan_key = 'mon-dinner'");
+  sql("update plan_meals set status = 'done', rating = 4 where plan_key = 'mon-dinner'");
   await plan(page);
-  const where = async (tab: "Skipped" | "Made", button: RegExp) => {
-    const p = await weekTab(page, tab);
-    await expect(p.getByRole("heading", { name: "This week" })).toBeVisible();
-    const li = p.getByRole("listitem").first();
-    const [row, b] = [(await li.boundingBox())!, (await li.getByRole("button", { name: button }).boundingBox())!];
-    await shot(page, tab.toLowerCase());
-    return { left: row.x, right: b.x + b.width };
-  };
-  const made = await where("Made", /^Rate/);
-  const skipped = await where("Skipped", /^Make today/);
-  expect(Math.abs(made.right - skipped.right)).toBeLessThanOrEqual(1);
-  expect(made.left).toBe(skipped.left);
-  await expect(page.getByRole("listitem").filter({ hasText: "Miso salmon" }).getByRole("button", { name: "Undo skip" })).toBeVisible();
+  const p = await weekTab(page, "History");
+  await expect(p.getByRole("heading", { name: "This week" })).toBeVisible();
+  const right = async (l: Locator) => { const b = (await l.boundingBox())!; return b.x + b.width; };
+  const [skipped, rated] = [await right(p.getByText("Skipped", { exact: true }).first()), await right(p.getByRole("button", { name: /^Change rating/ }))];
+  expect(Math.abs(skipped - rated)).toBeLessThanOrEqual(1);
+  await shot(page, "history");
+  await expect(p.getByRole("listitem").filter({ hasText: "Miso salmon" }).getByRole("button", { name: "Undo skip" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

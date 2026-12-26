@@ -25,6 +25,8 @@ On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and
 
 Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
 
+On branch `claude/project-thread-h3eqzx`, not merged (round 14, Ellie, Dec 26): Plan's switch is Make and History. History lists made and skipped meals together, from every week, each with a way back into the plan.
+
 Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 
 ## Next
@@ -70,9 +72,9 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Swiping left halfway leaves Swap and Skip showing, to tap. All the way skips. Past the two buttons the card drags at half speed, because skipping by accident was too easy. Right is Made it.
 - The Ingredients and Steps switch shows on closed cards too; tapping a half opens the card to it.
 - No Made it, Swap or Skip buttons on the card. The swipes replace them; hidden ones remain for keyboards and VoiceOver.
-- Plan has three lists behind one switch: To make, Skipped and Made. It replaced the "Earlier this week" log, which was hard to notice below the cards. Skipped also holds meals that were swapped out. Made goes back through every week.
+- Plan has two lists behind one switch: Make, and History (Ellie, Dec 26; it was To make, Skipped and Made for a day). History mixes made, skipped and swapped-out meals, newest first, and goes back through every week. The end of the row has the stars, or the word Skipped or Swapped.
+- "Make again" adds a copy of the meal to today, so the old one keeps its day and rating. Swapped-out meals from earlier weeks aren't listed, only made and skipped ones.
 - Macros on a card are four bold numbers with their names under them (Ellie, Dec 26: the single small line was hard to see). Still no rings.
-- Skipped is laid out like Made, with "Make today" where the rating is, and a small text button under a meal that can still be undone.
 - The same dish has a new recipe every week, so "already on the wheel" goes by name as well as by recipe. A swap's photo does too. Swap leaves out wheel recipes already in the plan, and pasting the same reply twice adds nothing.
 - "Make today" adds a skipped or swapped-out meal to today and leaves the rest of the plan alone. "Undo skip" shows only while its day is still ahead, and "Undo swap" only while the meal that replaced it hasn't been made or skipped.
 - Renaming a recipe renames its planned meals, unless Claude gave the meal a different name.

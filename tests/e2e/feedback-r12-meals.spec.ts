@@ -3,11 +3,15 @@
  * to be able to see the meals that I didn't skip in like a clearer way, or the meals I did skip, and try them. And the meals
  * that I made, I also want to see, like, I just want to see all of them."
  *
+ * Round 14 (2026-12-26): "split the top tab into make, and then history. And then history can show both skipped and rated.
+ * The ones that say skip should just say like skipped instead of the rating. And then you should be able to like remake them".
+ *
  * CONTRACT
- *  Plan: tablist "This week's meals" with tabs "To make", "Skipped" and "Made", each followed by its count.
- *  Skipped: one listitem per meal skipped or swapped out. "Make today" always; "Undo skip" while its day is ahead; "Undo swap"
- *   while the meal that replaced it is still to come. Each goes to "To make" with the meal on screen, and the toast takes it back.
- *  Made: regions "This week" and "Earlier weeks".
+ *  Plan: tablist "This week's meals" with tabs "Make" and "History".
+ *  History: regions "This week" and "Earlier weeks", one listitem per meal made, skipped or swapped out, newest first. At the end
+ *   of the row: stars, "Rate", "Skipped" or "Swapped". Below: "Make again" (made: a copy joins today) or "Make today" (skipped);
+ *   "Undo skip" while its day is ahead; "Undo swap" while the meal that replaced it is still to come. Each goes to "Make" with
+ *   the meal on screen, and the toast takes it back.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { DS, pinClock, reseed, sandboxQuery, weekTab } from "./helpers";
@@ -33,19 +37,17 @@ async function swap(page: Page, from: string, to: RegExp) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-test("R12-m1 the switch counts each kind, and arrow keys move it", async ({ page }) => {
-  sql("update plan_meals set status = 'skipped' where plan_key = 'tue-lunch'");
-  sql("update plan_meals set status = 'done' where plan_key in ('mon-lunch', 'mon-dinner')");
-  const left = sql("select count(*) from plan_meals where status = 'queued'");
+test("R12-m1 the switch has two halves, arrow keys move it, and History mixes made and skipped, newest first", async ({ page }) => {
+  sql("update plan_meals set status = 'skipped', title = 'Skipped one' where plan_key = 'tue-lunch'");
+  sql("update plan_meals set status = 'done', title = 'Made ' || plan_key where plan_key in ('mon-lunch', 'wed-dinner')");
   await plan(page);
-  await expect(page.getByRole("tab", { name: `To make ${left}` })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Skipped 1" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Made 2" })).toBeVisible();
-  await weekTab(page, "Skipped");
-  await expect(page.locator("article:visible")).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "This week's meals" }).getByRole("tab")).toHaveText(["Make", "History"]);
+  await expect(page.getByRole("tab", { name: "Make" })).toHaveAttribute("aria-selected", "true");
+  await weekTab(page, "Make");
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Made 2" })).toBeFocused();
-  await expect(page.getByRole("tabpanel").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("tab", { name: "History" })).toBeFocused();
+  await expect(page.locator("article:visible")).toHaveCount(0);
+  await expect(page.getByRole("tabpanel").getByRole("listitem")).toContainText(["Made wed-dinner", "Skipped one", "Made mon-lunch"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -53,7 +55,7 @@ test("R12-m2 'Undo skip' goes back to its own day while that's ahead; a past one
   nameLunches();
   sql("update plan_meals set status = 'skipped' where title in ('Lunch of mon', 'Lunch of fri')");
   await plan(page);
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await expect(row(page, "Lunch of mon").getByRole("button", { name: "Undo skip" })).toHaveCount(0);
   await expect(row(page, "Lunch of mon").getByRole("button", { name: "Make today" })).toBeVisible();
   await row(page, "Lunch of fri").getByRole("button", { name: "Undo skip" }).click();
@@ -69,8 +71,8 @@ test("R12-m3 a swapped-out meal says what replaced it, and 'Undo swap' puts it b
   await plan(page);
   await swap(page, "Lunch of fri", /Lunch of tue/);
   await expect.poll(() => state("Lunch of fri")).toBe("swapped 2026-12-18");
-  await weekTab(page, "Skipped");
-  await expect(row(page, "Lunch of fri")).toContainText("Swapped for Lunch of tue");
+  await weekTab(page, "History");
+  await expect(row(page, "Lunch of fri")).toContainText("Lunch of tue instead");
   await row(page, "Lunch of fri").getByRole("button", { name: "Undo swap" }).click();
   await expect(card(page, "Lunch of fri")).toBeInViewport();
   await expect(card(page, "Lunch of tue")).toHaveCount(0);
@@ -93,7 +95,7 @@ test("R12-m4 swapped with one of Claude's alternates, undone, then swapped again
     await expect.poll(() => state("Other choice")).toBe(`queued ${date}`);
     await expect(card(page, "Other choice")).toBeVisible();
     await expect(card(page, "First choice")).toHaveCount(0);
-    await weekTab(page, "Skipped");
+    await weekTab(page, "History");
     await row(page, "First choice").getByRole("button", { name: "Undo swap" }).click();
     await expect.poll(() => state("First choice")).toBe(`queued ${date}`);
     await expect(card(page, "First choice")).toBeVisible();
@@ -108,7 +110,7 @@ test("R12-m5 'Make today' on a swapped-out meal keeps both; once the replacement
   await plan(page);
   await swap(page, "Lunch of fri", /Lunch of tue/);
   await expect.poll(() => state("Lunch of fri")).toBe("swapped 2026-12-18");
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await row(page, "Lunch of fri").getByRole("button", { name: "Make today" }).click();
   await expect.poll(() => state("Lunch of fri")).toBe("queued 2026-12-16");
   await expect(card(page, "Lunch of tue")).toBeVisible();
@@ -116,21 +118,21 @@ test("R12-m5 'Make today' on a swapped-out meal keeps both; once the replacement
   await expect.poll(() => state("Lunch of fri"), "swapped out again, not skipped").toBe("swapped 2026-12-18");
   sql("update plan_meals set status = 'done' where title = 'Lunch of tue' and status = 'queued'");
   await page.reload();
-  await weekTab(page, "Skipped");
+  await weekTab(page, "History");
   await expect(row(page, "Lunch of fri").getByRole("button", { name: "Make today" })).toBeVisible();
   await expect(row(page, "Lunch of fri").getByRole("button", { name: "Undo swap" })).toHaveCount(0);
 });
 
-test("R12-m6 Made shows this week and every week before it, and an old one can be rated", async ({ page }) => {
+test("R12-m6 History shows this week and every week before it, and an old one can be rated", async ({ page }) => {
   sql("update plan_meals set status = 'done', title = 'Made now' where plan_key = 'mon-lunch'");
   sql(`with w as (insert into plan_weeks (week_of, targets, raw) select '2026-11-30', targets, raw from plan_weeks limit 1 returning id)
     insert into plan_meals (week_id, recipe_id, plan_key, date, period, position, title, status)
-    select w.id, (select min(recipe_id) from plan_meals), 'old-' || n, date '2026-11-30' + n % 7, 'dinner', n, 'Old dinner ' || n, 'done' from w, generate_series(1, 12) n`);
+    select w.id, (select min(recipe_id) from plan_meals), 'old-' || n, date '2026-11-30' + n % 7, 'dinner', n, 'Old dinner ' || n, case n when 11 then 'skipped' else 'done' end from w, generate_series(1, 12) n`);
   // The newest week is the current one, so trade the two weeks' meals.
   const [cur, old] = [sql("select week_id from plan_meals where title = 'Made now'"), sql("select week_id from plan_meals where title = 'Old dinner 1'")];
   sql(`update plan_meals set week_id = case week_id when ${cur} then ${old} else ${cur} end`);
   await plan(page);
-  const made = await weekTab(page, "Made");
+  const made = await weekTab(page, "History");
   await expect(made.getByRole("region", { name: "This week" }).getByRole("listitem")).toHaveCount(1);
   const earlier = made.getByRole("region", { name: "Earlier weeks" });
   await expect(earlier.getByRole("listitem")).toHaveCount(10);
@@ -144,13 +146,44 @@ test("R12-m6 Made shows this week and every week before it, and an old one can b
   await expect(row(page, "Old dinner 12").getByRole("img", { name: "3 out of 5 stars" })).toBeVisible();
 });
 
-test("R12-m7 a skip still counts when 'Skipped' is tapped while the card is sliding away", async ({ page }) => {
+test("R12-m7 a skip still counts when 'History' is tapped while the card is sliding away", async ({ page }) => {
   nameLunches();
   await plan(page);
   await expect(async () => {
     await card(page, "Lunch of wed").getByRole("button", { name: /^Skip/ }).press("Enter");
-    await page.getByRole("tab", { name: /^Skipped/ }).click();
+    await page.getByRole("tab", { name: "History" }).click();
     await expect(row(page, "Lunch of wed")).toBeVisible({ timeout: 2000 });
   }).toPass();
   await expect.poll(() => state("Lunch of wed")).toBe("skipped 2026-12-16");
+});
+
+test("R12-m8 'Make again' adds a copy to today, opens it, and leaves the old one and its rating; the toast takes it out", async ({ page }) => {
+  sql("update plan_meals set status = 'done', rating = 5, title = 'Good dinner' where plan_key = 'mon-dinner'");
+  await plan(page);
+  await weekTab(page, "History");
+  await row(page, "Good dinner").getByRole("button", { name: "Make again" }).click();
+  await expect(card(page, "Good dinner")).toBeInViewport();
+  expect(state("Good dinner")).toBe("done 2026-12-14,queued 2026-12-16");
+  await expect(card(page, "Good dinner").locator("[data-meal-toggle]")).toHaveAttribute("aria-expanded", "true");
+  await page.locator("[data-toast-undo]").click();
+  await expect(card(page, "Good dinner")).toHaveCount(0);
+  await expect.poll(() => state("Good dinner")).toBe("done 2026-12-14");
+  expect(sql("select rating from plan_meals where title = 'Good dinner'")).toBe("5");
+});
+
+test("R12-m9 one from an earlier week, made or skipped, can be made again too, and then marked made", async ({ page }) => {
+  sql(`with w as (insert into plan_weeks (week_of, targets, raw) select '2026-11-30', targets, raw from plan_weeks limit 1 returning id)
+    insert into plan_meals (week_id, recipe_id, plan_key, date, period, position, title, status)
+    select w.id, (select min(recipe_id) from plan_meals), 'old-' || s, date '2026-12-01', 'dinner', 1, 'Old ' || s, s from w, unnest(array['done', 'skipped']) s`);
+  const [cur, old] = [sql("select week_id from plan_meals where plan_key = 'mon-lunch'"), sql("select week_id from plan_meals where title = 'Old done'")];
+  sql(`update plan_meals set week_id = case week_id when ${cur} then ${old} else ${cur} end`);
+  await plan(page);
+  for (const [title, button] of [["Old skipped", "Make today"], ["Old done", "Make again"]]) {
+    await weekTab(page, "History");
+    await row(page, title).getByRole("button", { name: button }).click();
+    await expect(card(page, title)).toBeInViewport();
+  }
+  await expect(row(page, "Old skipped")).toHaveCount(0);
+  await card(page, "Old skipped").getByRole("button", { name: "Made it" }).press("Enter");
+  await expect.poll(() => state("Old skipped")).toBe("skipped 2026-12-01,done 2026-12-16");
 });

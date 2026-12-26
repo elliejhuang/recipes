@@ -2,7 +2,7 @@
  * The meal deck's database side: importing a week, reading the deck, and the
  * four things a card can do. Server-only; the actions in ./actions.ts wrap it.
  */
-import { and, asc, desc, eq, inArray, isNotNull, ne, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   cooks,
@@ -317,12 +317,13 @@ export async function getDeckData(): Promise<DeckData | null> {
 
   // Feedback r8: the log also lists what she made.
   const made = rows.filter((r) => r.meal.status === "done");
-  // Ellie, Dec 25: "the meals that I made ... I just want to see all of them": every week before this one too.
+  // Ellie, Dec 25: "the meals that I made ... I just want to see all of them": every week before this one too, and since
+  // Dec 26 what was skipped then. What was swapped out is left behind with its week.
   const earlier = await db
     .select({ meal: planMeals, imageUrl: recipes.imageUrl })
     .from(planMeals)
     .innerJoin(recipes, eq(planMeals.recipeId, recipes.id))
-    .where(and(ne(planMeals.weekId, week.id), eq(planMeals.status, "done")))
+    .where(and(ne(planMeals.weekId, week.id), inArray(planMeals.status, ["done", "skipped"])))
     .orderBy(desc(planMeals.date), desc(planMeals.position), desc(planMeals.id));
 
   // Everything a card or a swap can show, not just the meals waiting.
@@ -433,7 +434,7 @@ export async function getDeckData(): Promise<DeckData | null> {
     skipped: skipped.map(toDeck),
     made: made.map(toDeck),
     // A list to look back on, so no swap options, ingredients or steps: the recipe sheet loads its own.
-    madeEarlier: earlier.map(({ meal, imageUrl }) => ({
+    earlier: earlier.map(({ meal, imageUrl }) => ({
       id: meal.id,
       planKey: meal.planKey,
       date: meal.date,
@@ -445,7 +446,7 @@ export async function getDeckData(): Promise<DeckData | null> {
       macros: macrosOf(meal),
       leftoverOf: null,
       imageUrl: photoOf.get(meal.recipeId) ?? imageUrl,
-      status: "done",
+      status: meal.status as DeckMeal["status"],
       recipeId: meal.recipeId,
       inRotation: onWheel(meal.recipeId),
       rating: meal.rating,
@@ -618,6 +619,37 @@ export async function putBackMeal(id: number, place: { date: string; position: n
     .update(planMeals)
     .set({ status: meal.swappedTo ? "swapped" : "skipped", actedAt: new Date(), date: place.date, position: place.position })
     .where(and(eq(planMeals.id, id), eq(planMeals.status, "queued")));
+}
+
+const COPY = "~again";
+
+/** Ellie, Dec 26: any meal in History can be made again. The old one keeps its day and rating; a copy joins this week's plan on `date`. */
+export async function addMealAgain(id: number, date: string): Promise<number> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("That isn't a date.");
+  const [meal, week] = [await getMeal(id), await getCurrentWeek()];
+  if (!week) throw new Error("There's no week to add it to.");
+  const onDay = await db
+    .select({ period: planMeals.period, position: planMeals.position })
+    .from(planMeals)
+    .where(and(eq(planMeals.weekId, week.id), eq(planMeals.date, date), eq(planMeals.status, "queued")))
+    .orderBy(asc(planMeals.position), asc(planMeals.id));
+  const { recipeId, period, title, servings, minutes, calories, proteinG, carbsG, fatG, fiberG } = meal;
+  const [row] = await db
+    .insert(planMeals)
+    .values({
+      weekId: week.id,
+      planKey: `${meal.planKey}${COPY}${id}`,
+      date,
+      position: slotPosition(onDay, period as PlanPeriod, meal.position),
+      ...{ recipeId, period, title, servings, minutes, calories, proteinG, carbsG, fatG, fiberG },
+    })
+    .returning({ id: planMeals.id });
+  return row.id;
+}
+
+/** Undoes addMealAgain, while the copy is still waiting to be made. */
+export async function removeMealCopy(id: number) {
+  await db.delete(planMeals).where(and(eq(planMeals.id, id), eq(planMeals.status, "queued"), like(planMeals.planKey, `%${COPY}%`)));
 }
 
 /** Reverses the last done/skip/swap on this card. */

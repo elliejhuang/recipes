@@ -108,8 +108,8 @@ export type DeckData = {
   skipped?: DeckMeal[];
   /** Feedback r8: meals made this week, for the log. */
   made?: DeckMeal[];
-  /** Meals made in the weeks before this one, newest first. */
-  madeEarlier?: DeckMeal[];
+  /** Meals made or skipped in the weeks before this one, newest first. */
+  earlier?: DeckMeal[];
   today: DayProgress;
 };
 
@@ -139,6 +139,10 @@ export type DeckActions = {
   swap(mealId: number, optionKey: string): Promise<void>;
   /** Feedback r5: puts a skipped or swapped-out meal back in the plan on `date`. */
   restore(mealId: number, date: string): Promise<void>;
+  /** Ellie, Dec 26: "remake them". Adds a fresh copy of a meal to this week, on `date`, and hands back its id. */
+  again?(mealId: number, date: string): Promise<number>;
+  /** Takes that copy out again, unless it has been made or skipped since. */
+  unagain?(copyId: number): Promise<void>;
   /** Undoes a restore: skipped or swapped out again, in its old place. */
   putBack(mealId: number, place: { date: string; position: number }): Promise<void>;
   /** Reverts the most recent done/skip/swap. */

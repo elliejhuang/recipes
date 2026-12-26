@@ -6,20 +6,18 @@ import { Stars } from "@/components/week-checkin/made-card";
 import { PERIOD_COLOR, PERIOD_LABEL, type DeckMeal } from "@/lib/plan/types";
 
 const TABS = [
-  { key: "todo", label: "To make" },
-  { key: "skipped", label: "Skipped" },
-  { key: "made", label: "Made" },
+  { key: "todo", label: "Make" },
+  { key: "history", label: "History" },
 ] as const;
 export type WeekTab = (typeof TABS)[number]["key"];
 
-/** Ellie, Dec 25: "I want to be able to see the meals that I didn't skip in like a clearer way, or the meals I did skip ... And the meals that I made". */
-export function WeekTabs({ tab, onTab, counts, plan, children }: {
+/** Ellie, Dec 26: "split the top tab into make, and then history". */
+export function WeekTabs({ tab, onTab, plan, children }: {
   tab: WeekTab;
   onTab(t: WeekTab): void;
-  counts: Record<WeekTab, number>;
-  /** What "To make" shows. */
+  /** What Make shows. */
   plan: ReactNode;
-  /** What the other two show. */
+  /** What History shows. */
   children: ReactNode;
 }) {
   return (
@@ -50,9 +48,8 @@ export function WeekTabs({ tab, onTab, counts, plan, children }: {
             // The whole 44px takes the tap; the white part sits 3px inside it, as on Ingredients and Steps.
             className="flex h-11 flex-1 items-center rounded-btn text-[15px] leading-5 font-medium focus-visible:outline-ink"
           >
-            <span className={clsx("flex h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
+            <span className={clsx("flex h-[38px] flex-1 items-center justify-center rounded-[11px] transition-colors duration-150", tab === t.key ? "bg-white text-ink" : "text-secondary")}>
               {t.label}
-              <span className="text-[13px] tabular-nums opacity-70">{counts[t.key]}</span>
             </span>
           </button>
         ))}
@@ -99,90 +96,80 @@ function Row({ meal, line, onOpen, end, children }: { meal: DeckMeal; line: stri
         </button>
         {end}
       </div>
-      {children && <div className="flex pl-[68px]">{children}</div>}
+      {children && <div className="flex gap-5 pl-[68px]">{children}</div>}
     </li>
   );
 }
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="px-6 py-12 text-center text-[15px] leading-6 text-secondary">{children}</p>;
 
-/** What was skipped or swapped out this week, each with a way back into the plan. */
-export function SkippedMeals({ meals, today, canUndoSwap, onOpen, onToday, onUndo }: {
+const FIRST = 10; // meals from earlier weeks shown before "Show all"
+const text = "-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-grape hover:text-ink focus-visible:outline-ink disabled:opacity-50";
+
+/**
+ * Ellie, Dec 26: "history can show both skipped and rated. The ones that say skip should just say like skipped instead of
+ * the rating. And then you should be able to like remake them". This week first, then every week before it, newest first.
+ */
+export function History({ meals, earlier, today, busy, canUndoSwap, onOpen, onRate, onAgain, onUndo }: {
   meals: DeckMeal[];
+  earlier: DeckMeal[];
   today: string;
+  /** One is being added to the plan. */
+  busy: boolean;
   /** False once the meal that took its place has been made, skipped or swapped itself. */
   canUndoSwap(m: DeckMeal): boolean;
   onOpen(m: DeckMeal): void;
-  onToday(m: DeckMeal): void;
+  onRate(m: DeckMeal): void;
+  onAgain(m: DeckMeal): void;
   onUndo(m: DeckMeal): void;
 }) {
-  if (!meals.length) return <Empty>Nothing skipped this week. Meals you skip or swap out wait here in case you want them.</Empty>;
-  return (
-    // Ellie, Dec 26: laid out like Made, with "Make today" where the rating is.
-    <section aria-label="This week" className="mt-6">
-    <h2 className={heading}>This week</h2>
-    <ul className="px-1">
-      {meals.map((m) => {
-        const swapped = m.status === "swapped";
-        // A skip can only be undone while its day is still ahead; after that, today is the way back.
-        const undoable = swapped ? canUndoSwap(m) : m.date > today;
-        return (
-          <Row
-            key={m.id}
-            meal={m}
-            onOpen={() => onOpen(m)}
-            end={
-              <button type="button" onClick={() => onToday(m)} className="relative h-9 shrink-0 rounded-btn-sm bg-lemon px-3 text-[13px] leading-5 font-medium text-ink after:absolute after:-inset-1 hover:bg-[#e6e1a8] focus-visible:outline-ink">
-                Make today
-              </button>
-            }
-            line={swapped ? `${slot(m)} · Swapped for ${m.swappedFor ?? "something else"}` : `${slot(m)} · Skipped`}
-          >
-            {undoable && (
-              <button type="button" onClick={() => onUndo(m)} className="-my-1 flex h-11 items-center rounded-sm text-[13px] leading-5 font-medium text-grape hover:text-ink focus-visible:outline-ink">
-                {swapped ? "Undo swap" : "Undo skip"}
-              </button>
-            )}
-          </Row>
-        );
-      })}
-    </ul>
-    </section>
-  );
-}
-
-const FIRST = 10; // meals from earlier weeks shown before "Show all"
-
-/** Everything made: this week first, then every week before it, newest first. */
-export function MadeMeals({ meals, earlier, onOpen, onRate }: { meals: DeckMeal[]; earlier: DeckMeal[]; onOpen(m: DeckMeal): void; onRate(m: DeckMeal): void }) {
   const [all, setAll] = useState(false);
-  if (!meals.length && !earlier.length) return <Empty>Nothing made yet. Swipe a meal right when you’ve made it.</Empty>;
-  const row = (m: DeckMeal, line: string) => (
-    <Row
-      key={m.id}
-      meal={m}
-      line={line}
-      onOpen={() => onOpen(m)}
-      end={
-        <button type="button" onClick={() => onRate(m)} aria-label={`${m.rating ? "Change rating" : "Rate"}: ${m.title}`} className={m.rating ? "flex h-11 shrink-0 items-center rounded-btn px-1 focus-visible:outline-ink" : `${quiet} shrink-0`}>
-          {m.rating ? <Stars rating={m.rating} /> : "Rate"}
+  if (!meals.length && !earlier.length) return <Empty>Nothing here yet. Meals you make or skip show up here.</Empty>;
+  const row = (m: DeckMeal, when: string, thisWeek: boolean) => {
+    const made = m.status === "done";
+    const swapped = m.status === "swapped";
+    // A skip can only be undone while its day is still ahead; after that, today is the way back.
+    const undoable = thisWeek && !made && (swapped ? canUndoSwap(m) : m.date > today);
+    return (
+      <Row
+        key={m.id}
+        meal={m}
+        line={swapped ? `${when} · ${m.swappedFor ?? "Something else"} instead` : when}
+        onOpen={() => onOpen(m)}
+        end={
+          made ? (
+            <button type="button" onClick={() => onRate(m)} aria-label={`${m.rating ? "Change rating" : "Rate"}: ${m.title}`} className={m.rating ? "flex h-11 shrink-0 items-center rounded-btn px-1 focus-visible:outline-ink" : `${quiet} shrink-0`}>
+              {m.rating ? <Stars rating={m.rating} /> : "Rate"}
+            </button>
+          ) : (
+            <span className="shrink-0 px-1 text-[13px] leading-5 text-secondary">{swapped ? "Swapped" : "Skipped"}</span>
+          )
+        }
+      >
+        <button type="button" disabled={busy} onClick={() => onAgain(m)} className={text}>
+          {made ? "Make again" : "Make today"}
         </button>
-      }
-    />
-  );
+        {undoable && (
+          <button type="button" onClick={() => onUndo(m)} className={text}>
+            {swapped ? "Undo swap" : "Undo skip"}
+          </button>
+        )}
+      </Row>
+    );
+  };
   const shown = all ? earlier : earlier.slice(0, FIRST);
   return (
     <>
       {meals.length > 0 && (
         <section aria-label="This week" className="mt-6">
           <h2 className={heading}>This week</h2>
-          <ul className="px-1">{meals.map((m) => row(m, slot(m)))}</ul>
+          <ul className="px-1">{meals.map((m) => row(m, slot(m), true))}</ul>
         </section>
       )}
       {earlier.length > 0 && (
         <section aria-label="Earlier weeks" className="mt-6">
           <h2 className={heading}>Earlier weeks</h2>
-          <ul className="px-1">{shown.map((m) => row(m, `${utc(m.date, { month: "short", day: "numeric" })} · ${PERIOD_LABEL[m.period]}`))}</ul>
+          <ul className="px-1">{shown.map((m) => row(m, `${utc(m.date, { month: "short", day: "numeric" })} · ${PERIOD_LABEL[m.period]}`, false))}</ul>
           {shown.length < earlier.length && (
             <button type="button" onClick={() => setAll(true)} className={`${quiet} mt-2 w-full`}>
               Show all {earlier.length}

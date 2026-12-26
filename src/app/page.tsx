@@ -2,14 +2,14 @@ import Link from "next/link";
 import { MealDeck } from "@/components/deck";
 import { TopBar } from "@/components/deck/top-bar";
 import { TodayView } from "@/components/today-view";
-import { deckDone, deckPutBack, deckRestore, deckSkip, deckSwap, deckUndo, rateMeal, saveToWheel } from "@/lib/plan/actions";
+import { deckAgain, deckDone, deckPutBack, deckRestore, deckSkip, deckSwap, deckUnagain, deckUndo, rateMeal, saveToWheel } from "@/lib/plan/actions";
 import { scaleRecipe, unscaleRecipe } from "@/lib/actions";
 import { getCookedMeal, getDeckData, getRotationRecipeIds } from "@/lib/plan/server";
 import { listRecipes } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-const DECK_ACTIONS = { done: deckDone, skip: deckSkip, swap: deckSwap, restore: deckRestore, putBack: deckPutBack, undo: deckUndo, scale: scaleRecipe, unscale: unscaleRecipe };
+const DECK_ACTIONS = { done: deckDone, skip: deckSkip, swap: deckSwap, restore: deckRestore, putBack: deckPutBack, undo: deckUndo, again: deckAgain, unagain: deckUnagain, scale: scaleRecipe, unscale: unscaleRecipe };
 const COOKED_ACTIONS = { rate: rateMeal, saveToWheel };
 
 /**
