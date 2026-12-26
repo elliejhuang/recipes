@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { clsx } from "clsx";
+import { PLATE_INSET } from "@/lib/motion/photo-flight";
 
 /** The colours of the icon's cut-open fig (lib/app-icon.tsx), plus a glaze and a leaf. */
 const SKIN = "#5d3b66";
@@ -152,11 +152,13 @@ const Rim = memo(function Rim({ name }: { name: PlateName }) {
 });
 
 /** A decorated plate that fills its round, positioned box, with the photo as the food on it. */
-export function Plate({ recipeId, className, children }: { recipeId: number; className?: string; children: React.ReactNode }) {
+export function Plate({ recipeId, children }: { recipeId: number; children: React.ReactNode }) {
   return (
     <>
       <Rim name={plateFor(recipeId)} />
-      <div className={clsx("absolute inset-[12.5%] flex items-center justify-center overflow-hidden rounded-full", className)}>{children}</div>
+      <div className="absolute flex items-center justify-center overflow-hidden rounded-full" style={{ inset: PLATE_INSET }}>
+        {children}
+      </div>
     </>
   );
 }
