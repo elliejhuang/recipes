@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-26
-**Live version:** `main` after PR #36, deployed on Vercel
+**Live version:** `main` after PR #35 and #36, deployed on Vercel
 
 ## Now
 
@@ -21,9 +21,11 @@ The new icon, the same side-eye on a cut-open purple and red fig, is merged (PR 
 
 Voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone (PR #32). Replies stay in Apple's voice; a Kokoro version is saved, unmerged, in PR #33.
 
-On a branch, not merged (Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
+Live (PR #35, Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the orb is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
 
 Live (PR #36, round 13, Ellie's voice call on Dec 26): add ingredient at the left edge with an example; ½×, 2× and 4× on the recipe sheet and on an open Plan card; bolder macros on Plan cards; the swap sheet in the meals' colours with photos; Skipped laid out like Made; repeats aren't added to the wheel, the swap list or the plan. Tests: `feedback-r13.spec.ts`, `scale-line.test.ts`.
+
+On a branch, not merged (Ellie, Dec 26: "making the animations more intentional like the card color expanding to fill the background"): a card's colour grows into the cooking screen with its title, and closing shrinks it back onto that card, still open and where it was; a recipe's photo travels between the wheel, or a Skipped or Made row, and its sheet; one white pill slides between tabs while the list fades in; a swapped meal settles into its card and Skipped's count answers a skip. Tests: `feedback-r14-motion.spec.ts`. Not yet seen on an iPhone.
 
 Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 
@@ -102,6 +104,11 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - A thin native shell around the live site, using Apple's speech. Web changes reach it without a reinstall.
 - Free signing, not the paid developer program.
 - Never commit the signing team id in `ios/MyTable.xcodeproj/project.pbxproj`.
+
+**Motion**
+- Something moves only to show where it came from or went. It's in `src/lib/motion/`: `card-reveal` (card to cooking screen), `photo-flight` (recipe photos), `use-sliding-pill` (tabs), `curves`. Nothing over 420ms, and reduced motion only fades.
+- The colour starts on the tap and the page changes 200ms later, once it's covered. Changing sooner showed Plan's loading screen around the growing card. If the next page doesn't come in 4 seconds the colour lifts.
+- The Made it swipe, the wheel's spin and the season section were left alone; Ellie likes them as they are.
 
 **Design**
 - The app is called Figg (was My Table), a made-up food word. The icon is a fig cut open, on rose: flat shapes, no shadows. It replaced a slate fig on blue that looked like garlic (Ellie, Dec 25). It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
