@@ -281,13 +281,6 @@ export function CookScreen({
     if (talking && isNativeApp()) fetch("/api/cook/ask").catch(() => {});
   }, [talking]);
 
-  /* "Next" is what gets said most: have the next step's audio ready. */
-  const atStep = ctx.step;
-  useEffect(() => {
-    if (!talking || atStep >= ctxRef.current.steps.length - 1) return;
-    voiceRef.current?.prepare(interpret("next", { ...ctxRef.current, pendingFinish: false, pendingTimer: false }).reply);
-  }, [talking, atStep]);
-
   /* ?listen=1 (the mic button on the deck): try to start listening on load.
      iOS wants a tap first; if it says no, the orb just waits to be tapped. */
   const autoStarted = useRef(false);

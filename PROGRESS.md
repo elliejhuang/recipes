@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-25
-**Live version:** `main` after PR #32, deployed on Vercel
+**Live version:** `main` after PR #31, deployed on Vercel
 
 ## Now
 
@@ -17,11 +17,11 @@ Rounds 9 to 11 are live, and so is all of round 12 (Ellie, Dec 25):
 - Voice mode's steps scroll as a wheel, like the alarm picker (PR #27). Two locked tests describe the old list and fail: `r6a` R6-2 (wants the yellow on the step itself, not on a band behind it) and R6-4 (wants the list to rest wherever the finger leaves it). They need the separate checker.
 - New name and icon: Figg, with the side-eyeing fig (PR #30). Needs one iPhone reinstall.
 
-Voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone (PR #32).
+On a branch, not merged: the new icon, the same side-eye on a cut-open purple and red fig (`figg-rose-icon`). The iPhone shows it after a reinstall.
 
-On a branch: replies in the Kokoro voice, which Ellie chose after hearing samples. The server asks OpenRouter for the audio (`/api/cook/speak`, key in `OPENROUTER_API_KEY`, voice in `KOKORO_VOICE`, default Heart). Without the key, or when it's slow, failing or offline, Apple's voice says the reply. Not yet heard on a real iPhone.
+On a branch, not merged (Ellie wants to look first): voice answers start with the number asked for; the rules answer only when every word fits the question, otherwise Claude does; half a sentence waits for the rest; `/cook/log` ("What it heard" on the Talk page) keeps the last 60 turns on the phone.
 
-Silent mode: Safari speaks Apple's voice on an audio session the page can't control. Kokoro replies are audio files, so they should be heard on silent, but that needs checking on a phone. The iPhone app's own fix for Apple's voice (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
+Silent mode: Safari speaks on an audio session the page can't control, so replies there can't be made to ignore the switch without playing them as audio files. The iPhone app's own fix (PR #21) is in `ios/` and needs a reinstall; `/cook/log` says whether the installed app has it.
 
 ## Next
 
@@ -95,7 +95,7 @@ The iPhone app was installed on a real phone on 2026-12-23. With a free Apple ID
 - Never commit the signing team id in `ios/MyTable.xcodeproj/project.pbxproj`.
 
 **Design**
-- The app is called Figg (was My Table), a made-up food word. The icon is flat: one shape, no shadows. It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
+- The app is called Figg (was My Table), a made-up food word. The icon is a fig cut open, on rose: flat shapes, no shadows. It replaced a slate fig on blue that looked like garlic (Ellie, Dec 25). It's drawn in `src/lib/app-icon.tsx`, with a 1024px copy in `ios/MyTable/Assets.xcassets`. The Xcode project keeps the name MyTable and the same app id, so the phone updates the app instead of adding a second one.
 - Anything you tap that says a word is a rounded rectangle (`rounded-btn`, or `rounded-btn-sm` under 44px), not a pill. Round buttons hold only an icon. Small labels you only read stay pills.
 - Hint text is `#6e6e73`, short, and never takes two lines.
 - Undo sits above the bottom bar and never touches it.
