@@ -5,7 +5,7 @@ What's done, what's next, and why things are the way they are. Read this first; 
 This repo is public: keep health details, secrets, account ids and security gaps out of this file.
 
 **Last updated:** 2026-12-26
-**Live version:** `main` after PR #42, deployed on Vercel
+**Live version:** `main` after PR #43, deployed on Vercel
 
 ## Now
 
@@ -23,7 +23,9 @@ Voice answers start with the number asked for; the rules answer only when every 
 
 Live (PR #35, Ellie, Dec 26): voice mode is gone from the tab bar and opens only from an open meal card. The cooking screen takes the card's colour, starts on the ingredients, and keeps the microphone off until the fig is tapped. The band behind the current step and the timer are pale white now, since yellow vanished on yellow cards. Three locked tests describe the old bar button and fail: `r1b` R1b-2 and the first two in `r6e`. They need the separate checker. A size asked for by voice is no longer applied again once the recipe itself was resized on the card (PR #36).
 
-On a branch, not merged (Ellie, Dec 26, after seeing the fig colours): honey for breakfast, so it isn't a second pink beside lunch; the fig rolls along the Make and History switch, whole on Make and bitten on History; Spin has a fig slice that turns with the wheel; a recipe without a photo shows the app icon's fig instead of its first letter, and the add tile is a whole fig; the tab bar's highlight no longer turns square on iPhone while it slides (a "fully round" radius is now given in real pixels). Tests: `fig-look.spec.ts`.
+Live (PR #43, Ellie, Dec 26, after seeing the fig colours): honey for breakfast, so it isn't a second pink beside lunch; the fig rolls along the Make and History switch, whole on Make and bitten on History; Spin has a fig slice that turns with the wheel; a recipe without a photo shows the app icon's fig instead of its first letter, and the add tile is a whole fig; the tab bar's highlight no longer turns square on iPhone while it slides (a "fully round" radius is now given in real pixels). Tests: `fig-look.spec.ts`.
+
+On a branch, not merged (Ellie, Dec 26, picked from pictures): the fig on a recipe without a photo is half faded, on the plate's own off-white instead of rose, so it reads as a placeholder; the add tile is a round fig slice instead of a purple whole fig.
 
 Live (PR #39, Ellie, Dec 26: "a little more figg coded"): the colours come from the icon, and the voice button is the fig itself, whose eyes show what voice mode is doing. Tests: `fig-look.spec.ts`. Locked tests that name the old colours or say "orb" fail and need the separate checker (listed in PR #39).
 

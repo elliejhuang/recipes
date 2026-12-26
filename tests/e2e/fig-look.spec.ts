@@ -84,7 +84,11 @@ test("a recipe with no photo shows the app icon's fig, not a letter", async ({ p
   reseed(); // other tests give every recipe a photo
   await page.goto(`/?view=recipes&${DS}`);
   await expect(page.locator('[role="option"][aria-selected="true"]')).toHaveText("");
-  await expect(page.locator('[role="option"][aria-selected="true"] [data-fig="photo"]')).toBeVisible();
-  await expect(page.locator('#wheel-add [data-fig="whole"]')).toBeVisible();
+  const fig = page.locator('[role="option"][aria-selected="true"] [data-fig="photo"]');
+  await expect(fig).toBeVisible();
+  // Faded, on the plate's own colour rather than a pink ground.
+  await expect(fig.locator("g").first()).toHaveAttribute("opacity", "0.5");
+  await expect(fig.locator("rect")).toHaveAttribute("fill", "#fdf6ee");
+  await expect(page.locator('#wheel-add [data-fig="slice"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "Spin" }).locator('[data-fig="slice"]')).toBeVisible();
 });

@@ -7,7 +7,8 @@ const SKIN = "#5d3b66";
 const FLESH = "#d8495c";
 const SEED = "#f08a93";
 const ROSE = "#f3a9b8";
-const GLAZE = "#fdf6ee";
+/** Every plate's middle, whatever its rim. */
+export const GLAZE = "#fdf6ee";
 const LEAF = "#7f9a6a";
 const LILAC = "#e9d2f4";
 const MAUVE = "#b99ac6";
